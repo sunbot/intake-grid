@@ -85,3 +85,5 @@ stands right now.
 - 2026-12-06 — Phase 3a–3c on the branch: label text reader with checks, review screen, photo → on-device text (ML Kit /
   Tesseract.js); branch APKs publish to android-phase3 (`1d6f022`).
 - 2026-12-06 — Phase 3d: label foods record "photo" or "text" provenance (source id, no migration), shown on the food page.
+- 2026-12-06 — Phase 3e (owner's photo tests on build 30): text levelled by its own angle before rows are rebuilt (sideways
+  and tilted photos); bare "Serving size" takes a bracketed amount from the neighbouring line; mL-only labels save by volume.

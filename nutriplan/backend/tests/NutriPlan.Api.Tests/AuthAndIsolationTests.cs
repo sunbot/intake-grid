@@ -628,6 +628,16 @@ public sealed class AuthAndIsolationTests(ApiFixture api) : IClassFixture<ApiFix
         Assert.Equal("photo", (string?)(await Json(await a.GetAsync($"/api/foods/{photo["id"]}")))["enteredFrom"]);
         Assert.Null((string?)(await Json(await a.PostAsJsonAsync("/api/foods", Body("Zqxv typed bar", null))))["enteredFrom"]);
         Assert.Null((string?)(await Json(await a.PostAsJsonAsync("/api/foods", Body("Zqxv odd bar", "fdc:123"))))["enteredFrom"]);
+
+        // A drink labelled only in mL is saved per 100 mL and logged in mL: 1 can (355 mL) of 9 kcal.
+        var can = await Json(await a.PostAsJsonAsync("/api/foods", new
+        {
+            name = "Zqxv sparkling juice", servingGrams = 355.0, servingDescription = "1 Can", servingUnit = "ml",
+            nutrientsPerServing = new Dictionary<string, double> { ["1008"] = 9, ["1005"] = 2 }, from = "photo",
+        }));
+        Assert.Equal("ml", (string?)can["baseUnit"]);
+        Assert.Equal(2.5, (double)can["per100g"]!["calories"]!, 1);
+        Assert.Contains(can["portions"]!.AsArray(), p => (string?)p!["description"] == "1 Can" && (double)p["grams"]! == 355);
     }
 
     [PostgresFact]

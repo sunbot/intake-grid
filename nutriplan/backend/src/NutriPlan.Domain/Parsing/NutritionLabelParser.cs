@@ -65,9 +65,21 @@ public static partial class NutritionLabelParser
         // Serving size: "Serving size 2/3 cup (55g)", "Serv. Size 1 bar (40 g)".
         string? servingText = null; double? grams = null, ml = null;
         var serving = lines.Select(l => ServingLine().Match(l)).FirstOrDefault(m => m.Success);
-        if (serving is not null)
+        if (serving is not null) servingText = serving.Groups["text"].Value;
+        else
         {
-            servingText = serving.Groups["text"].Value.Trim().TrimEnd(',', ';', ':');
+            // A tilted photo can put "1 Can (355mL)" on the line just above or below a bare "Serving size". Only a
+            // neighbouring line with an amount in brackets, and nothing else that looks like a label row, is taken.
+            var bare = lines.FindIndex(l => BareServingLine().IsMatch(l));
+            if (bare >= 0)
+                servingText = new[] { bare + 1, bare - 1 }
+                    .Where(i => i >= 0 && i < lines.Count)
+                    .Select(i => lines[i])
+                    .FirstOrDefault(l => WeightInParens().IsMatch(l) && !CaloriesLine().IsMatch(l) && !Rows.Any(r => Regex.IsMatch(l, $@"^\s*{r.Pattern}\b", RegexOptions.IgnoreCase)));
+        }
+        if (servingText is not null)
+        {
+            servingText = servingText.Trim().TrimEnd(',', ';', ':');
             var weight = WeightInParens().Match(servingText);
             if (weight.Success)
             {
@@ -75,8 +87,8 @@ public static partial class NutritionLabelParser
                 if (weight.Groups["u"].Value.Equals("ml", StringComparison.OrdinalIgnoreCase)) ml = amount; else grams = amount;
             }
         }
-        if (grams is null && ml is null) warnings.Add("No serving weight in grams was read. Enter it from the label.");
-        if (ml is not null) warnings.Add($"The serving is given in mL ({Fmt(ml.Value)} mL). Enter its weight in grams if the label shows it.");
+        // A drink labelled only in mL is saved by volume (per 100 mL), so nothing to ask for; no density is ever assumed.
+        if (grams is null && ml is null) warnings.Add("No serving size in grams or mL was read. Enter it from the label.");
 
         double? perContainer = null;
         var containers = lines.Select(l => PerContainer().Match(l)).FirstOrDefault(m => m.Success);
@@ -208,6 +220,9 @@ public static partial class NutritionLabelParser
 
     [GeneratedRegex(@"^\s*serv(ing)?s?\.?\s*size:?\s*(?<text>.+)$", RegexOptions.IgnoreCase)]
     private static partial Regex ServingLine();
+
+    [GeneratedRegex(@"^\s*serv(ing)?s?\.?\s*size:?\s*$", RegexOptions.IgnoreCase)]
+    private static partial Regex BareServingLine();
 
     [GeneratedRegex(@"\(\s*(?<n>\d+(?:[.,]\d+)?)\s*(?<u>g|ml|mL)\s*\)", RegexOptions.IgnoreCase)]
     private static partial Regex WeightInParens();

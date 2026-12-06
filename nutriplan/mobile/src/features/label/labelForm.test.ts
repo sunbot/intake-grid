@@ -40,3 +40,18 @@ test('saving needs a name, serving grams and calories, and sends only filled val
   assert.equal(toRequest({ ...f, values: { 1003: '3' } }).ok, false);
   assert.match((toRequest({ ...f, values: { ...f.values, 1093: 'abc' } }) as { error: string }).error, /Sodium/);
 });
+
+test('a drink labelled only in mL fills the serving in mL and is saved by volume; grams win when the label gives both', () => {
+  const drink = applyReading({ ...emptyForm(), name: 'Sparkling juice' }, { servingText: '1 Can (355mL)', servingMl: 355, values: [{ nutrientId: 1008, amount: 9, unit: 'kcal', line: 'Calories 9' }], warnings: [] });
+  assert.equal(drink.serving, '355');
+  assert.equal(drink.servingUnit, 'ml');
+  assert.equal(drink.servingText, '1 Can');
+  const r = toRequest(drink, undefined, 'photo');
+  assert.equal(r.ok && r.request.servingUnit, 'ml');
+  assert.equal(r.ok && r.request.servingGrams, 355);
+  assert.match((toRequest({ ...drink, serving: '' }) as { error: string }).error, /mL/);
+  const solid = applyReading(drink, { servingGrams: 40, values: [], warnings: [] });
+  assert.equal(solid.servingUnit, 'g');
+  const g = toRequest({ ...solid, values: { 1008: '9' } });
+  assert.equal(g.ok && 'servingUnit' in g.request, false);
+});

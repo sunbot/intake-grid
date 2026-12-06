@@ -153,6 +153,9 @@ Developed on branch `claude/nutrition-meal-planning-app-9e9qj9` (owner testing t
 - 🟡 3c: Take photo / Choose photo → text recognised on the device. Android: Google ML Kit (bundled, free, offline). Web: Tesseract.js (free, in the browser).
   - Recognised text is rebuilt into label rows, shown for correction, then read.
   - Built; needs Android verification on the android-phase3 test APK.
+- ✅ 3e: from the owner's first phone tests: tilted or sideways photos are levelled from the text's own angle before rows are
+  rebuilt; a serving split from its "Serving size" line is still found; drinks labelled only in mL (e.g. "1 Can (355mL)")
+  are saved per 100 mL (grams / mL choice on the form), never converted with a guessed density.
 - ✅ 3d: provenance. A food saved after reading a label photo (or pasted label text) records it (`from` on `POST /api/foods`,
   kept in the food's source id, no migration) and its page says "Read from a label photo and checked by you".
   A barcode that isn't found already opens this screen, so the photo buttons are one tap away.

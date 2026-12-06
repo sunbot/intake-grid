@@ -110,13 +110,108 @@ public class NutritionLabelParserTests
     {
         var noWeight = NutritionLabelParser.Parse("Serving size 1 cup\nTotal Fat 2g");
         Assert.Null(noWeight.ServingGrams);
-        Assert.Contains(noWeight.Warnings, w => w.Contains("serving weight"));
+        Assert.Contains(noWeight.Warnings, w => w.Contains("No serving size"));
         Assert.Contains(noWeight.Warnings, w => w.Contains("Calories weren't read"));
 
         var drink = NutritionLabelParser.Parse("Serving size 1 bottle (355 mL)\nCalories 140\nTotal Sugars 39g");
         Assert.Null(drink.ServingGrams);
         Assert.Equal(355, drink.ServingMl);
-        Assert.Contains(drink.Warnings, w => w.Contains("mL"));
+        Assert.Empty(drink.Warnings); // saved by volume: nothing is missing
+    }
+
+    [Fact]
+    public void A_slightly_tilted_photo_with_the_serving_and_percentages_on_neighbouring_lines_still_reads()
+    {
+        // Exactly as recognised from an owner's upright but tilted photo (right-hand column one line high).
+        var r = NutritionLabelParser.Parse("""
+            REAL
+            FRUIT
+            SETTLES
+            cONTAINS 5% JUICE
+            Nutrition Facts
+            1 Can (355mL)
+            Serving size
+            Amount per serving
+            Calories 9
+            % Daily Value
+            0%
+            Total Fat Og
+            0%
+            Sodium Omg
+            Total Carbohydrate 2g 1%
+            Total Sugars 1g
+            Includes Og Added Sugars 0%
+            Protein Og
+            Not a sianificant sOurce of saturated
+            fat, trans fat, cholesterol, dietary fiber,
+            vitamin D, calcium, iron and
+            potasium.
+            INGREDIENTS: CARBONATED
+            WATER,
+            RASPBERRY PUREE, CRANBERRY
+            JUICE, LEMON JUICE, RASPBERRY
+            EXTRACT (FROM RASPBERRIES).
+            Og SUGAR ADDED
+            NON
+            GMO
+            Project
+            """);
+        Assert.Equal(355, r.ServingMl);
+        Assert.Equal("1 Can (355mL)", r.ServingText);
+        Assert.Empty(r.Warnings);
+        double Of(int id) => r.Values.Single(v => v.NutrientId == id).Amount;
+        Assert.Equal(9, Of(NutrientIds.Energy));
+        Assert.Equal(2, Of(NutrientIds.Carbohydrate));
+        Assert.Equal(1, Of(NutrientIds.SugarsTotal));
+        Assert.Equal(0, Of(NutrientIds.SugarsAdded));
+        Assert.Equal(0, Of(NutrientIds.Fat));
+        Assert.Equal(0, Of(NutrientIds.Sodium));
+        Assert.Equal(0, Of(NutrientIds.Protein));
+        Assert.Equal(7, r.Values.Count);
+    }
+
+    [Fact]
+    public void A_bare_serving_size_line_doesnt_borrow_a_nutrient_row()
+    {
+        var r = NutritionLabelParser.Parse("Serving size\nTotal Fat 8g (10%)\nCalories 100");
+        Assert.Null(r.ServingText);
+        Assert.Contains(r.Warnings, w => w.Contains("No serving size"));
+    }
+
+    [Fact]
+    public void A_sparkling_juice_can_photographed_on_a_phone_reads_completely()
+    {
+        // Rows as rebuilt from an owner's photo of a can label (recognition read the zeros as letter O).
+        var r = NutritionLabelParser.Parse("""
+            Nutrition Facts
+            Serving size 1 Can (355mL)
+            Amount per serving
+            Calories 9
+            % Daily Value
+            Total Fat Og 0%
+            Sodium Omg 0%
+            Total Carbohydrate 2g 1%
+            Total Sugars 1g
+            Includes Og Added Sugars 0%
+            Protein Og
+            Not a significant source of saturated
+            fat, trans fat, cholesterol, dietary fiber,
+            vitamin D, calcium, iron and potassium.
+            """);
+        Assert.Equal("1 Can (355mL)", r.ServingText);
+        Assert.Equal(355, r.ServingMl);
+        Assert.Null(r.ServingGrams);
+        Assert.Empty(r.Warnings);
+        double Of(int id) => r.Values.Single(v => v.NutrientId == id).Amount;
+        Assert.Equal(9, Of(NutrientIds.Energy));
+        Assert.Equal(0, Of(NutrientIds.Fat));
+        Assert.Equal(0, Of(NutrientIds.Sodium));
+        Assert.Equal(2, Of(NutrientIds.Carbohydrate));
+        Assert.Equal(1, Of(NutrientIds.SugarsTotal));
+        Assert.Equal(0, Of(NutrientIds.SugarsAdded));
+        Assert.Equal(0, Of(NutrientIds.Protein));
+        Assert.Equal(7, r.Values.Count); // "Not a significant source of …" lists nutrients but gives no amounts: none invented
+        Assert.All(r.Values, v => Assert.Null(v.Check));
     }
 
     [Fact]

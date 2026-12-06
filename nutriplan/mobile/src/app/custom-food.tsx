@@ -3,7 +3,7 @@ import { ScrollView, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { useCreateFood, useReadLabel } from '@/api/hooks';
-import { AppCard, AppText, PrimaryButton, SecondaryButton, useSnackbar } from '@/components/ds';
+import { AppCard, AppText, FilterChip, PrimaryButton, SecondaryButton, useSnackbar } from '@/components/ds';
 import { Camera, CircleAlert, ImageIcon, ScanText } from '@/components/ds/icons';
 import { recognizeLabelText } from '@/features/label/recognizeText';
 import { LABEL_FIELDS, applyReading, editValue, emptyForm, toRequest, type LabelForm } from '@/features/label/labelForm';
@@ -108,8 +108,13 @@ export default function CustomFood() {
       <AppCard style={{ gap: t.space.md }}>
         <Field label="Name" value={form.name} onChange={(v) => setForm((f) => ({ ...f, name: v }))} />
         <Field label="Brand" value={form.brand} onChange={(v) => setForm((f) => ({ ...f, brand: v }))} />
+        <View style={{ flexDirection: 'row', gap: t.space.sm, alignItems: 'center' }} accessibilityRole="radiogroup" accessibilityLabel="Serving measured in">
+          <AppText variant="label" tone="secondary">Serving measured in</AppText>
+          <FilterChip label="grams" selected={form.servingUnit === 'g'} onPress={() => setForm((f) => ({ ...f, servingUnit: 'g' }))} />
+          <FilterChip label="mL (drinks)" selected={form.servingUnit === 'ml'} onPress={() => setForm((f) => ({ ...f, servingUnit: 'ml' }))} />
+        </View>
         <View style={{ flexDirection: 'row', gap: t.space.sm }}>
-          <Field label="Serving size (g)" value={form.serving} numeric onChange={(v) => setForm((f) => ({ ...f, serving: v }))} />
+          <Field label={form.servingUnit === 'ml' ? 'Serving size (mL)' : 'Serving size (g)'} value={form.serving} numeric onChange={(v) => setForm((f) => ({ ...f, serving: v }))} />
           <Field label="Serving (e.g. 2/3 cup)" value={form.servingText} onChange={(v) => setForm((f) => ({ ...f, servingText: v }))} />
         </View>
       </AppCard>

@@ -51,3 +51,33 @@ test('label text fills the form with checks; nothing is saved until Save food, a
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('a drink labelled in mL fills the serving in mL, is saved by volume, and its page says it was read from the label', async () => {
+  const ctx = await phone(b);
+  const p = await ctx.newPage();
+  const errors = [];
+  p.on('pageerror', (e) => errors.push(e.message));
+  const drink = { id: 'd1', name: 'Sparkling juice', source: 'User', quality: 'Standard', per100g: N(2.5), portions: [{ description: '1 Can', grams: 355 }], measures: [], baseUnit: 'ml', enteredFrom: 'text' };
+  const calls = await mockApi(p, {
+    'POST /api/foods/label/read': () => ({ servingText: '1 Can (355mL)', servingGrams: null, servingMl: 355, servingsPerContainer: null, warnings: [],
+      values: [{ nutrientId: 1008, amount: 9, unit: 'kcal', percentDailyValue: null, line: 'Calories 9', check: null }] }),
+    'POST /api/foods': () => drink,
+    'GET /api/foods/d1': () => drink,
+  });
+  await p.goto(`${server.url}/custom-food`);
+  await p.getByRole('button', { name: 'Paste label text' }).click({ timeout: 15000 });
+  await p.getByRole('textbox', { name: 'Label text' }).fill('Serving size 1 Can (355mL)\nCalories 9');
+  await p.getByRole('button', { name: 'Fill in from this text' }).click();
+  await p.getByRole('textbox', { name: 'Serving size (mL)' }).waitFor({ timeout: 10000 });
+  assert.equal(await p.getByRole('textbox', { name: 'Serving size (mL)' }).inputValue(), '355');
+  await p.getByRole('textbox', { name: 'Name' }).fill('Sparkling juice');
+  await p.getByRole('button', { name: 'Save food' }).click();
+  await p.waitForURL(/\/food\/d1/, { timeout: 15000 });
+  const save = JSON.parse(calls.find((c) => c.method === 'POST' && c.path === '/api/foods').body);
+  assert.equal(save.servingUnit, 'ml');
+  assert.equal(save.servingGrams, 355);
+  assert.equal(save.servingDescription, '1 Can');
+  await p.getByText('Read from pasted label text and checked by you.').waitFor({ timeout: 10000 });
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

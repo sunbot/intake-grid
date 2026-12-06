@@ -42,7 +42,10 @@ public sealed record CreateFoodRequest(
     string? ServingDescription,
     Dictionary<int, double> NutrientsPerServing,
     /// <summary>How the values were entered: "photo" (read from a label photo), "text" (pasted label text) or null (typed).</summary>
-    string? From = null);
+    string? From = null,
+    /// <summary>"ml" when the label gives the serving only by volume (a drink): <c>ServingGrams</c> is then mL and the food is
+    /// stored per 100 mL. Anything else means grams. No density is ever assumed.</summary>
+    string? ServingUnit = null);
 
 /// <summary>Text recognised from a Nutrition Facts photo (on the device; the photo never leaves it).</summary>
 public sealed record ReadLabelRequest(string Text);
@@ -145,12 +148,14 @@ public sealed class FoodService(
     /// <summary>Creates a food from a nutrition label (values per serving are converted to per 100 g).</summary>
     public async Task<FoodSummaryDto> CreateCustomAsync(CreateFoodRequest request, CancellationToken ct = default)
     {
-        if (request.ServingGrams <= 0) throw new ValidationException("Serving size must be greater than 0 g.");
+        var byVolume = string.Equals(request.ServingUnit?.Trim(), "ml", StringComparison.OrdinalIgnoreCase);
+        if (request.ServingGrams <= 0) throw new ValidationException($"Serving size must be greater than 0 {(byVolume ? "mL" : "g")}.");
         if (!request.NutrientsPerServing.ContainsKey(NutrientIds.Energy)) throw new ValidationException("Calories are required.");
 
         var per100 = new NutrientProfile(request.NutrientsPerServing).Scale(100 / request.ServingGrams).Rounded();
         var portions = new List<FoodPortion> { new(request.ServingDescription ?? "serving", request.ServingGrams) };
-        var food = new Food(request.Name, FoodSource.User, per100, sourceId: LabelSourceId(request.From), brand: request.Brand, barcode: request.Barcode, portions: portions);
+        var food = new Food(request.Name, FoodSource.User, per100, sourceId: LabelSourceId(request.From), brand: request.Brand, barcode: request.Barcode, portions: portions,
+            basis: byVolume ? NutrientBasis.Volume : NutrientBasis.Mass);
         foods.Add(food);
         await uow.SaveChangesAsync(ct);
         return FoodSummaryDto.From(food);

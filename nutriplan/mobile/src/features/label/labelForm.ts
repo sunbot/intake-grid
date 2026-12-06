@@ -26,6 +26,8 @@ export const LABEL_FIELDS: { id: number; label: string; unit: string }[] = [
 
 export type LabelForm = {
   name: string; brand: string; serving: string; servingText: string;
+  /** What the serving size is measured in. "ml" for a drink labelled only by volume: saved per 100 mL, never converted. */
+  servingUnit: 'g' | 'ml';
   values: Record<number, string>;
   /** Why a field should be checked (from the label reader); cleared once you edit that field. */
   checks: Record<number, string>;
@@ -34,7 +36,7 @@ export type LabelForm = {
   fromLabel: number[];
 };
 
-export const emptyForm = (): LabelForm => ({ name: '', brand: '', serving: '', servingText: '', values: {}, checks: {}, warnings: [], fromLabel: [] });
+export const emptyForm = (): LabelForm => ({ name: '', brand: '', serving: '', servingText: '', servingUnit: 'g', values: {}, checks: {}, warnings: [], fromLabel: [] });
 
 const num = (n: number) => (Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100));
 
@@ -51,7 +53,9 @@ export function applyReading(form: LabelForm, r: LabelReading): LabelForm {
   const servingText = r.servingText ? r.servingText.replace(/\s*\(\s*\d+(?:[.,]\d+)?\s*(g|ml)\s*\)\s*/i, ' ').trim() : form.servingText;
   return {
     ...form,
-    serving: r.servingGrams != null ? num(r.servingGrams) : form.serving,
+    ...(r.servingGrams != null ? { serving: num(r.servingGrams), servingUnit: 'g' as const }
+      : r.servingMl != null ? { serving: num(r.servingMl), servingUnit: 'ml' as const }
+      : {}),
     servingText: servingText || form.servingText,
     values, checks, fromLabel, warnings: r.warnings,
   };
@@ -68,13 +72,13 @@ const parseNum = (s: string) => {
   return s.trim() === '' || !Number.isFinite(n) ? null : n;
 };
 
-export type SaveRequest = { name: string; brand?: string; barcode?: string; servingGrams: number; servingDescription?: string; nutrientsPerServing: Record<number, number>; from?: 'photo' | 'text' };
+export type SaveRequest = { name: string; brand?: string; barcode?: string; servingGrams: number; servingDescription?: string; nutrientsPerServing: Record<number, number>; from?: 'photo' | 'text'; servingUnit?: 'ml' };
 
 /** The request to save, or what's missing. Only filled fields are sent; nothing is assumed to be zero. */
 export function toRequest(form: LabelForm, barcode?: string, from?: 'photo' | 'text'): { ok: true; request: SaveRequest } | { ok: false; error: string } {
   if (!form.name.trim()) return { ok: false, error: 'Enter a name.' };
   const grams = parseNum(form.serving);
-  if (grams == null || grams <= 0) return { ok: false, error: 'Enter the serving size in grams (the number in brackets on the label).' };
+  if (grams == null || grams <= 0) return { ok: false, error: `Enter the serving size in ${form.servingUnit === 'ml' ? 'mL' : 'grams'} (the number in brackets on the label).` };
   const nutrients: Record<number, number> = {};
   for (const [id, text] of Object.entries(form.values)) {
     const n = parseNum(text);
@@ -87,6 +91,7 @@ export function toRequest(form: LabelForm, barcode?: string, from?: 'photo' | 't
     request: {
       name: form.name.trim(), brand: form.brand.trim() || undefined, barcode, servingGrams: grams,
       servingDescription: form.servingText.trim() || undefined, nutrientsPerServing: nutrients, from,
+      ...(form.servingUnit === 'ml' ? { servingUnit: 'ml' as const } : {}),
     },
   };
 }

@@ -7,5 +7,5 @@ import { rowsFromPieces } from './rows';
  */
 export async function recognizeLabelText(uri: string): Promise<string> {
   const result = await TextRecognition.recognize(uri);
-  return rowsFromPieces(result.blocks.flatMap((b) => b.lines.map((l) => ({ text: l.text, frame: l.frame }))));
+  return rowsFromPieces(result.blocks.flatMap((b) => b.lines.map((l) => ({ text: l.text, frame: l.frame, cornerPoints: l.cornerPoints }))));
 }
