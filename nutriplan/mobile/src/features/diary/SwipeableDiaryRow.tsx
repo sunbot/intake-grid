@@ -1,8 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Animated, PanResponder, Pressable, View } from 'react-native';
 import { AppText, FoodRow } from '@/components/ds';
-import { Square, SquareCheck, Trash2 } from '@/components/ds/icons';
-import { haptic } from '@/lib/haptics';
+import { Trash2 } from '@/components/ds/icons';
 import { useReducedMotion, useTheme } from '@/theme/ThemeProvider';
 import { createOpenRowTracker, type OpenRowTracker } from './openRow';
 import { DELETE_WIDTH, claimsSwipe, dragPosition, settle as settleSwipe } from './swipe';
@@ -33,7 +32,7 @@ export function SwipeGroup({ children }: { children: (closeOpen: () => void) => 
  * worked. Here a tap is an ordinary press, and the row only claims a touch once it moves clearly sideways, so vertical
  * scrolling and taps are untouched.
  */
-export function SwipeableDiaryRow({ name, detail, calories, badge, onPress, onDelete, accessibilityHint, selectionMode = false, selected = false, onToggleSelect, onStartSelection }: {
+export function SwipeableDiaryRow({ name, detail, calories, badge, onPress, onDelete, accessibilityHint }: {
   name: string;
   badge?: ReactNode;
   detail?: string;
@@ -41,11 +40,6 @@ export function SwipeableDiaryRow({ name, detail, calories, badge, onPress, onDe
   onPress: () => void;
   onDelete: () => void;
   accessibilityHint?: string;
-  selectionMode?: boolean;
-  selected?: boolean;
-  onToggleSelect?: () => void;
-  /** Press and hold (or the screen reader's "Select to move"): start selecting entries, with this one selected. */
-  onStartSelection?: () => void;
 }) {
   const t = useTheme();
   const reduced = useReducedMotion();
@@ -88,31 +82,21 @@ export function SwipeableDiaryRow({ name, detail, calories, badge, onPress, onDe
 
   // A tap while some row is swiped open just closes it (it doesn't also open the editor).
   const press = useCallback(() => {
-    if (selectionMode) { onToggleSelect?.(); return; }
     if (group?.closeOpen()) return;
     onPress();
-  }, [group, onPress, onToggleSelect, selectionMode]);
+  }, [group, onPress]);
 
   const remove = useCallback(() => {
     close();
     onDelete();
   }, [close, onDelete]);
 
-  // Press and hold starts selecting (with this row ticked); while selecting, it just ticks like a tap.
-  const longPress = useCallback(() => {
-    if (selectionMode) { onToggleSelect?.(); return; }
-    if (!onStartSelection) return;
-    group?.closeOpen();
-    haptic.select();
-    onStartSelection();
-  }, [selectionMode, onToggleSelect, onStartSelection, group]);
-
-  const actions = useMemo(() => [{ name: 'delete', label: 'Delete' }, ...(onStartSelection ? [{ name: 'longpress', label: 'Select to move' }] : [])], [onStartSelection]);
+  const actions = useMemo(() => [{ name: 'delete', label: 'Delete' }], []);
 
   return (
     <View style={{ overflow: 'hidden' }}>
       {/* Under the row; the row covers it until swiped. Hidden from screen readers while covered (they have the Delete action). */}
-      {!selectionMode ? <View importantForAccessibility={revealed ? 'auto' : 'no-hide-descendants'} accessibilityElementsHidden={!revealed}
+      <View importantForAccessibility={revealed ? 'auto' : 'no-hide-descendants'} accessibilityElementsHidden={!revealed}
         style={{ position: 'absolute', top: 0, bottom: 0, right: 0, width: DELETE_WIDTH, paddingLeft: t.space.sm, justifyContent: 'center' }}>
         <Pressable onPress={remove} accessibilityRole="button" accessibilityLabel={`Delete ${name}`}
           style={({ pressed }) => ({ flex: 1, minHeight: t.sizes.touch, borderRadius: t.radii.sm, alignItems: 'center', justifyContent: 'center', gap: 2,
@@ -120,13 +104,11 @@ export function SwipeableDiaryRow({ name, detail, calories, badge, onPress, onDe
           <Trash2 size={20} color={t.colors.textOnPrimary} />
           <AppText variant="label" style={{ color: t.colors.textOnPrimary }}>Delete</AppText>
         </Pressable>
-      </View> : null}
-      <Animated.View {...(selectionMode ? {} : pan.panHandlers)} style={{ transform: [{ translateX: x }], backgroundColor: t.colors.surface }}>
-        <FoodRow name={name} detail={detail} calories={calories} badge={badge} onPress={press} onLongPress={onStartSelection || selectionMode ? longPress : undefined}
-          accessibilityActions={selectionMode ? undefined : actions} onAccessibilityAction={selectionMode ? undefined : (e) => { if (e.nativeEvent.actionName === 'delete') onDelete(); else if (e.nativeEvent.actionName === 'longpress') longPress(); }}
-          accessibilityRole={selectionMode ? 'checkbox' : 'button'} accessibilityState={selectionMode ? { checked: selected } : undefined}
-          accessibilityHint={selectionMode ? 'Selects this diary entry to move it to another meal' : `${accessibilityHint ?? ''}${onStartSelection ? '. Press and hold to select entries to move' : ''}`}
-          trailing={selectionMode ? (selected ? <SquareCheck size={20} color={t.colors.primary} /> : <Square size={20} color={t.colors.textSecondary} />) : undefined} />
+      </View>
+      <Animated.View {...pan.panHandlers} style={{ transform: [{ translateX: x }], backgroundColor: t.colors.surface }}>
+        <FoodRow name={name} detail={detail} calories={calories} badge={badge} onPress={press}
+          accessibilityActions={actions} onAccessibilityAction={(e) => { if (e.nativeEvent.actionName === 'delete') onDelete(); }}
+          accessibilityHint={accessibilityHint} />
       </Animated.View>
     </View>
   );

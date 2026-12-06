@@ -100,19 +100,18 @@ Swipe a logged diary row left (Today and Week) to reveal **Delete**; it never de
 and shows Undo; the server delete happens when the Undo window closes (about 5 s). One row is open at a time; tapping a row or
 starting to scroll closes it (that tap doesn't open the editor). A drag has to be clearly sideways to take the touch, so taps and
 vertical scrolling are untouched. Screen readers get a "Delete" action on the row, and Delete is also in
-the editor. Press and hold starts selecting entries (below).
+the editor. Press and hold does nothing special (it opens the editor like a tap).
 
 On Today, open a nonempty meal's **…** menu and choose **Clear breakfast/lunch/dinner/snack**. The confirmation names the date and
 number of logged entries; planned items are not removed. Undo cancels the clear before the five-second window closes.
 Only the confirmed entries are sent to the server, so entries added later are left alone. If a confirmed entry was moved
 or removed meanwhile, the clear fails as a whole and the diary refreshes. Clearing a logged planned item reopens its plan.
 
-**Selecting entries** (press and hold a food, or **…** → Select entries, which starts with nothing ticked): a bar pinned at the
-bottom shows "✕ · N selected · Delete · Move" on one row. Selection can span meals of the same day; each meal heading gets a
-checkbox that ticks all of its entries (shown as partly ticked when only some are). Move goes to any meal on the same day,
-yesterday, tomorrow or any other day (‹ › steps one day), with Undo putting each entry back on its own day and meal. **Move** uses `POST /api/diary/move`;
-**Delete** asks for confirmation, hides the entries with Undo, and after the Undo window sends one `POST /api/diary/delete`
-(owner-scoped, same date, at most 100, all or nothing; a logged planned item goes back to the plan).
+**Moving or copying a meal** (**…** → Move or copy…; press-and-hold selection was removed at the owner's request): choose Move
+or Copy, a day (Yesterday / Same day / Tomorrow, ‹ › for any other) and a meal. Move uses `POST /api/diary/move` (with
+`toDate`); moving to the same meal on the same day is disabled. Copy uses `POST /api/diary/copy`; the meal stays and copies
+are added. Both offer Undo: a move goes back, a copy's new entries are deleted. Single foods are still edited, moved (their
+meal) or deleted on their own.
 
 - Implementation: `features/diary/SwipeableDiaryRow.tsx`: React Native's own `PanResponder` + `Pressable` (not a gesture-handler
   swipe component: inside `ReanimatedSwipeable` taps on the row and on the revealed Delete button never arrived on an Android phone,
@@ -184,16 +183,9 @@ to set is dropped by its own converter. What the web scanner does (pure logic in
    entries and totals return unchanged. Confirm again and wait; refresh and check only that date and meal were cleared,
    planned items remain, and a logged planned item returns to the plan. Empty meals have no **…** menu. Repeat offline:
    the error is shown and entries return or refresh when connectivity is restored.
-8. Today bulk move: **press and hold** a food (a short vibration): selection starts with it ticked, and a bar pinned at the
-   bottom shows "✕ · N selected · Delete · Move" on one row while you scroll (check at the narrowest phone width). Tap a meal's
-   checkbox: all of it is ticked; untick one: the box shows a dash. Move → Tomorrow → Dinner: the foods leave this day and
-   appear tomorrow with the same amounts; Undo brings them back. **…** → Select entries starts with nothing ticked. A short tap still opens the editor; Android back ends selection.
-   TalkBack: the row's actions include "Select to move".
-   Select foods from at least two different meals (touch and TalkBack: rows read as checkboxes), tap Move: the sheet never
-   starts on the meal they're all already in, and choosing that meal disables Move ("already in …"). Move them: date, amounts
-   and nutrition unchanged; "Moved N entries to dinner" with **Undo** puts each back in its own meal. The **…** menu is hidden
-   while selecting. Cancel moves nothing; a failed move keeps the selection to retry. **Delete** with two meals ticked:
-   confirm, Undo restores them; confirm again and wait: both are gone after refresh, and a logged planned item is back on the plan.
+8. Move or copy a meal: **…** → Move or copy…. Move breakfast to lunch: the foods move, amounts unchanged; Undo puts them
+   back. Copy → Tomorrow → Breakfast: today's breakfast stays and tomorrow gets a copy; Undo removes only the copies. Same
+   meal + same day with Move: the button is disabled. Press and hold a food: it just opens the editor (no checkboxes).
 9. Large text (Android font size at maximum) on the editor, rows, Ask review and scanner.
 
 ## Removing items from the grocery list

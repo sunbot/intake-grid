@@ -536,6 +536,31 @@ public sealed class AuthAndIsolationTests(ApiFixture api) : IClassFixture<ApiFix
     }
 
     [PostgresFact]
+    public async Task Copying_a_meal_copies_only_your_own_entries_to_your_own_day()
+    {
+        var a = await NewMember();
+        var b = await NewMember();
+        var food = await Json(await a.PostAsJsonAsync("/api/foods", new
+        {
+            name = "Qzc oats", brand = (string?)null, barcode = (string?)null, servingGrams = 40.0, servingDescription = "1 cup",
+            nutrientsPerServing = new Dictionary<string, double> { ["1008"] = 150 },
+        }));
+        await a.PostAsJsonAsync("/api/diary/food", new { date = Day, meal = "Breakfast", foodId = (string)food["id"]!, grams = 40.0 });
+        var tomorrow = Day.AddDays(1);
+
+        // Another member copying the same date's breakfast gets nothing of A's.
+        var theirs = (await (await b.PostAsJsonAsync("/api/diary/copy", new { from = Day, to = tomorrow, meal = "Breakfast", toMeal = "Lunch" })).Content.ReadFromJsonAsync<JsonArray>())!;
+        Assert.Empty(theirs);
+        var mine = (await (await a.PostAsJsonAsync("/api/diary/copy", new { from = Day, to = tomorrow, meal = "Breakfast", toMeal = "Lunch" })).Content.ReadFromJsonAsync<JsonArray>())!;
+        var copy = Assert.Single(mine)!;
+        Assert.Equal("Lunch", (string?)copy["meal"]);
+        Assert.Equal(tomorrow.ToString("yyyy-MM-dd"), (string?)copy["date"]);
+        Assert.Equal(150, (double)copy["item"]!["nutrition"]!["calories"]!);
+        var bTomorrow = await Json(await b.GetAsync($"/api/diary/{tomorrow:yyyy-MM-dd}"));
+        Assert.Empty(bTomorrow["meals"]!.AsArray().SelectMany(m => m!["entries"]!.AsArray()));
+    }
+
+    [PostgresFact]
     public async Task A_new_member_starts_with_default_targets_not_the_owners()
     {
         (await Owner().PutAsJsonAsync("/api/targets", new { calories = 1666.0 })).EnsureSuccessStatusCode();

@@ -1,5 +1,5 @@
 import { Pressable, ScrollView, View } from 'react-native';
-import { CalendarClock, Check, ChevronLeft, ChevronRight, Ellipsis, ListChecks, Square, SquareCheck, SquareMinus, Trash2, ChevronDown, ChevronUp, Mic, Plus, ScanBarcode, Search, Sparkles } from '@/components/ds/icons';
+import { ArrowLeftRight, CalendarClock, Check, ChevronLeft, ChevronRight, Ellipsis, Trash2, ChevronDown, ChevronUp, Mic, Plus, ScanBarcode, Search, Sparkles } from '@/components/ds/icons';
 import type { Day, DiaryEntry, NutrientProgress as NP, PlanEntry, QuickLogItem, Targets } from '@/api/types';
 import {
   AppCard, AppText, Badge, BottomSheet, CalorieRing, FilterChip, FoodRow, IconButton, MacroProgress, NutrientProgress,
@@ -136,18 +136,25 @@ export function MealPickerSheet({ visible, meal, onPick, onClose }: { visible: b
   );
 }
 
-export function BulkMoveSheet({ visible, count, meal, error, onPick, onConfirm, onClose, loading, alreadyThere = false, day, days, onPickDay, dayText }: {
-  visible: boolean; count: number; meal: Meal; error?: string | null; onPick: (m: Meal) => void; onConfirm: () => void; onClose: () => void; loading: boolean;
-  /** Every selected entry is already in the chosen meal on the chosen day: nothing to move. */
+/** Move or copy a whole meal to any meal on any day. */
+export function MoveCopySheet({ visible, from, count, meal, error, onPick, onConfirm, onClose, loading, alreadyThere = false, day, days, onPickDay, dayText, mode, onMode }: {
+  visible: boolean; from: Meal | null; count: number; meal: Meal; error?: string | null; onPick: (m: Meal) => void; onConfirm: () => void; onClose: () => void; loading: boolean;
+  /** Moving, and every entry is already in the chosen meal on the chosen day: nothing to move. */
   alreadyThere?: boolean;
+  mode: 'move' | 'copy'; onMode: (m: 'move' | 'copy') => void;
   /** The destination day (ISO), quick choices around the viewed day, and a stepper for any other day. */
   day: string; days: { label: string; date: string }[]; onPickDay: (d: string) => void; dayText: (d: string) => string;
 }) {
   const t = useTheme();
   const step = (n: number) => onPickDay(addDaysIso(day, n));
   return (
-    <BottomSheet visible={visible} onClose={onClose} title={`Move ${count} ${count === 1 ? 'entry' : 'entries'} to`}>
+    <BottomSheet visible={visible} onClose={onClose} title={`${mode === 'move' ? 'Move' : 'Copy'} ${from ? mealLabel(from).toLowerCase() : 'meal'} (${count} ${count === 1 ? 'entry' : 'entries'})`}>
       <View style={{ gap: t.space.xs }}>
+        <View style={{ flexDirection: 'row', gap: t.space.sm }} accessibilityRole="radiogroup">
+          <FilterChip label="Move" selected={mode === 'move'} onPress={() => onMode('move')} />
+          <FilterChip label="Copy" selected={mode === 'copy'} onPress={() => onMode('copy')} />
+        </View>
+        <AppText variant="caption" tone="muted">{mode === 'move' ? 'The foods leave this meal.' : 'This meal stays; a copy is added there.'}</AppText>
         <AppText variant="label" tone="secondary">Day</AppText>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: t.space.sm }}>
           {days.map((d) => <FilterChip key={d.date} label={d.label} selected={d.date === day} onPress={() => onPickDay(d.date)} />)}
@@ -175,15 +182,15 @@ export function BulkMoveSheet({ visible, count, meal, error, onPick, onConfirm, 
       {alreadyThere ? <AppText variant="secondary" tone="secondary" accessibilityLiveRegion="polite">{count === 1 ? 'It’s' : 'They’re all'} already in {mealLabel(meal).toLowerCase()} that day. Pick another meal or day.</AppText> : null}
       {error ? <AppText variant="secondary" tone="error" accessibilityRole="alert" accessibilityLiveRegion="polite">{error}</AppText> : null}
       <View style={{ gap: t.space.sm, paddingBottom: t.space.md }}>
-        <PrimaryButton label={`Move ${count} ${count === 1 ? 'entry' : 'entries'}`} onPress={onConfirm} loading={loading} fullWidth disabled={count === 0 || alreadyThere} />
+        <PrimaryButton label={`${mode === 'move' ? 'Move' : 'Copy'} ${count} ${count === 1 ? 'entry' : 'entries'}`} onPress={onConfirm} loading={loading} fullWidth disabled={count === 0 || alreadyThere} />
         <SecondaryButton label="Cancel" onPress={onClose} fullWidth />
       </View>
     </BottomSheet>
   );
 }
 
-/** A meal's "…" menu: Select entries, and (last, destructive) Clear meal. */
-export function MealMenuSheet({ meal, count, onSelect, onClear, onClose }: { meal: Meal | null; count: number; onSelect: () => void; onClear: () => void; onClose: () => void }) {
+/** A meal's "…" menu: Move or copy…, and (last, destructive) Clear meal. */
+export function MealMenuSheet({ meal, count, onMoveCopy, onClear, onClose }: { meal: Meal | null; count: number; onMoveCopy: () => void; onClear: () => void; onClose: () => void }) {
   const t = useTheme();
   const label = meal ? mealLabel(meal) : 'Meal';
   const item = (text: string, Icon: typeof Check, onPress: () => void, danger?: boolean) => (
@@ -197,8 +204,7 @@ export function MealMenuSheet({ meal, count, onSelect, onClear, onClose }: { mea
   return (
     <BottomSheet visible={meal !== null} onClose={onClose} title={label}>
       <View style={{ paddingBottom: t.space.md }}>
-        {item('Select entries', ListChecks, onSelect)}
-        <AppText variant="caption" tone="muted" style={{ paddingHorizontal: t.space.md, paddingBottom: t.space.sm }}>Tip: press and hold any food to start selecting.</AppText>
+        {item('Move or copy…', ArrowLeftRight, onMoveCopy)}
         {item(`Clear ${label.toLowerCase()} (${count} ${count === 1 ? 'entry' : 'entries'})`, Trash2, onClear, true)}
       </View>
     </BottomSheet>
@@ -213,7 +219,7 @@ const addDaysIso = (iso: string, n: number) => {
 
 /* ───────────────────────── Meal section ───────────────────────── */
 
-export function MealSection({ meal, totals, entries, planned, expanded, onToggle, onAdd, onEntry, onDeleteEntry, onMenu, onLogPlanned, loggingId, selectionMode, selectedEntryIds, onToggleSelect, onStartSelection, mealChecked = 'none', onToggleMeal }: {
+export function MealSection({ meal, totals, entries, planned, expanded, onToggle, onAdd, onEntry, onDeleteEntry, onMenu, onLogPlanned, loggingId }: {
   meal: Meal;
   totals: number;
   entries: DiaryEntry[];
@@ -223,18 +229,10 @@ export function MealSection({ meal, totals, entries, planned, expanded, onToggle
   onAdd: () => void;
   onEntry: (e: DiaryEntry) => void;
   onDeleteEntry: (e: DiaryEntry) => void;
-  /** Opens the meal's "…" menu (Select entries, Clear meal). */
+  /** Opens the meal's "…" menu (Move or copy…, Clear meal). */
   onMenu: () => void;
   onLogPlanned: (p: PlanEntry) => void;
   loggingId?: string | null;
-  selectionMode: boolean;
-  selectedEntryIds: ReadonlySet<string>;
-  onToggleSelect: (id: string) => void;
-  /** Press and hold an entry: start selecting, with it selected. */
-  onStartSelection: (id: string) => void;
-  /** While selecting: the heading's checkbox (all / some / none of this meal's entries) and what tapping it does. */
-  mealChecked?: 'all' | 'some' | 'none';
-  onToggleMeal?: () => void;
 }) {
   const t = useTheme();
   const count = entries.length + planned.length;
@@ -254,15 +252,6 @@ export function MealSection({ meal, totals, entries, planned, expanded, onToggle
   return (
     <AppCard padded={false}>
       <View style={{ flexDirection: 'row', alignItems: 'center', paddingRight: t.space.xs }}>
-        {selectionMode && entries.length && onToggleMeal ? (
-          <Pressable onPress={onToggleMeal} accessibilityRole="checkbox" accessibilityState={{ checked: mealChecked === 'all' ? true : mealChecked === 'some' ? 'mixed' : false }}
-            aria-checked={mealChecked === 'all' ? true : mealChecked === 'some' ? 'mixed' : false}
-            accessibilityLabel={`Select all of ${mealLabel(meal).toLowerCase()}`}
-            style={{ width: t.sizes.touch, height: t.sizes.touch, alignItems: 'center', justifyContent: 'center', marginLeft: t.space.xs }}>
-            {(() => { const Box = mealChecked === 'all' ? SquareCheck : mealChecked === 'some' ? SquareMinus : Square;
-              return <Box size={22} color={mealChecked === 'none' ? t.colors.textSecondary : t.colors.primary} />; })()}
-          </Pressable>
-        ) : null}
         <Pressable onPress={onToggle} accessibilityRole="button" accessibilityState={{ expanded }}
           accessibilityLabel={`${mealLabel(meal)}, ${Math.round(totals)} calories${planned.length ? `, ${planned.length} planned` : ''}`}
           accessibilityHint={expanded ? 'Collapses the meal' : 'Shows the foods in this meal'}
@@ -278,17 +267,15 @@ export function MealSection({ meal, totals, entries, planned, expanded, onToggle
             {expanded ? <ChevronUp size={20} color={t.colors.textSecondary} /> : <ChevronDown size={20} color={t.colors.textSecondary} />}
           </View>
         </Pressable>
-        {/* Less common actions live in a menu, away from Add. Hidden while selecting: the bar at the bottom has the actions. */}
-        {entries.length && !selectionMode ? <IconButton icon={Ellipsis} label={`${mealLabel(meal)} actions`} onPress={onMenu} /> : null}
+        {/* Less common actions live in a menu, away from Add. */}
+        {entries.length ? <IconButton icon={Ellipsis} label={`${mealLabel(meal)} actions`} onPress={onMenu} /> : null}
       </View>
 
       {expanded ? (
         <View style={{ paddingHorizontal: t.space.lg, paddingBottom: t.space.xs }}>
           {entries.map((e) => (
             <SwipeableDiaryRow key={e.id} name={displayName(e.item)} detail={detailFor(e.item)} calories={e.item.nutrition.calories}
-              onPress={() => onEntry(e)} onDelete={() => onDeleteEntry(e)} accessibilityHint="Edit amount or meal. Swipe left to delete"
-              selectionMode={selectionMode} selected={selectedEntryIds.has(e.id)} onToggleSelect={() => onToggleSelect(e.id)}
-              onStartSelection={() => onStartSelection(e.id)} />
+              onPress={() => onEntry(e)} onDelete={() => onDeleteEntry(e)} accessibilityHint="Edit amount or meal. Swipe left to delete" />
           ))}
           {planned.map((p) => (
             <FoodRow key={p.id} name={displayName(p.item)} detail={detailFor(p.item)} calories={p.item.nutrition.calories}

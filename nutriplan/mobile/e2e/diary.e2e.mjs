@@ -42,6 +42,12 @@ async function openToday(totals, food = almonds, clear = () => [204], initialEnt
     },
     'DELETE /api/diary/': () => [204],
     'POST /api/diary/clear-meal': clear,
+    'POST /api/diary/copy': (c) => {
+      const r = JSON.parse(c.body);
+      const made = currentEntries.filter((e) => e.meal === r.meal).map((e, i) => ({ ...e, id: `copy${i + 1}`, date: r.to, meal: r.toMeal ?? e.meal }));
+      currentEntries = [...currentEntries, ...made];
+      return [200, made];
+    },
     'POST /api/diary/delete': deleteMany,
   });
   await p.goto(server.url + '/');
@@ -49,7 +55,7 @@ async function openToday(totals, food = almonds, clear = () => [204], initialEnt
   await row.waitFor({ timeout: 15000 });
   return { ctx, p, calls, row, errors, getEntries: () => currentEntries };
 }
-/** Press and hold a diary row: starts selecting entries to move, with that row ticked. */
+/** Press and hold a diary row (does nothing special any more: selection was removed at the owner's request). */
 const holdRow = (p, name) => p.getByRole('button', { name }).first().click({ delay: 800 });
 /** Clear is in the meal's "…" menu, not next to Add. */
 const chooseClear = async (p) => {
@@ -212,54 +218,6 @@ test('a short drag or a vertical scroll never opens a row', async () => {
   await ctx.close();
 });
 
-test('selecting entries from different meals moves them together and refreshes the diary', async () => {
-  const entries = [{ ...almondsEntry, meal: 'Breakfast' }, { ...yogurtEntry, meal: 'Lunch' }];
-  const { ctx, p, calls, errors, getEntries } = await openToday(undefined, almonds, undefined, entries);
-  await holdRow(p, /^Almonds/);
-  await p.getByRole('checkbox', { name: /Almonds/ }).waitFor();
-  await p.getByRole('checkbox', { name: /Yogurt/ }).tap();
-  await p.getByText('2 selected').waitFor();
-  await p.getByRole('button', { name: 'Move' }).click();
-  await p.getByRole('radio', { name: 'Snacks' }).click();
-  await p.getByRole('button', { name: 'Move 2 entries' }).click();
-  await p.getByRole('button', { name: /^Snacks, 262 calories/ }).waitFor();
-
-  const move = calls.find((c) => c.method === 'POST' && c.path === '/api/diary/move');
-  assert.ok(move);
-  assert.deepEqual(JSON.parse(move.body), { date: today(), entryIds: ['e1', 'e2'], meal: 'Snack' });
-  assert.ok(getEntries().every((e) => e.meal === 'Snack'), 'entries now belong to the destination meal');
-  assert.ok(calls.filter((c) => c.method === 'GET' && c.path === '/api/diary/' + today()).length >= 2, 'successful move refreshes the diary');
-  await p.getByText('2 selected').waitFor({ state: 'detached' });
-  assert.equal(await p.getByRole('checkbox').count(), 0, 'selection mode clears after success');
-  assert.deepEqual(errors, []);
-  await ctx.close();
-});
-
-test('bulk move needs a selection, cancellation is harmless, and errors retain the selection', async () => {
-  const { ctx, p, calls, errors } = await openToday(undefined, almonds, undefined, undefined, 500);
-  await holdRow(p, /^Almonds/);
-  const move = p.getByRole('button', { name: 'Move', exact: true });
-  const almondsRow = p.getByRole('checkbox', { name: /Almonds/ });
-  await almondsRow.tap();                                                  // untick the held row: nothing selected
-  await p.getByText('0 selected').waitFor();
-  assert.equal(await move.isEnabled(), false, 'empty selection cannot be submitted');
-  await almondsRow.tap();
-  await move.click();
-  await p.getByTestId('bottom-sheet').getByRole('button', { name: 'Cancel' }).click();
-  assert.equal(await p.getByRole('checkbox', { name: /Almonds/ }).count(), 1, 'closing the destination sheet keeps selection');
-  assert.equal(calls.filter((c) => c.method === 'POST' && c.path === '/api/diary/move').length, 0, 'cancel does not send a request');
-
-  await move.click();
-  await p.getByRole('radio', { name: 'Snacks' }).click();
-  await p.getByRole('button', { name: 'Move 1 entry' }).click();
-  await p.getByRole('alert').waitFor();
-  assert.equal(await p.getByTestId('bottom-sheet').isVisible(), true, 'the error is visible inside the open sheet');
-  assert.equal(await p.getByRole('checkbox', { name: /Almonds/ }).count(), 1, 'failed moves keep the selection for retry');
-  assert.equal(calls.filter((c) => c.method === 'POST' && c.path === '/api/diary/move').length, 1);
-  assert.deepEqual(errors, []);
-  await ctx.close();
-});
-
 test('over a macro target the summary says how far over (the bar itself stops at full)', async () => {
   const { ctx, p } = await openToday(N(1262, 23, 12, 95));
   await p.getByText('25 g over').waitFor({ timeout: 5000 });
@@ -268,141 +226,73 @@ test('over a macro target the summary says how far over (the bar itself stops at
   await ctx.close();
 });
 
-test('while selecting entries, the meal menu (and its Clear) is hidden: the two would act on the same rows', async () => {
+const tomorrowIso = () => { const d = new Date(Date.now() + 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const openMoveCopy = async (p, meal = 'Breakfast') => {
+  await p.getByRole('button', { name: `${meal} actions` }).click();
+  await p.getByRole('button', { name: 'Move or copy…' }).click();
+};
+
+test('press and hold no longer selects: no checkboxes, and the meal menu offers Move or copy and Clear', async () => {
   const { ctx, p, errors } = await openToday();
-  await p.getByRole('button', { name: 'Breakfast actions' }).waitFor();
-  await holdRow(p, /^Almonds/);
-  await p.getByRole('checkbox', { name: /^Almonds/ }).first().waitFor();
-  assert.equal(await p.getByRole('button', { name: 'Breakfast actions' }).count(), 0);
-  assert.deepEqual(errors, []);
-  await ctx.close();
-});
-
-test('moving never defaults to a move that changes nothing, and Undo sends each entry back to its own meal', async () => {
-  const lunchEntry = { ...yogurtEntry, id: 'e3', meal: 'Lunch' };
-  const { ctx, p, calls, errors, getEntries } = await openToday(undefined, almonds, undefined, [almondsEntry, lunchEntry]);
-  await holdRow(p, /^Almonds/);                                           // held row starts ticked
-  await p.getByText('1 selected').waitFor();
-  await p.getByRole('button', { name: 'Move', exact: true }).click();
-  // Almonds are in Breakfast: whatever the default is, it isn't Breakfast.
-  assert.equal(await p.getByRole('radio', { name: 'Breakfast' }).getAttribute('aria-checked') === 'true'
-    || await p.getByRole('radio', { name: 'Breakfast' }).getAttribute('aria-selected') === 'true', false);
-  await p.getByRole('radio', { name: 'Breakfast' }).click();
-  await p.getByText('It’s already in breakfast that day. Pick another meal or day.').waitFor();
-  assert.ok(await p.getByRole('button', { name: 'Move 1 entry' }).isDisabled());
-  await p.getByRole('button', { name: 'Close' }).last().click();
-  await p.waitForTimeout(400);
-
-  // Add the Lunch yogurt and move both to Dinner, then Undo.
-  await p.getByRole('checkbox', { name: /^Yogurt/ }).first().click();
-  await p.getByText('2 selected').waitFor();
-  await p.getByRole('button', { name: 'Move', exact: true }).click();
-  await p.getByRole('radio', { name: 'Dinner' }).click();
-  await p.getByRole('button', { name: 'Move 2 entries' }).click();
-  await p.getByText('Moved 2 entries to dinner').waitFor();
-  assert.deepEqual(getEntries().map((x) => x.meal), ['Dinner', 'Dinner']);
-  await p.getByRole('button', { name: 'Undo' }).click();
-  for (let i = 0; i < 40 && calls.filter((c) => c.path === '/api/diary/move').length < 3; i++) await p.waitForTimeout(100);
-  const moves = calls.filter((c) => c.method === 'POST' && c.path === '/api/diary/move').map((c) => JSON.parse(c.body));
-  assert.deepEqual(moves.slice(1).map((m) => [m.meal, m.entryIds]), [['Breakfast', ['e1']], ['Lunch', ['e3']]]);
-  assert.deepEqual(getEntries().map((x) => x.meal), ['Breakfast', 'Lunch']);
-  assert.deepEqual(errors, []);
-  await ctx.close();
-});
-
-test('the meal menu starts selecting with nothing ticked; Delete selected confirms, offers Undo, then deletes only the ticked entries', async () => {
-  const { ctx, p, calls, errors } = await openToday();
-  await p.getByRole('button', { name: 'Breakfast actions' }).click();
-  await p.getByRole('button', { name: 'Select entries' }).click();
-  await p.getByText('0 selected').waitFor();
-  const del = p.getByRole('button', { name: 'Delete selected' });
-  assert.equal(await del.isDisabled(), true, 'nothing ticked: Delete is disabled');
-  await p.getByRole('checkbox', { name: /^Almonds/ }).first().click();
-  await p.getByText('1 selected').waitFor();
-  await del.click();
-  await p.getByText(`Remove 1 logged entry from ${today()}? Planned items are not removed.`).waitFor();
-  await p.getByRole('button', { name: 'Cancel' }).last().click();
-  await p.getByText('1 selected').waitFor();                                 // cancelling keeps the selection
-  await del.click();
-  await p.getByRole('button', { name: 'Delete entries' }).click();
-  await p.getByText('Deleted 1 entry').waitFor();
-  await p.getByRole('button', { name: 'Undo' }).click();
-  assert.equal(await visible(p.getByRole('button', { name: /^Almonds, 28 g/ }).first()), true, 'Undo brings it back');
-  assert.equal(calls.filter((c) => c.path === '/api/diary/delete').length, 0, 'nothing sent before the Undo window ends');
-
-  await holdRow(p, /^Almonds/);
-  await p.getByRole('checkbox', { name: /^Greek yogurt|^Yogurt/ }).first().click();
-  await p.getByText('2 selected').waitFor();
-  await p.getByRole('button', { name: 'Delete selected' }).click();
-  await p.getByRole('button', { name: 'Delete entries' }).click();
-  for (let i = 0; i < 80 && !calls.some((c) => c.path === '/api/diary/delete'); i++) await p.waitForTimeout(100);
-  const request = calls.find((c) => c.path === '/api/diary/delete');
-  assert.deepEqual(JSON.parse(request.body), { date: today(), entryIds: ['e1', 'e2'] });
-  assert.equal(deletes(calls), 0, 'one bulk request, not one delete per entry');
-  assert.deepEqual(errors, []);
-  await ctx.close();
-});
-
-test('a failed Delete selected restores the entries and says nothing was deleted', async () => {
-  const { ctx, p } = await openToday(undefined, almonds, () => [204], undefined, 200, () => [404, { detail: 'One or more diary entries were not found for that date; nothing was deleted.' }]);
-  await holdRow(p, /^Almonds/);
-  await p.getByRole('button', { name: 'Delete selected' }).click();
-  await p.getByRole('button', { name: 'Delete entries' }).click();
-  await p.getByText(/nothing was deleted/).waitFor({ timeout: 10000 });
-  assert.equal(await visible(p.getByRole('button', { name: /^Almonds, 28 g/ }).first()), true);
-  await ctx.close();
-});
-
-test('press and hold starts selecting with that food ticked; a short tap still opens the editor; there is no Select button', async () => {
-  const { ctx, p, errors } = await openToday();
-  assert.equal(await p.getByRole('button', { name: 'Select entries' }).count(), 0);
-  await p.getByRole('button', { name: /^Almonds/ }).first().click();          // ordinary tap: the editor
+  await holdRow(p, /^Almonds/);                                          // a hold is just a tap now: it opens the editor
   await p.getByRole('textbox', { name: 'Amount' }).waitFor();
+  assert.equal(await p.getByRole('checkbox').count(), 0);
+  assert.equal(await p.getByText(/selected$/).count(), 0);
   await p.getByRole('button', { name: 'Close' }).last().click();
   await p.waitForTimeout(500);
-  await holdRow(p, /^Almonds/);
-  await p.getByText('1 selected').waitFor();
-  assert.ok(await p.getByRole('checkbox', { name: /^Almonds/ }).first().isChecked(), 'the held food is ticked');
-  assert.equal(await p.getByRole('textbox', { name: 'Amount' }).count(), 0, 'holding does not also open the editor');
-  await p.getByRole('button', { name: 'Cancel selection' }).click();
-  await p.getByText('1 selected').waitFor({ state: 'detached' });
+  await p.getByRole('button', { name: 'Breakfast actions' }).click();
+  await p.getByRole('button', { name: 'Move or copy…' }).waitFor();
+  await p.getByRole('button', { name: /^Clear breakfast/ }).waitFor();
+  assert.equal(await p.getByRole('button', { name: 'Select entries' }).count(), 0);
   assert.deepEqual(errors, []);
   await ctx.close();
 });
 
-test('selection: a meal checkbox selects all (then some), the bar stays on one row, and Move can go to tomorrow (#85)', async () => {
-  const lunch = { ...yogurtEntry, id: 'e3', meal: 'Lunch', item: { ...yogurtEntry.item, name: 'Lentil soup' } };
-  const { ctx, p, calls, errors } = await openToday(undefined, almonds, () => [204], [almondsEntry, yogurtEntry, lunch]);
-  await p.setViewportSize({ width: 360, height: 760 });
-  await holdRow(p, /^Lentil soup/);                                    // lunch item ticked
-  const breakfastBox = p.getByRole('checkbox', { name: 'Select all of breakfast' });
-  await breakfastBox.click();
-  await p.getByText('3 selected').waitFor();
-  assert.equal(await breakfastBox.getAttribute('aria-checked'), 'true');
-  await p.getByRole('checkbox', { name: /^Almonds/ }).first().click();  // untick one: the meal shows "some"
-  await p.getByText('2 selected').waitFor();
-  assert.equal(await breakfastBox.getAttribute('aria-checked'), 'mixed');
-
-  const count = await p.getByText('2 selected').boundingBox();
-  const move = await p.getByRole('button', { name: 'Move', exact: true }).boundingBox();
-  const close = await p.getByRole('button', { name: 'Cancel selection' }).boundingBox();
-  assert.ok(Math.abs(count.y + count.height / 2 - (move.y + move.height / 2)) < 12, 'Move is on the same row as the count');
-  assert.ok(Math.abs(close.y - move.y) < 12 && move.x + move.width <= 360, 'nothing wraps or overflows at 360 px');
-
-  await p.getByRole('button', { name: 'Move', exact: true }).click();
-  await p.getByRole('button', { name: 'Tomorrow' }).click();
-  await p.getByRole('radio', { name: 'Dinner' }).click();
-  await p.getByRole('button', { name: /^Move 2 entries/ }).click();
-  await p.getByText(/Moved 2 entries to dinner on /).waitFor({ timeout: 10000 });
-  const req = JSON.parse(calls.find((c) => c.path === '/api/diary/move').body);
-  const tomorrow = new Date(Date.now() + 864e5); const iso = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
-  assert.deepEqual(req, { date: today(), entryIds: ['e2', 'e3'], meal: 'Dinner', toDate: iso });
-  await p.getByRole('button', { name: /^Almonds, 28 g/ }).first().waitFor();          // the unticked food stays
-  assert.equal(await p.getByRole('button', { name: /^Lentil soup/ }).count(), 0, 'moved foods left today');
+test('Move or copy: moving the whole meal to lunch sends every entry, never starts on a no-op, and Undo puts it back', async () => {
+  const { ctx, p, calls, errors } = await openToday();
+  await openMoveCopy(p);
+  const go = p.getByRole('button', { name: 'Move 2 entries' });
+  await p.getByRole('radio', { name: 'Breakfast' }).click();                 // same meal, same day: nothing to move
+  assert.equal(await go.isDisabled(), true);
+  await p.getByText(/already in breakfast that day/).waitFor();
+  await p.getByRole('radio', { name: 'Lunch' }).click();
+  await go.click();
+  await p.getByText('Moved 2 entries to lunch').waitFor({ timeout: 10000 });
+  const move = JSON.parse(calls.find((c) => c.path === '/api/diary/move').body);
+  assert.deepEqual(move, { date: today(), entryIds: ['e1', 'e2'], meal: 'Lunch' });
   await p.getByRole('button', { name: 'Undo' }).click();
-  for (let i = 0; i < 40 && calls.filter((c) => c.path === '/api/diary/move').length < 3; i++) await p.waitForTimeout(100);
-  const undo = calls.filter((c) => c.path === '/api/diary/move').slice(1).map((c) => JSON.parse(c.body));
-  assert.deepEqual(undo.map((u) => [u.date, u.toDate, u.meal, u.entryIds]), [[iso, today(), 'Breakfast', ['e2']], [iso, today(), 'Lunch', ['e3']]]);
+  for (let i = 0; i < 40 && calls.filter((c) => c.path === '/api/diary/move').length < 2; i++) await p.waitForTimeout(100);
+  const back = JSON.parse(calls.filter((c) => c.path === '/api/diary/move')[1].body);
+  assert.deepEqual(back, { date: today(), entryIds: ['e1', 'e2'], meal: 'Breakfast' });
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('Move or copy: copying breakfast to tomorrow keeps today, and Undo removes only the copies', async () => {
+  const { ctx, p, calls, errors } = await openToday();
+  await openMoveCopy(p);
+  await p.getByRole('button', { name: 'Copy', exact: true }).click();
+  await p.getByRole('button', { name: 'Tomorrow' }).click();
+  await p.getByRole('radio', { name: 'Breakfast' }).click();                 // copying to the same meal is fine
+  await p.getByRole('button', { name: 'Copy 2 entries' }).click();
+  await p.getByText(/^Copied 2 entries to breakfast on /).waitFor({ timeout: 10000 });
+  const copy = JSON.parse(calls.find((c) => c.path === '/api/diary/copy').body);
+  assert.deepEqual(copy, { from: today(), to: tomorrowIso(), meal: 'Breakfast', toMeal: 'Breakfast' });
+  await p.getByRole('button', { name: /^Almonds, 28 g/ }).first().waitFor();  // today's breakfast stays
+  await p.getByRole('button', { name: 'Undo' }).click();
+  for (let i = 0; i < 40 && !calls.some((c) => c.path === '/api/diary/delete'); i++) await p.waitForTimeout(100);
+  assert.deepEqual(JSON.parse(calls.find((c) => c.path === '/api/diary/delete').body), { date: tomorrowIso(), entryIds: ['copy1', 'copy2'] });
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('Move or copy: a failed move keeps the sheet open with the error', async () => {
+  const { ctx, p } = await openToday(undefined, almonds, () => [204], undefined, 500);
+  await openMoveCopy(p);
+  await p.getByRole('radio', { name: 'Dinner' }).click();
+  await p.getByRole('button', { name: 'Move 2 entries' }).click();
+  await p.getByText(/Could not move entries|Couldn.t move that meal/).waitFor({ timeout: 10000 });
+  await p.getByRole('button', { name: 'Move 2 entries' }).waitFor();
+  await ctx.close();
+});
+

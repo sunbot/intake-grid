@@ -1,17 +1,17 @@
 import { useCallback, useState } from 'react';
-import { BackHandler, ScrollView as PlainScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView as PlainScrollView, StyleSheet, View } from 'react-native';
 import { RefreshControl, ScrollView } from 'react-native-gesture-handler';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
-import { router, useFocusEffect } from 'expo-router';
+import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CalendarDays, ChevronLeft, ChevronRight, CloudOff, Trash2, X } from '@/components/ds/icons';
-import { useClearMeal, useDeleteDiaryEntries, useDeleteEntry, useLogFood, useLogRecipe, useMoveDiaryEntries, usePlanMutations, useUpdateEntry } from '@/api/hooks';
+import { CalendarDays, ChevronLeft, ChevronRight, CloudOff } from '@/components/ds/icons';
+import { useClearMeal, useCopyMeal, useDeleteDiaryEntries, useDeleteEntry, useLogFood, useLogRecipe, useMoveDiaryEntries, usePlanMutations, useUpdateEntry } from '@/api/hooks';
 import type { DiaryEntry, PlanEntry, QuickLogItem } from '@/api/types';
 import { AppText, ConfirmationSheet, EmptyState, FilterChip, IconButton, PrimaryButton, SecondaryButton, useSnackbar } from '@/components/ds';
 import { EntrySheet, type EntryChange, type EntryDraft } from '@/features/today/EntrySheet';
-import { BulkMoveSheet, MealMenuSheet, MealPickerSheet, MealSection, NutrientsCard, NutrientsSheet, QuickActions, RecentFoods, SummaryCard, TodaySkeleton, displayName, type NutrientMode } from '@/features/today/sections';
+import { MoveCopySheet, MealMenuSheet, MealPickerSheet, MealSection, NutrientsCard, NutrientsSheet, QuickActions, RecentFoods, SummaryCard, TodaySkeleton, displayName, type NutrientMode } from '@/features/today/sections';
 import { useTodayData } from '@/features/today/useTodayData';
-import { dayChoices, defaultDestination, isNoOpMove, liveSelection, mealInSentence, mealSelection, toggleMeal, undoGroups } from '@/features/today/bulkMove';
+import { dayChoices, defaultDestination, isNoOpMove, mealInSentence } from '@/features/today/bulkMove';
 import { SwipeGroup } from '@/features/diary/SwipeableDiaryRow';
 import { addDays, dayLabel, fromIsoDate, mealForNow, meals, type Meal, today } from '@/lib/format';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -38,12 +38,12 @@ export default function TodayScreen() {
   const logRecipe = useLogRecipe();
   const moveEntries = useMoveDiaryEntries();
   const deleteEntries = useDeleteDiaryEntries();
+  const copyMeal = useCopyMeal();
   const plan = usePlanMutations();
 
   const [expanded, setExpanded] = useState<Partial<Record<Meal, boolean>>>({});
-  const [selectionMode, setSelectionMode] = useState(false);
-  const [selectedEntryIds, setSelectedEntryIds] = useState<Set<string>>(() => new Set());
-  const [showMoveSheet, setShowMoveSheet] = useState(false);
+  // "…" → Move or copy…: the whole meal, to any meal on any day.
+  const [moving, setMoving] = useState<{ from: Meal; mode: 'move' | 'copy' } | null>(null);
   const [moveError, setMoveError] = useState<string | null>(null);
   const [moveDestination, setMoveDestination] = useState<Meal>(quickMeal);
   const [moveDay, setMoveDay] = useState(date); // destination day; the day being viewed unless you pick another
@@ -53,38 +53,12 @@ export default function TodayScreen() {
   const [loggingId, setLoggingId] = useState<string | null>(null);
   const [clearing, setClearing] = useState<{ date: string; meal: Meal; entryIds: string[] } | null>(null);
   const [menuMeal, setMenuMeal] = useState<Meal | null>(null);
-  const [deletingSelected, setDeletingSelected] = useState<{ date: string; entryIds: string[] } | null>(null);
 
   const isToday = date === today();
   const go = (pathname: '/food/search' | '/scan', meal: Meal = quickMeal) => router.push({ pathname, params: { date, meal, mode: 'log' } });
-  const clearSelection = useCallback(() => {
-    setSelectedEntryIds(new Set());
-    setSelectionMode(false);
-    setShowMoveSheet(false);
-    setMoveError(null);
-  }, []);
-  // While selecting, Android's back gesture ends the selection instead of leaving the screen.
-  useFocusEffect(useCallback(() => {
-    if (!selectionMode) return undefined;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => { clearSelection(); return true; });
-    return () => sub.remove();
-  }, [selectionMode, clearSelection]));
   const changeDate = useCallback((next: string) => {
     setDate(next);
-    clearSelection();
-  }, [clearSelection]);
-  const toggleSelectedEntry = useCallback((id: string) => {
-    setSelectedEntryIds((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id); else next.add(id);
-      return next;
-    });
-  }, []);
-  // Press and hold a food: selection starts with that food ticked. The meal's "…" menu starts it with nothing ticked.
-  const startSelection = useCallback((firstId?: string) => {
-    setSelectedEntryIds(new Set(firstId ? [firstId] : []));
-    setSelectionMode(true);
-    setExpanded(Object.fromEntries(meals.map((m) => [m, true])) as Partial<Record<Meal, boolean>>);
+    setMoving(null);
   }, []);
 
   /* ── Actions ── */
@@ -133,38 +107,52 @@ export default function TodayScreen() {
     }
   }, [update, snackbar]);
 
-  // Only entries still on the day count (one deleted elsewhere or refreshed away drops out of the selection).
-  const selectedEntries = liveSelection(selectedEntryIds, data.view?.meals.flatMap((m) => m.entries) ?? []);
+  const mealEntries = (m: Meal | null) => (m ? data.view?.meals.find((x) => x.meal === m)?.entries ?? [] : []);
+  const movingEntries = mealEntries(moving?.from ?? null);
 
-  const openMoveSheet = useCallback(() => {
-    setMoveDestination(defaultDestination(selectedEntries, quickMeal)); // never a move that changes nothing
+  const openMoveCopy = useCallback((from: Meal) => {
+    const entries = data.view?.meals.find((x) => x.meal === from)?.entries ?? [];
+    setMoveDestination(defaultDestination(entries, quickMeal)); // a move never starts on the meal it's already in
     setMoveDay(date);
     setMoveError(null);
-    setShowMoveSheet(true);
-  }, [selectedEntries, quickMeal, date]);
+    setMoving({ from, mode: 'move' });
+  }, [data.view, quickMeal, date]);
 
-  const moveSelectedEntries = useCallback(async () => {
-    if (!selectedEntries.length || moveEntries.isPending || isNoOpMove(selectedEntries, moveDestination, moveDay, date)) return;
+  const confirmMoveCopy = useCallback(async () => {
+    if (!moving || !movingEntries.length || moveEntries.isPending || copyMeal.isPending) return;
+    const { from, mode } = moving;
     const to = moveDestination;
     const toDay = moveDay;
     const otherDay = toDay !== date;
-    const back = undoGroups(selectedEntries, to, otherDay); // where each entry came from, for Undo
-    const count = back.reduce((n, g) => n + g.entryIds.length, 0);
+    const ids = movingEntries.map((e) => e.id);
+    const n = ids.length;
+    const where = `${mealInSentence(to)}${otherDay ? ` on ${dayLabel(toDay)}` : ''}`;
     try {
-      await moveEntries.mutateAsync({ date, entryIds: selectedEntries.map((e) => e.id), meal: to, ...(otherDay ? { toDate: toDay } : {}) });
-      clearSelection();
-      snackbar({
-        message: `Moved ${count} ${count === 1 ? 'entry' : 'entries'} to ${mealInSentence(to)}${otherDay ? ` on ${dayLabel(toDay)}` : ''}`,
-        actionLabel: 'Undo',
-        onAction: async () => {
-          try { for (const g of back) await moveEntries.mutateAsync(otherDay ? { date: toDay, entryIds: g.entryIds, meal: g.meal, toDate: date } : { date, entryIds: g.entryIds, meal: g.meal }); }
-          catch (e) { snackbar({ message: errorText(e, "Couldn't move them back. Refresh and check the meals.") }); }
-        },
-      });
+      if (mode === 'move') {
+        if (isNoOpMove(movingEntries, to, toDay, date)) return;
+        await moveEntries.mutateAsync({ date, entryIds: ids, meal: to, ...(otherDay ? { toDate: toDay } : {}) });
+        setMoving(null);
+        snackbar({
+          message: `Moved ${n} ${n === 1 ? 'entry' : 'entries'} to ${where}`,
+          actionLabel: 'Undo',
+          // Everything came from the one meal on this day: put it all back there.
+          onAction: () => moveEntries.mutate(otherDay ? { date: toDay, entryIds: ids, meal: from, toDate: date } : { date, entryIds: ids, meal: from },
+            { onError: (e) => snackbar({ message: errorText(e, "Couldn't move them back. Refresh and check the meals.") }) }),
+        });
+      } else {
+        const copies = await copyMeal.mutateAsync({ from: date, to: toDay, meal: from, toMeal: to });
+        setMoving(null);
+        snackbar({
+          message: `Copied ${copies.length} ${copies.length === 1 ? 'entry' : 'entries'} to ${where}`,
+          actionLabel: 'Undo',
+          onAction: () => deleteEntries.mutate({ date: toDay, entryIds: copies.map((c) => c.id) },
+            { onError: (e) => snackbar({ message: errorText(e, "Couldn't remove the copies. Refresh and check that day.") }) }),
+        });
+      }
     } catch (e) {
-      setMoveError(errorText(e, "Couldn't move those entries"));
+      setMoveError(errorText(e, mode === 'move' ? "Couldn't move that meal" : "Couldn't copy that meal"));
     }
-  }, [selectedEntries, moveEntries, date, moveDestination, moveDay, clearSelection, snackbar]);
+  }, [moving, movingEntries, moveEntries, copyMeal, deleteEntries, moveDestination, moveDay, date, snackbar]);
 
   const deleteEntry = useCallback((e: DiaryEntry) => {
     setDrafts(({ [e.id]: _, ...rest }) => rest);
@@ -197,25 +185,6 @@ export default function TodayScreen() {
     });
   };
 
-  // Delete selected: like Clear meal (hidden at once, Undo, the server delete after the Undo window) but across meals.
-  const confirmDeleteSelected = () => {
-    if (!deletingSelected) return;
-    const request = deletingSelected;
-    setDeletingSelected(null);
-    clearSelection();
-    data.hideMany(request.entryIds);
-    const n = request.entryIds.length;
-    snackbar({
-      message: `Deleted ${n} ${n === 1 ? 'entry' : 'entries'}`,
-      actionLabel: 'Undo',
-      onAction: () => data.unhideMany(request.entryIds),
-      onTimeout: () => deleteEntries.mutate(request, {
-        onSettled: () => data.unhideMany(request.entryIds),
-        onError: (err) => snackbar({ message: errorText(err, "Couldn't delete those entries; nothing was deleted. Refresh and try again.") }),
-      }),
-    });
-  };
-
   /* ── Render ── */
 
   const header = (
@@ -239,7 +208,7 @@ export default function TodayScreen() {
     </View>
   );
 
-  const page = { paddingTop: insets.top + t.space.sm, paddingHorizontal: t.screenPadding, paddingBottom: t.space.huge * 2 + (selectionMode ? 72 : 0), gap: t.space.lg };
+  const page = { paddingTop: insets.top + t.space.sm, paddingHorizontal: t.screenPadding, paddingBottom: t.space.huge * 2, gap: t.space.lg };
 
   if (data.day.isLoading || data.targets.isLoading) {
     return <PlainScrollView style={{ flex: 1, backgroundColor: t.colors.background }} contentContainerStyle={page}>{header}<TodaySkeleton /></PlainScrollView>;
@@ -300,9 +269,7 @@ export default function TodayScreen() {
                 expanded={isExpanded} onToggle={() => setExpanded((x) => ({ ...x, [m]: !isExpanded }))}
                 onAdd={() => go('/food/search', m)} onEntry={setEditing} onDeleteEntry={deleteEntry}
                 onMenu={() => setMenuMeal(m)}
-                onLogPlanned={logPlanned} loggingId={loggingId}
-                selectionMode={selectionMode} selectedEntryIds={selectedEntryIds} onToggleSelect={toggleSelectedEntry} onStartSelection={startSelection}
-                mealChecked={mealSelection(entries, selectedEntryIds)} onToggleMeal={() => setSelectedEntryIds((cur) => toggleMeal(entries, cur))} />
+                onLogPlanned={logPlanned} loggingId={loggingId} />
             );
           })}
         </View>
@@ -328,33 +295,19 @@ export default function TodayScreen() {
         message={clearing ? `Remove ${clearing.entryIds.length} logged ${clearing.entryIds.length === 1 ? 'entry' : 'entries'} from ${clearing.meal} on ${clearing.date}? Planned items are not removed.` : undefined}
         confirmLabel="Clear entries" destructive onConfirm={confirmClear} onCancel={() => setClearing(null)} />
       <MealMenuSheet meal={menuMeal} count={day.meals.find((x) => x.meal === menuMeal)?.entries.length ?? 0} onClose={() => setMenuMeal(null)}
-        onSelect={() => { setMenuMeal(null); startSelection(); }}
+        onMoveCopy={() => { const m = menuMeal; setMenuMeal(null); if (m) openMoveCopy(m); }}
         onClear={() => {
           const entries = day.meals.find((x) => x.meal === menuMeal)?.entries ?? [];
           if (menuMeal && entries.length) setClearing({ date, meal: menuMeal, entryIds: entries.map((e) => e.id) });
           setMenuMeal(null);
         }} />
-      <ConfirmationSheet visible={deletingSelected !== null} title="Delete selected entries?"
-        message={deletingSelected ? `Remove ${deletingSelected.entryIds.length} logged ${deletingSelected.entryIds.length === 1 ? 'entry' : 'entries'} from ${deletingSelected.date}? Planned items are not removed.` : undefined}
-        confirmLabel="Delete entries" destructive onConfirm={confirmDeleteSelected} onCancel={() => setDeletingSelected(null)} />
-      {selectionMode ? (
-        // Pinned while selecting, so Move is always in reach after scrolling down to tick entries in later meals.
-        // One row on any phone width (#85): close · count · Delete · Move.
-        <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: t.space.xs,
-          paddingLeft: t.space.xs, paddingRight: t.screenPadding, paddingVertical: t.space.sm, backgroundColor: t.colors.surfaceRaised, borderTopWidth: 1, borderTopColor: t.colors.border }}>
-          <IconButton icon={X} label="Cancel selection" onPress={clearSelection} />
-          <AppText variant="bodyStrong" accessibilityLiveRegion="polite" numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>{selectedEntries.length} selected</AppText>
-          <SecondaryButton label="Delete" icon={Trash2} tone="danger" accessibilityLabel="Delete selected" disabled={selectedEntries.length === 0}
-            onPress={() => setDeletingSelected({ date, entryIds: selectedEntries.map((e) => e.id) })} style={{ paddingHorizontal: t.space.md }} />
-          <PrimaryButton label="Move" onPress={openMoveSheet} disabled={selectedEntries.length === 0} style={{ paddingHorizontal: t.space.lg }} />
-        </View>
-      ) : null}
-      <BulkMoveSheet visible={showMoveSheet} count={selectedEntries.length} meal={moveDestination} error={moveError}
-        alreadyThere={isNoOpMove(selectedEntries, moveDestination, moveDay, date)}
+      <MoveCopySheet visible={moving !== null} from={moving?.from ?? null} count={movingEntries.length} meal={moveDestination} error={moveError}
+        mode={moving?.mode ?? 'move'} onMode={(mode) => { setMoving((x) => (x ? { ...x, mode } : x)); setMoveError(null); }}
+        alreadyThere={moving?.mode === 'move' && isNoOpMove(movingEntries, moveDestination, moveDay, date)}
         day={moveDay} days={dayChoices(date, addDays)} onPickDay={(d) => { setMoveDay(d); setMoveError(null); }}
         dayText={(d) => fromIsoDate(d).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
         onPick={(meal) => { setMoveDestination(meal); setMoveError(null); }}
-        onConfirm={() => { void moveSelectedEntries(); }} onClose={() => setShowMoveSheet(false)} loading={moveEntries.isPending} />
+        onConfirm={() => { void confirmMoveCopy(); }} onClose={() => setMoving(null)} loading={moveEntries.isPending || copyMeal.isPending} />
     </View>
   );
 }
