@@ -72,3 +72,5 @@ export { default as Ellipsis } from 'lucide-react-native/icons/ellipsis';
 export { default as ListChecks } from 'lucide-react-native/icons/list-checks';
 export { default as SquareMinus } from 'lucide-react-native/icons/square-minus';
 export { default as ScanText } from 'lucide-react-native/icons/scan-text';
+export { default as Camera } from 'lucide-react-native/icons/camera';
+export { default as ImageIcon } from 'lucide-react-native/icons/image';

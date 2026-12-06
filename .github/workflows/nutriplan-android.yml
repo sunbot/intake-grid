@@ -11,6 +11,10 @@ on:
         description: "Your server address, e.g. https://nutriplan-xyz.onrender.com (blank = use repo variable NUTRIPLAN_API_URL, else type it in the app)"
         required: false
         type: string
+      release_tag:
+        description: "Release to publish to (blank = android-latest from master, android-phase3 from any other branch)"
+        required: false
+        type: string
   push:
     branches: ["**"]
     paths: [".github/workflows/nutriplan-android.yml"]
@@ -39,6 +43,8 @@ jobs:
       EXPO_PUBLIC_FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
       EXPO_PUBLIC_FIREBASE_APP_ID: ${{ vars.FIREBASE_APP_ID }}
       EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
+      # Test builds from a feature branch never replace the build being tested from master.
+      RELEASE_TAG: ${{ inputs.release_tag || (github.ref == 'refs/heads/master' && 'android-latest' || 'android-phase3') }}
     steps:
       - uses: actions/checkout@v4
 
@@ -89,8 +95,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete android-latest --yes --cleanup-tag 2>/dev/null || true
-          gh release create android-latest dist-apk/IntakeGrid.apk \
+          SUFFIX=""
+          if [ "$RELEASE_TAG" != "android-latest" ]; then SUFFIX=" · test build from ${GITHUB_REF_NAME}"; fi
+          gh release delete "$RELEASE_TAG" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$RELEASE_TAG" dist-apk/IntakeGrid.apk \
             --target "$GITHUB_SHA" --prerelease \
-            --title "Intake Grid for Android (build ${GITHUB_RUN_NUMBER})" \
+            --title "Intake Grid for Android (build ${GITHUB_RUN_NUMBER}${SUFFIX})" \
             --notes "Open this page on your phone, tap IntakeGrid.apk, install (it updates the app you have) (allow 'install unknown apps' for your browser if asked). Built from ${GITHUB_SHA::7}. Server: ${EXPO_PUBLIC_API_URL:-set in the app under More → Settings}."

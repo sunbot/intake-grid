@@ -49,7 +49,15 @@
           "speechRecognitionPermission": "Turn your voice into food entries"
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Photograph nutrition labels",
+          "photosPermission": "Choose a photo of a nutrition label",
+          "microphonePermission": false
+        }
+      ]
     ],
     "scheme": "nutriplan",
     "experiments": {

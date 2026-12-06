@@ -148,8 +148,12 @@ Developed on branch `claude/nutrition-meal-planning-app-9e9qj9` (owner testing t
   - Tolerates common recognition slips; reads the per-serving column of dual-column labels.
   - Flags %DV disagreements, calories that don't match the macros, impossible relations, ml servings and per-100 g labels.
   - Never guesses a value; saves nothing.
-- ⬜ 3b: photo capture + editable review (flags per field, confirm before save, provenance).
-- ⬜ 3c: on-device text recognition (ML Kit in the APK, Tesseract.js on web), both free.
+- ✅ 3b: editable review on the From label screen: values filled from the label, each doubtful one marked with its reason,
+  editing clears the mark, nothing saved until Save food, empty values stay unknown.
+- 🟡 3c: Take photo / Choose photo → text recognised on the device. Android: Google ML Kit (bundled, free, offline). Web: Tesseract.js (free, in the browser).
+  - Recognised text is rebuilt into label rows, shown for correction, then read.
+  - Built; needs Android verification on the android-phase3 test APK.
+- ⬜ Provenance on saved foods ("from a label photo"), and a barcode-not-found → photo shortcut.
 
 - ⬜ Photograph Nutrition Facts labels.
 - ⬜ Extract calories, macros, micronutrients, and serving information.

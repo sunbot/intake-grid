@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { ScrollView, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
+import * as ImagePicker from 'expo-image-picker';
 import { useCreateFood, useReadLabel } from '@/api/hooks';
 import { AppCard, AppText, PrimaryButton, SecondaryButton, useSnackbar } from '@/components/ds';
-import { CircleAlert, ScanText } from '@/components/ds/icons';
+import { Camera, CircleAlert, ImageIcon, ScanText } from '@/components/ds/icons';
+import { recognizeLabelText } from '@/features/label/recognizeText';
 import { LABEL_FIELDS, applyReading, editValue, emptyForm, toRequest, type LabelForm } from '@/features/label/labelForm';
 import { useTheme } from '@/theme/ThemeProvider';
 
@@ -23,12 +25,36 @@ export default function CustomFood() {
   const create = useCreateFood();
   const read = useReadLabel();
 
-  const readText = async () => {
+  const [recognizing, setRecognizing] = useState(false);
+
+  // A photo of the label: its text is recognised on the device, shown for you to correct, and read into the form.
+  const fromPhoto = async (source: 'camera' | 'library') => {
     setError(null);
     try {
-      const reading = await read.mutateAsync(labelText);
+      if (source === 'camera') {
+        const perm = await ImagePicker.requestCameraPermissionsAsync();
+        if (!perm.granted) { setError('Camera permission is needed to photograph the label. You can choose a photo or paste the text instead.'); return; }
+      }
+      const pick = source === 'camera'
+        ? await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 1 })
+        : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
+      if (pick.canceled || !pick.assets?.[0]) return;
+      setRecognizing(true);
+      const text = await recognizeLabelText(pick.assets[0].uri);
+      setLabelText(text);
+      setShowText(true);
+      if (!text.trim()) { setError('No text was found in that photo. Try again closer, with the label flat and well lit.'); return; }
+      await readText(text);
+    } catch (e) {
+      setError(`Couldn’t read that photo (${e instanceof Error ? e.message : String(e)}). Try again, or paste the text.`);
+    } finally { setRecognizing(false); }
+  };
+
+  const readText = async (text = labelText) => {
+    setError(null);
+    try {
+      const reading = await read.mutateAsync(text);
       setForm((f) => applyReading(f, reading));
-      setShowText(false);
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   };
 
@@ -52,13 +78,19 @@ export default function CustomFood() {
 
       <AppCard style={{ gap: t.space.sm }}>
         <AppText variant="cardTitle">Read the label</AppText>
-        <AppText variant="secondary" tone="secondary">Paste the label text to fill the form. You check every value before anything is saved.</AppText>
+        <AppText variant="secondary" tone="secondary">Photograph the Nutrition Facts panel (flat, well lit, filling the frame) to fill the form. You check every value before anything is saved.</AppText>
+        <View style={{ flexDirection: 'row', gap: t.space.sm }}>
+          <PrimaryButton label="Take photo" icon={Camera} onPress={() => { void fromPhoto('camera'); }} loading={recognizing} disabled={recognizing || read.isPending} style={{ flex: 1 }} />
+          <SecondaryButton label="Choose photo" icon={ImageIcon} onPress={() => { void fromPhoto('library'); }} disabled={recognizing || read.isPending} style={{ flex: 1 }} />
+        </View>
+        {recognizing ? <AppText variant="secondary" tone="secondary" accessibilityLiveRegion="polite">Reading the label…</AppText> : null}
         {showText ? (
           <>
             <TextInput value={labelText} onChangeText={setLabelText} multiline accessibilityLabel="Label text" placeholder={'Serving size 2/3 cup (55g)\nCalories 230\nTotal Fat 8g 10%\n…'}
               placeholderTextColor={t.colors.textMuted} textAlignVertical="top"
               style={[t.type.body, { minHeight: 140, padding: t.space.md, borderRadius: t.radii.button, borderWidth: 1, borderColor: t.colors.border, backgroundColor: t.colors.surfaceMuted, color: t.colors.text }]} />
-            <PrimaryButton label="Fill in from this text" icon={ScanText} onPress={readText} loading={read.isPending} disabled={!labelText.trim() || read.isPending} fullWidth />
+            <AppText variant="caption" tone="muted">Text read from the photo. Fix anything misread, then fill in again.</AppText>
+            <PrimaryButton label="Fill in from this text" icon={ScanText} onPress={() => { void readText(); }} loading={read.isPending} disabled={!labelText.trim() || read.isPending} fullWidth />
           </>
         ) : <SecondaryButton label="Paste label text" icon={ScanText} onPress={() => setShowText(true)} fullWidth />}
       </AppCard>
