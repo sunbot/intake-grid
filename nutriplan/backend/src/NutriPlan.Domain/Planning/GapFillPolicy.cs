@@ -76,7 +76,9 @@ public sealed class GapFillPolicy
     /// <summary>How many top candidates per role are combined (bounds the search).</summary>
     public int CombinationPoolSize { get; set; } = 10;
     /// <summary>With fewer candidates than this, a short list of everyday staples is added so a new user still gets ideas.</summary>
-    public int StarterThreshold { get; set; } = 25;
+    /// <remarks>Unlimited by default: the staples are always in the pool (ranked below what you know), so Best match, Meal and
+    /// Quick snack offer more than your saved recipes. Set a number to add them only while your own choices are few.</remarks>
+    public int StarterThreshold { get; set; } = int.MaxValue;
 
     // ── Explanations ────────────────────────────────────────────────────────────────────────────────
     /// <summary>A "helps close your X gap" reason needs the suggestion to cover at least this share of what's missing.</summary>

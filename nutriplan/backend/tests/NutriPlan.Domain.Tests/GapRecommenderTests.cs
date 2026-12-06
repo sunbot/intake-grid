@@ -659,4 +659,67 @@ public class GapRecommenderTests
     [InlineData("", 30, GapRole.Side)]
     public void Recipes_are_classified_from_their_categories_or_size(string categories, double kcal, GapRole role) =>
         Assert.Equal(role, GapRoles.ClassifyRecipe(categories.Split(',', StringSplitOptions.RemoveEmptyEntries), kcal, P));
+
+    // Owner report: galbi (20 servings of ~160 kcal) was offered as a "quick snack". A main dish is a meal, or a main to have
+    // with sides when a serving is small; never a snack because of its size.
+    [Theory]
+    [InlineData("", 160, true, GapRole.Main)]
+    [InlineData("", 520, true, GapRole.Meal)]
+    [InlineData("Dinner", 160, false, GapRole.Main)]
+    [InlineData("Korean", 160, false, GapRole.Snack)]   // nothing says it's a main dish: still sized
+    [InlineData("Snacks", 160, true, GapRole.Snack)]    // you filed it as a snack: that wins
+    public void A_main_dish_is_never_a_snack_just_because_a_serving_is_small(string categories, double kcal, bool mainDish, GapRole role) =>
+        Assert.Equal(role, GapRoles.ClassifyRecipe(categories.Split(',', StringSplitOptions.RemoveEmptyEntries), kcal, P, mainDish));
+
+    [Fact]
+    public void A_recipe_built_around_meat_fish_or_tofu_is_a_main_dish()
+    {
+        Assert.True(GapRoles.IsMainDish([("Beef, short ribs, raw", 1360), ("Soy sauce", 120), ("Sugars, brown", 50), ("Pears, raw", 200)]));
+        Assert.True(GapRoles.IsMainDish([("Tofu, firm", 400), ("Broccoli, raw", 300), ("Rice, white, cooked", 600)]));
+        Assert.False(GapRoles.IsMainDish([("Bananas, raw", 240), ("Blueberries, raw", 150), ("Milk, lowfat", 480), ("Protein powder", 60)]));
+        Assert.False(GapRoles.IsMainDish([("Flour, wheat", 250), ("Egg, whole", 100), ("Bacon", 20)]));   // a little bacon doesn't make a main
+        Assert.False(GapRoles.IsMainDish([]));
+    }
+
+    [Fact]
+    public void A_small_main_dish_recipe_is_suggested_as_a_meal_with_a_side_not_alone()
+    {
+        var galbi = Recipe("Galbi", GapRole.Main, 160, 14, 0, 280);
+        var page = GapRecommender.Suggest(Needs(700, protein: 60, fiber: 18), [galbi, Rice(), Broccoli(), Yogurt(), Banana()], GapMode.BestMatch, NoContext, P);
+        Assert.DoesNotContain(page, s => s.Items.Count == 1 && s.Items[0].Candidate.Key == galbi.Key);
+        var snacks = GapRecommender.Suggest(Needs(700, protein: 60, fiber: 18), [galbi, Rice(), Broccoli(), Yogurt(), Banana()], GapMode.QuickSnack, NoContext, P);
+        Assert.DoesNotContain(snacks, s => s.Items.Any(i => i.Candidate.Key == galbi.Key));
+    }
+
+    // Owner report: Best match and Meal showed only saved recipes. With another idea that qualifies, a full page isn't all recipes.
+    [Fact]
+    public void Outside_saved_recipes_a_full_page_includes_the_best_idea_that_isnt_a_recipe()
+    {
+        var pool = new List<GapCandidate>
+        {
+            // Your favorites, each covering the whole gap: on score alone they fill the page.
+            Recipe("Smoothie", GapRole.Meal, 560, 70, 20, 300), Recipe("Chili", GapRole.Meal, 550, 72, 21, 400),
+            Recipe("Lentil soup", GapRole.Meal, 540, 70, 22, 400), Recipe("Salmon bowl", GapRole.Meal, 570, 71, 20, 400),
+            Chicken(GapOrigin.Starter), Broccoli(GapOrigin.Starter), Rice(),
+        };
+        var needs = Needs(600, protein: 70, fiber: 20);
+        foreach (var mode in new[] { GapMode.BestMatch, GapMode.Meal })
+        {
+            var page = GapRecommender.Suggest(needs, pool, mode, NoContext, P);
+            Assert.Equal(P.MaxSuggestions, page.Count);
+            Assert.Contains(page, s => s.Items.Any(i => !i.Candidate.IsRecipe));
+        }
+        Assert.All(GapRecommender.Suggest(needs, pool, GapMode.SavedRecipes, NoContext, P), s => Assert.True(s.Items.All(i => i.Candidate.IsRecipe)));
+    }
+
+    [Fact]
+    public void A_few_kcal_over_what_is_left_is_not_a_warning()
+    {
+        var s = Assert.Single(GapRecommender.Suggest(Needs(519, protein: 70, fiber: 20), [Recipe("Smoothie", GapRole.Meal, 520.3, 52, 11, 300)], GapMode.SavedRecipes, NoContext, P));
+        var calories = s.Reasons.Single(r => r.Code == "calories");
+        Assert.DoesNotContain("over", calories.Text);
+        Assert.Contains("Uses about all of your remaining 519 kcal", calories.Text);
+        var big = Assert.Single(GapRecommender.Suggest(Needs(500, protein: 70, fiber: 20), [Recipe("Smoothie", GapRole.Meal, 520, 52, 11, 300)], GapMode.SavedRecipes, NoContext, P));
+        Assert.Contains("20 kcal over", big.Reasons.Single(r => r.Code == "calories").Text);
+    }
 }

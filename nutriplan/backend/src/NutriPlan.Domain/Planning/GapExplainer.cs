@@ -60,8 +60,11 @@ public static class GapExplainer
         if (energy is { Remaining: > 0 })
         {
             var over = added.Calories - energy.Remaining;
-            reasons.Add(new("calories", over > 0.5
+            // A few kcal over is rounding, not something to warn about.
+            var negligible = Math.Max(10, 0.02 * energy.Remaining);
+            reasons.Add(new("calories", over > negligible
                 ? $"About {Fmt(over)} kcal over your remaining {Fmt(energy.Remaining)} kcal"
+                : over > 0.5 ? $"Uses about all of your remaining {Fmt(energy.Remaining)} kcal"
                 : $"Fits within your remaining {Fmt(energy.Remaining)} kcal (leaves about {Fmt(energy.Remaining - added.Calories)})"));
         }
 

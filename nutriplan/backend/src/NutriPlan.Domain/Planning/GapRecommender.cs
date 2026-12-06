@@ -56,6 +56,11 @@ public static class GapRecommender
             result.Add(s);
             if (result.Count == p.MaxSuggestions) break;
         }
+        // Outside "Saved recipes", a full page isn't all saved recipes when something else qualifies: the last slot goes to
+        // the best idea that isn't one (still in score order otherwise).
+        if (mode is not GapMode.SavedRecipes && result.Count == p.MaxSuggestions && result.All(LedByRecipe)
+            && unseen.FirstOrDefault(s => !LedByRecipe(s) && !result.Any(r => Anchor(r) == Anchor(s))) is { } other)
+            result[^1] = other;
         return new GapPage(result, unseen.Count - result.Count, all.Count - unseen.Count);
     }
 
@@ -345,6 +350,8 @@ public static class GapRecommender
     private static List<GapCandidate> Top(IEnumerable<GapCandidate> candidates, IReadOnlyList<GapTarget> open, GapFillPolicy p) =>
         candidates.OrderByDescending(c => Multiples(c, p).Max(m => NeedScore(c.PerPortion.Scale(m), open, p)) + Familiar(c) * 0.01)
             .ThenBy(c => c.Key, StringComparer.Ordinal).Take(p.CombinationPoolSize).ToList();
+
+    private static bool LedByRecipe(GapSuggestion s) => s.Items.All(i => i.Candidate.IsRecipe);
 
     private static string Anchor(GapSuggestion s) =>
         s.Items.OrderBy(i => i.Candidate.Role switch { GapRole.Meal => 0, GapRole.Main => 1, GapRole.Snack => 2, _ => 3 }).ThenBy(i => i.Candidate.Key, StringComparer.Ordinal).First().Candidate.Key;

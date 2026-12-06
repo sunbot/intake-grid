@@ -81,15 +81,32 @@ public static partial class GapRoles
         _ => GapRole.Ingredient,
     };
 
-    /// <summary>A recipe's role from its categories ("Dinner", "Salad"…), or, with no useful category, from its size.</summary>
-    public static GapRole ClassifyRecipe(IEnumerable<string> categories, double kcalPerServing, GapFillPolicy policy)
+    /// <summary>
+    /// A recipe's role from its categories ("Dinner", "Salad"…), or, with no useful category, from what it is and its size.
+    /// A main dish (a dinner category, or built around meat, fish or tofu, see <see cref="IsMainDish"/>) is never a snack
+    /// just because one serving is small: it's a meal, or, when a serving is too small to be one, a main to have with sides.
+    /// </summary>
+    public static GapRole ClassifyRecipe(IEnumerable<string> categories, double kcalPerServing, GapFillPolicy policy, bool mainDish = false)
     {
         var cats = string.Join(' ', categories).ToLowerInvariant();
         if (SideWords().IsMatch(cats) && kcalPerServing <= policy.MaxSideKcal) return GapRole.Side;
         if (SnackWords().IsMatch(cats) && kcalPerServing <= policy.MaxSnackKcal) return GapRole.Snack;
-        if (MealWords().IsMatch(cats)) return kcalPerServing >= policy.MinMealKcal ? GapRole.Meal : (kcalPerServing >= policy.MinSnackKcal ? GapRole.Snack : GapRole.Side);
+        if (MealWords().IsMatch(cats) || mainDish) return kcalPerServing >= policy.MinMealKcal ? GapRole.Meal : GapRole.Main;
         if (kcalPerServing >= policy.MinMealKcal) return GapRole.Meal;
         return kcalPerServing >= policy.MinSnackKcal ? GapRole.Snack : GapRole.Side;
+    }
+
+    /// <summary>
+    /// Built around meat, fish, poultry or tofu: an ingredient of that kind makes up at least a fifth of the recipe's weight
+    /// (short ribs in galbi; not the egg in a muffin). Uses the matched food's name, else the ingredient's own words.
+    /// </summary>
+    public static bool IsMainDish(IEnumerable<(string Name, double Grams)> ingredients)
+    {
+        var list = ingredients.Where(i => i.Grams > 0).ToList();
+        var total = list.Sum(i => i.Grams);
+        if (total <= 0) return false;
+        var protein = list.Where(i => ClassifyFood(i.Name, null).Group == FoodGroup.Protein).Sum(i => i.Grams);
+        return protein >= 0.2 * total;
     }
 
     /// <summary>Snack groups that go well together. Your own history can add more pairs.</summary>

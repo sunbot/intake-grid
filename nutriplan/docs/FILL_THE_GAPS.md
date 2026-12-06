@@ -24,7 +24,8 @@ combined, and a nutrient absent from the logged foods looked like a deficiency.
    calories; otherwise it is not called a gap, not ranked on and not claimed. Carbs and fat are shown but not chased.
 3. **Candidates**, each with a role (meal / main / side / snack / ingredient) and **real portions only**: saved
    recipes with full nutrition (one serving), pantry foods (never more than you have), foods you log (your usual
-   amount) and, for new users, a few staples. A portion is your usual amount, a labelled/NLEA serving, the food's
+   amount) and a short list of everyday staples (always included, ranked below what you know, so every filter offers more
+   than your saved recipes). A portion is your usual amount, a labelled/NLEA serving, the food's
    natural item ("1 medium") or a cup USDA measured for that food. No usable portion = not suggested (nothing is
    invented). Quantities are ½, 1, 1½ or 2 portions (whole numbers for countable items such as eggs), at least 15 g.
 4. **Coherence.** A suggestion is a saved recipe (a meal, snack or side dish), a main with a vegetable, grain or legume
@@ -33,7 +34,10 @@ combined, and a nutrient absent from the logged foods looked like a deficiency.
    a main, every item in a combination supplies at least 25 kcal, and ingredients (oil, coffee, flour) are never
    suggested. Roles come from a transparent rule table over the food's own name (USDA reads "Food, modifiers", so
    words like "water" or "without salt" in a modifier don't matter), then its category, and recipe categories.
-   Prepared dishes (soup, pizza, sandwich) are sized by their calories rather than assembled.
+   Prepared dishes (soup, pizza, sandwich) are sized by their calories rather than assembled. A recipe filed under a
+   meal category, or built around meat, fish or tofu (at least a fifth of its weight), is a meal, or a main to have with
+   sides when one serving is too small for a meal: never a snack just because a serving is small (galbi, 2026-12-06).
+   Outside "Saved recipes", a full page that would be all saved recipes gives its last slot to the best other idea.
 5. **Hard constraints:** inside the calorie window for its category (snack 80-300, side 40-300, meal 250-900 kcal,
    never more than 5 % over what's left); an exceeded limit is never pushed further (a food with an unknown value for
    a nearly used-up limit is skipped); every item covers at least 10 % of an open need (judged against the share of the

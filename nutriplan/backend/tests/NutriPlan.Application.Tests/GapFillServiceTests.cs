@@ -329,6 +329,30 @@ public class GapFillServiceTests
         Assert.All(report.Suggestions.SelectMany(s => s.Items), i => Assert.True(i.Amount <= 170 + 1e-9, $"{i.Amount} g"));
     }
 
+    // Owner report: galbi (no category, ~160 kcal a serving) came up under Quick snack as "1½ × 1 serving (20 (set by you))".
+    [Fact]
+    public async Task A_meat_recipe_with_small_servings_is_a_main_not_a_snack_and_its_portion_reads_plainly()
+    {
+        var ribs = AddFood("Beef, short ribs, braised", 290, 22, 0, 60, "piece", 100, "Beef Products");
+        var galbi = AddRecipe("Galbi (Korean-Style Short Ribs)", 160, 14, 0, 280);
+        galbi.SetIngredientLines(["1.4 kg short ribs", "1/2 cup soy sauce"]);
+        var ing = galbi.Ingredients[0];
+        (ing.FoodId, ing.FoodName, ing.Grams, ing.Status) = (ribs.Id, ribs.Name, 1400, IngredientMatchStatus.Confirmed);
+        galbi.ServingDescription = "20 (set by you)";
+        AddRecipe("Berry smoothie", 300, 30, 8, 150, "Breakfast").ServingDescription = "1 tall glass";
+        foreach (var (name, kcal) in new[] { ("Rice, white, cooked", 130.0), ("Broccoli, cooked", 35.0) })
+            Habit(AddFood(name, kcal, 3, 3, 5, "cup", 160, "Vegetables and Vegetable Products"), 160);
+
+        var snacks = await Service().SuggestAsync(new GapFillRequest(Day, Mode: GapMode.QuickSnack));
+        Assert.DoesNotContain(snacks.Suggestions, s => s.Items.Any(i => i.RecipeId == galbi.Id));
+
+        var all = (await Service().SuggestAsync(new GapFillRequest(Day, Mode: GapMode.SavedRecipes))).Suggestions
+            .Concat((await Service().SuggestAsync(new GapFillRequest(Day, Mode: GapMode.Meal))).Suggestions).SelectMany(s => s.Items).ToList();
+        Assert.DoesNotContain(all, i => i.Portion.Contains("set by you"));
+        Assert.DoesNotContain(all, i => i.Portion.Contains("× 1 serving"));
+        Assert.Contains(all, i => i.Kind == "Recipe" && System.Text.RegularExpressions.Regex.IsMatch(i.Portion, @"^(1 serving|½ serving|1½ servings|2 servings)( \(1 tall glass\))?$"));
+    }
+
     [Fact]
     public async Task A_recipe_you_can_make_from_the_pantry_is_a_pantry_suggestion()
     {

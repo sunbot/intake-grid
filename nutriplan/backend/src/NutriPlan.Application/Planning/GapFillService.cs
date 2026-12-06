@@ -222,8 +222,11 @@ public sealed partial class GapFillService(
             // A recipe whose matched ingredients are all in the pantry can be made from it.
             var counted = r.Ingredients.Where(i => i.CountsTowardNutrition && i.FoodId is not null).ToList();
             if (counted.Count > 0 && counted.All(i => inPantry.Contains(i.FoodId!.Value))) origin |= GapOrigin.Pantry;
-            Merge(new GapCandidate($"r:{r.Id}", ItemKind.Recipe, null, r.Id, r.Name, GapRoles.ClassifyRecipe(r.Categories, perServing.Calories, _policy), FoodGroup.Other, origin,
-                perServing, 1, "serving", string.IsNullOrWhiteSpace(r.ServingDescription) ? "1 serving" : $"1 serving ({r.ServingDescription!.Trim()})",
+            var mainDish = GapRoles.IsMainDish(counted.Select(i => (i.FoodName ?? i.FoodText, i.Grams ?? 0)));
+            // "4 (set by you)" records that you set the number of servings; it doesn't describe a serving.
+            var servingText = r.ServingDescription?.Trim() is { Length: > 0 } d && !d.EndsWith("(set by you)", StringComparison.Ordinal) ? d : null;
+            Merge(new GapCandidate($"r:{r.Id}", ItemKind.Recipe, null, r.Id, r.Name, GapRoles.ClassifyRecipe(r.Categories, perServing.Calories, _policy, mainDish), FoodGroup.Other, origin,
+                perServing, 1, "serving", servingText is null ? "1 serving" : $"1 serving ({servingText})",
                 Familiarity: uses?.Sum(u => u.Count) ?? 0, Slots: uses?.Select(u => u.Meal).ToHashSet()));
         }
 
@@ -433,7 +436,17 @@ public sealed partial class GapFillService(
 
     private static GapItemDto ToDto(GapSuggestionItem i) => new(i.Candidate.Kind.ToString(), i.Candidate.FoodId, i.Candidate.RecipeId,
         i.Candidate.Name, Math.Round(i.Amount, 2), i.Candidate.Unit, NutritionDto.From(i.Nutrients),
-        i.Multiple == 1 ? i.Candidate.PortionLabel : $"{MultipleText(i.Multiple)} × {i.Candidate.PortionLabel}");
+        PortionText(i));
+
+    /// <summary>"1½ servings (1 cup)" for a recipe, "2 × 1 medium (118 g)" for a food.</summary>
+    private static string PortionText(GapSuggestionItem i)
+    {
+        if (i.Multiple == 1) return i.Candidate.PortionLabel;
+        const string one = "1 serving";
+        if (i.Candidate.IsRecipe && i.Candidate.PortionLabel.StartsWith(one, StringComparison.Ordinal))
+            return $"{MultipleText(i.Multiple)} {(i.Multiple <= 1 ? "serving" : "servings")}{i.Candidate.PortionLabel[one.Length..]}";
+        return $"{MultipleText(i.Multiple)} × {i.Candidate.PortionLabel}";
+    }
 
     /// <summary>An idea id as <see cref="GapRecommender.IdOf(GapSuggestion)"/> makes it: 16 lowercase hex characters.</summary>
     private static bool IsIdeaId(string id) => id.Length == 16 && id.All(c => c is (>= '0' and <= '9') or (>= 'a' and <= 'f'));
