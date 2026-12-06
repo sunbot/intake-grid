@@ -61,6 +61,10 @@ export const useNutrientCatalog = (enabled = true) =>
 
 export const lookupBarcode = (code: string) => get<T.Food>(`/foods/barcode/${encodeURIComponent(code)}`);
 
+/** Label text (recognised on the device, or pasted) -> per-serving values with doubtful ones flagged. Saves nothing. */
+export const useReadLabel = () =>
+  useMutation({ mutationFn: (text: string) => post<import('@/features/label/labelForm').LabelReading>('/foods/label/read', { text }) });
+
 export const useCreateFood = () =>
   useMutation({
     mutationFn: (r: { name: string; brand?: string; barcode?: string; servingGrams: number; servingDescription?: string; nutrientsPerServing: Record<number, number> }) =>
