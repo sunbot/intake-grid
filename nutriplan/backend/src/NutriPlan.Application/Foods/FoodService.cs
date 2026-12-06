@@ -42,12 +42,24 @@ public sealed record CreateFoodRequest(
     string? ServingDescription,
     Dictionary<int, double> NutrientsPerServing);
 
+/// <summary>Text recognised from a Nutrition Facts photo (on the device; the photo never leaves it).</summary>
+public sealed record ReadLabelRequest(string Text);
+
 public sealed class FoodService(
     IFoodRepository foods,
     IEnumerable<IBarcodeProvider> barcodeProviders,
     IUnitOfWork uow)
 {
     public const int DefaultSearchLimit = 25;
+    public const int MaxLabelTextLength = 20_000;
+
+    /// <summary>Reads label text into per-serving values with anything doubtful flagged. Nothing is saved.</summary>
+    public static Domain.Parsing.LabelReading ReadLabel(ReadLabelRequest r)
+    {
+        if (string.IsNullOrWhiteSpace(r.Text)) throw new ValidationException("No label text was recognised. Try another photo, or enter the values.");
+        if (r.Text.Length > MaxLabelTextLength) throw new ValidationException("That's more text than a nutrition label has.");
+        return Domain.Parsing.NutritionLabelParser.Parse(r.Text);
+    }
 
     /// <summary>Everyday words → how USDA names them. Only whole-query matches; add your own.</summary>
     public static readonly Dictionary<string, string> Synonyms = new(StringComparer.OrdinalIgnoreCase)

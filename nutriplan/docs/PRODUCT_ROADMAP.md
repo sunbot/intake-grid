@@ -141,7 +141,15 @@ Developed on branch `claude/nutrition-meal-planning-app-9e9qj9` (owner testing t
 - ⬜ Backfilling Foundation folate for already-imported foods is a data change: needs approval.
 - ⬜ Stop for approval before any significant data migration or new external provider.
 
-## Phase 3 — Food Creation and Nutrition Label OCR · High · Not Started
+## Phase 3 — Food Creation and Nutrition Label OCR · High · In Progress (branch `claude/nutrition-meal-planning-app-9e9qj9`)
+
+- ✅ 3a: label text reader (`NutritionLabelParser`, `POST /api/foods/label/read`).
+  - Reads per-serving values, serving size and servings per container from recognised text.
+  - Tolerates common recognition slips; reads the per-serving column of dual-column labels.
+  - Flags %DV disagreements, calories that don't match the macros, impossible relations, ml servings and per-100 g labels.
+  - Never guesses a value; saves nothing.
+- ⬜ 3b: photo capture + editable review (flags per field, confirm before save, provenance).
+- ⬜ 3c: on-device text recognition (ML Kit in the APK, Tesseract.js on web), both free.
 
 - ⬜ Photograph Nutrition Facts labels.
 - ⬜ Extract calories, macros, micronutrients, and serving information.

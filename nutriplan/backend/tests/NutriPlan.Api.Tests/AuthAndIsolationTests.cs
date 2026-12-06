@@ -607,6 +607,22 @@ public sealed class AuthAndIsolationTests(ApiFixture api) : IClassFixture<ApiFix
     }
 
     [PostgresFact]
+    public async Task Reading_label_text_needs_sign_in_returns_flagged_values_and_saves_nothing()
+    {
+        var anonymous = api.Client(null);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.PostAsJsonAsync("/api/foods/label/read", new { text = "Calories 100" })).StatusCode);
+        var a = await NewMember();
+        var r = await Json(await a.PostAsJsonAsync("/api/foods/label/read", new { text = "Serving size 1 bar (40g)\nCalories 190\nTotal Fat 7g 9%\nSodium 1500mg 7%\nProtein 10g" }));
+        Assert.Equal(40, (double)r["servingGrams"]!);
+        var sodium = r["values"]!.AsArray().Single(v => (int)v!["nutrientId"]! == 1093)!;
+        Assert.Equal(1500, (double)sodium["amount"]!);
+        Assert.NotNull((string?)sodium["check"]);
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PostAsJsonAsync("/api/foods/label/read", new { text = "" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PostAsJsonAsync("/api/foods/label/read", new { text = new string('x', 20_001) })).StatusCode);
+        Assert.DoesNotContain((await a.GetFromJsonAsync<JsonArray>("/api/foods/search?q=bar"))!, f => ((string?)f!["name"] ?? "").Contains("Serving"));
+    }
+
+    [PostgresFact]
     public async Task A_new_member_starts_with_default_targets_not_the_owners()
     {
         (await Owner().PutAsJsonAsync("/api/targets", new { calories = 1666.0 })).EnsureSuccessStatusCode();
