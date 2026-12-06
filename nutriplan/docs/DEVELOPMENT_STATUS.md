@@ -99,3 +99,5 @@ stands right now.
   from 1, at most two below 1, "<0.01" for traces); the owner's focus nutrients listed first under "Your focus" (star, share
   of the daily goal); a limit the item alone uses ≥ 25% of is flagged (warning triangle, share of the daily limit). Colour is
   never the only signal. Needs a new APK to see on Android.
+- 2026-12-06 — `NutriPlan folate backfill` workflow (manual only; dry run unless "apply" is ticked) so the approved folate
+  backfill can run against production from GitHub Actions; needs the repository secret `NUTRIPLAN_DATABASE_URL`.

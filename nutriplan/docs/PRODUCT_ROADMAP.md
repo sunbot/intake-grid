@@ -139,7 +139,8 @@ Developed on branch `claude/nutrition-meal-planning-app-9e9qj9` (owner testing t
   - Kept as they are: confirmed or excluded lines, and nested recipe lines; diary and plan snapshots.
   - Endpoint: `POST /api/recipes/rematch-all[?apply=true]`, owner-scoped.
 - 🟡 Backfilling Foundation folate for already-imported foods: approved 2026-12-06; `backfill-foundation-folate <folder> [--apply]`
-  is built and tested, to be run against production by the owner (this environment can't reach the database).
+  is built and tested. It runs from GitHub Actions ("NutriPlan folate backfill", manual, dry run unless "apply" is ticked) once
+  the repository secret `NUTRIPLAN_DATABASE_URL` is set (cloud sessions can't reach the database directly).
 - ⬜ Stop for approval before any significant data migration or new external provider.
 
 ## Phase 3 — Food Creation and Nutrition Label OCR · High · Complete (merged to master 2026-12-06)
