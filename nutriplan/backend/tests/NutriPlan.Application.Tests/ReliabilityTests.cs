@@ -344,6 +344,18 @@ public class ReliabilityTests
         Assert.Empty(r.SavedRecipes);                                   // "Banana bread" has eggs, but isn't what was asked for
     }
 
+    [Fact]
+    public async Task A_cup_of_ice_in_Ask_is_calorie_free_water_not_ice_cream()
+    {
+        _store.AddFood("Ice cream, NFS", 221, 3.6, 25, 11.6, portions: new FoodPortion("cup", 135));
+        _store.AddFood("Beverages, water, tap, drinking", 0, 0, 0, 0, portions: new FoodPortion("cup", 237));
+        var group = await Foods().MatchAsync("1 cup ice", "ice", 1, "cup", null, 6, default);
+        Assert.StartsWith("Beverages, water", group.Matches[0].Food.Name);
+        Assert.DoesNotContain(group.Matches, m => m.Food.Name.StartsWith("Ice cream") && m == group.Matches[0]);
+        var search = await Foods().SearchRankedAsync("ice", 5, default, useHistory: false);
+        Assert.Contains(search, r => r.Food.Name.StartsWith("Ice cream"));          // Add food search still offers it
+    }
+
     private sealed class NoIdeas : IRecipeIdeaGenerator
     {
         public bool IsAvailable => false;

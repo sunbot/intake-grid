@@ -214,6 +214,9 @@ public sealed class FoodService(
         string originalText, string foodQuery, double? amount, string? unit, string? cookedState, int limit, CancellationToken ct)
     {
         var query = Synonyms.TryGetValue(foodQuery.Trim(), out var synonym) ? synonym : foodQuery;
+        // Ice is frozen water: calorie-free, never "ice cream" ("1 cup ice" in Ask once picked 298 kcal of it). Only here,
+        // where a match is picked for you; in Add food search "ice" still lists ice cream for you to choose.
+        if (Recipes.IngredientQuery.IsCalorieFree(foodQuery)) query = "water tap";
         if (cookedState is not null && !query.Contains(cookedState, StringComparison.OrdinalIgnoreCase))
             query = $"{query} {cookedState}";
 
