@@ -24,7 +24,7 @@ async function openToday(totals, food = almonds, clear = () => [204], initialEnt
   const calls = await mockApi(p, {
     'GET /api/diary/quick-log': () => [],
     'GET /api/diary/': (c) => day(currentEntries.filter((e) => !e.date || c.path.endsWith(e.date)), totals),
-    'GET /api/targets': () => TARGETS,
+    'GET /api/targets': () => ({ ...TARGETS, nutrients: [{ nutrientId: 1003, name: 'Protein', unit: 'g', group: 'Macronutrient', kind: 'Goal', target: 50, isCustom: false, isFocus: true }] }),
     'GET /api/foods/f1': () => food,
     'GET /api/nutrients': () => [200, [
       { id: 1008, name: 'Energy', unit: 'kcal', group: 'Energy', displayOrder: 0 },
@@ -100,10 +100,12 @@ test('nutrition view shows the saved snapshot, preserves a quantity draft and ne
   await amount.fill('56');
   await p.getByRole('button', { name: 'View nutrition' }).click();
   await p.getByText('Saved nutrition snapshot').waitFor();
-  await p.getByText('1.234 mg').waitFor();
+  await p.getByText('1.2 mg').waitFor();
   assert.equal(await visible(p.getByText('Saved for 28 g. Unsaved quantity changes are not included.')), true);
   assert.equal(await visible(p.getByText('162 kcal')), true);
-  assert.equal(await visible(p.getByText('1.234 mg')), true);
+  assert.equal(await visible(p.getByText('1.2 mg')), true);
+  assert.equal(await visible(p.getByText('Your focus')), true);
+  assert.equal(await visible(p.getByText('12% of daily goal')), true);
   assert.equal(await visible(p.getByText('0 µg')), true);
   assert.equal(await visible(p.getByText('Not reported')), true);
   assert.equal(calls.filter((c) => c.method === 'PATCH').length, 0);

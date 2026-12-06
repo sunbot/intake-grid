@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { Keyboard, ScrollView, View } from 'react-native';
-import { useFood, useNutrientCatalog, useRecipe, useRecipeBreakdown } from '@/api/hooks';
+import { useFood, useNutrientCatalog, useRecipe, useRecipeBreakdown, useTargets } from '@/api/hooks';
 import type { DiaryEntry } from '@/api/types';
 import { AppText, BottomSheet, FilterChip, PrimaryButton, SecondaryButton, TextButton } from '@/components/ds';
-import { Trash2 } from '@/components/ds/icons';
+import { Star, Trash2, TriangleAlert } from '@/components/ds/icons';
 import { QuantityPicker } from '@/features/quantity/QuantityPicker';
 import { checkQuantity, formatQuantity, initialSelection, matchMeasure, measuresForItem, parseQuantity, roundAmount, scaleFactor } from '@/features/quantity/quantity';
 import { meals, type Meal } from '@/lib/format';
@@ -52,6 +52,7 @@ export function EntrySheet({ entry, draft, onDraft, onClose, onSave, onDelete, s
   const recipeId = e?.item.kind === 'Recipe' ? e.item.recipeId ?? '' : '';
   const recipe = useRecipe(recipeId, !!entry && !!recipeId); // its measures (servings, and weight/volume when known)
   const catalog = useNutrientCatalog(!!entry && showNutrition);
+  const targets = useTargets();
   const breakdown = useRecipeBreakdown(e?.id ?? '', !!entry && showIngredients && !!recipeId);
   if (!e) return null;
 
@@ -146,15 +147,28 @@ export function EntrySheet({ entry, draft, onDraft, onClose, onSave, onDelete, s
           {catalog.isLoading ? <AppText tone="secondary">Loading nutrients…</AppText> : catalog.isError || !catalog.data ? <>
             <AppText tone="secondary">Could not load the nutrient catalog.</AppText>
             <TextButton label="Retry" onPress={() => { void catalog.refetch(); }} />
-          </> : snapshotNutrition(item.nutrition, catalog.data).map((section) => (
+          </> : snapshotNutrition(item.nutrition, catalog.data, targets.data?.nutrients).map((section) => (
             <View key={section.title} style={{ gap: t.space.sm }}>
               <AppText variant="label" tone="secondary" accessibilityRole="header">{section.title}</AppText>
-              {section.rows.map((row) => (
-                <View key={row.id} style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: t.space.md }}>
-                  <AppText variant="secondary" style={{ flexShrink: 1 }}>{row.name}</AppText>
-                  <AppText variant="secondary" tone="secondary" numeric>{row.value}</AppText>
-                </View>
-              ))}
+              {section.title === 'Your focus' ? <AppText variant="caption" tone="muted">The nutrients you chose in Targets. Shares are of one day.</AppText> : null}
+              {section.rows.map((row) => {
+                const markTone = row.mark?.kind === 'limit' ? 'warning' : row.mark ? 'accent' : 'secondary';
+                const MarkIcon = row.mark?.kind === 'limit' ? TriangleAlert : Star;
+                const markColor = row.mark?.kind === 'limit' ? t.colors.warning : t.colors.accent;
+                return (
+                  <View key={row.id} accessible accessibilityLabel={`${row.name}: ${row.value}${row.mark?.note ? `, ${row.mark.note}` : ''}${row.mark?.kind === 'limit' ? ', a big share of your limit' : ''}`}
+                    style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: t.space.md }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.space.xs, flexShrink: 1 }}>
+                      {row.mark ? <MarkIcon size={14} strokeWidth={2} color={markColor} fill={row.mark.kind === 'focus' ? markColor : 'none'} /> : null}
+                      <AppText variant="secondary" style={{ flexShrink: 1, fontWeight: row.mark ? '600' : undefined }}>{row.name}</AppText>
+                    </View>
+                    <View style={{ alignItems: 'flex-end' }}>
+                      <AppText variant="secondary" tone={row.mark ? 'default' : 'secondary'} numeric>{row.value}</AppText>
+                      {row.mark?.note ? <AppText variant="caption" tone={markTone} numeric>{row.mark.note}</AppText> : null}
+                    </View>
+                  </View>
+                );
+              })}
             </View>
           ))}
         </> : <>

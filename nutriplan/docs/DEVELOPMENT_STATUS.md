@@ -95,3 +95,7 @@ stands right now.
 - 2026-12-06 — Fill the Gaps (owner report): main dishes aren't snacks (`GapRoles.IsMainDish`), staples always in the pool and
   a page isn't all saved recipes outside "Saved recipes", plain recipe portion text, no caution for a few kcal over (`b60c920`).
 - 2026-12-06 — `backfill-foundation-folate` command (`245b337`). Phase 3 merged to master; Render switched back to master.
+- 2026-12-06 — Nutrition snapshot (a logged item's "View nutrition"): amounts rounded for reading (whole from 10, one decimal
+  from 1, at most two below 1, "<0.01" for traces); the owner's focus nutrients listed first under "Your focus" (star, share
+  of the daily goal); a limit the item alone uses ≥ 25% of is flagged (warning triangle, share of the daily limit). Colour is
+  never the only signal. Needs a new APK to see on Android.
