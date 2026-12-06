@@ -7,6 +7,7 @@ using NutriPlan.Application.Recipes;
 using NutriPlan.Domain.Recipes;
 using NutriPlan.Domain.Diary;
 using NutriPlan.Domain.Foods;
+using NutriPlan.Domain.Nutrients;
 using NutriPlan.Infrastructure.Persistence;
 using NutriPlan.Infrastructure.Usda;
 
@@ -314,6 +315,65 @@ public sealed class PostgresIntegrationTests : IAsyncLifetime
     }
 
     /// <summary>A Foundation download and an SR Legacy download whose foods share USDA NDB numbers.</summary>
+    [PostgresFact]
+    public async Task Foundation_folate_backfill_adds_only_folate_only_where_missing_and_only_when_it_can_be_known()
+    {
+        string Folder(string nutrients)
+        {
+            var d = Path.Combine(Path.GetTempPath(), "usda_folate_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(d);
+            File.WriteAllText(Path.Combine(d, "food.csv"), """
+                "fdc_id","data_type","description","food_category_id","publication_date"
+                "9100001","foundation_food","Spinach, mature, raw (folate test)","11","2022-10-28"
+                "9100002","foundation_food","Bread, white, commercially prepared (folate test)","18","2022-10-28"
+                "9100003","foundation_food","Lentils, dry (folate test)","16","2022-10-28"
+                """);
+            File.WriteAllText(Path.Combine(d, "foundation_food.csv"), "\"fdc_id\",\"NDB_number\"\n\"9100001\",\"\"\n\"9100002\",\"\"\n\"9100003\",\"\"\n");
+            File.WriteAllText(Path.Combine(d, "food_category.csv"), """
+                "id","code","description"
+                "11","1100","Vegetables and Vegetable Products"
+                "18","1800","Baked Products"
+                "16","1600","Legumes and Legume Products"
+                """);
+            File.WriteAllText(Path.Combine(d, "food_nutrient.csv"), "\"id\",\"fdc_id\",\"nutrient_id\",\"amount\"\n" + nutrients);
+            return d;
+        }
+        const string energy = "\"1\",\"9100001\",\"1008\",\"23\"\n\"2\",\"9100002\",\"1008\",\"270\"\n\"3\",\"9100003\",\"1008\",\"352\"\n";
+        // Imported before folate was read: none of the three has folate.
+        await using (var db = NewContext()) await new UsdaImporter(db, NullLogger<UsdaImporter>.Instance).ImportAsync(Folder(energy));
+        // The same download, with its folate rows (lentils already has folate by the time of the backfill).
+        var withFolate = Folder(energy + "\"4\",\"9100001\",\"1177\",\"194\"\n\"5\",\"9100002\",\"1177\",\"170\"\n\"6\",\"9100003\",\"1177\",\"400\"\n");
+        await using (var db = NewContext())
+        {
+            var lentils = await db.Foods.SingleAsync(f => f.SourceId == "9100003");
+            lentils.UpdateNutrients(new NutrientProfile(new Dictionary<int, double>(lentils.NutrientsPer100g.Amounts) { [NutrientIds.Folate] = 479 }));
+            await db.SaveChangesAsync();
+        }
+
+        await using (var db = NewContext())
+        {
+            var dry = await new UsdaFolateBackfill(db, NullLogger<UsdaFolateBackfill>.Instance).RunAsync(withFolate, apply: false);
+            var change = Assert.Single(dry.Changes, c => c.FoodName.Contains("folate test"));
+            Assert.Equal("Spinach, mature, raw (folate test)", change.FoodName);  // bread may be enriched: stays unknown
+            Assert.Equal(194, change.FolateDfePer100g);
+        }
+        await using (var db = NewContext())
+            Assert.False((await db.Foods.SingleAsync(f => f.SourceId == "9100001")).NutrientsPer100g.Has(NutrientIds.Folate)); // dry run saves nothing
+
+        await using (var db = NewContext())
+            await new UsdaFolateBackfill(db, NullLogger<UsdaFolateBackfill>.Instance).RunAsync(withFolate, apply: true);
+        await using (var db = NewContext())
+        {
+            var spinach = await db.Foods.SingleAsync(f => f.SourceId == "9100001");
+            Assert.Equal(194, spinach.NutrientsPer100g.Get(NutrientIds.Folate));
+            Assert.Equal(23, spinach.NutrientsPer100g.Calories);                                                        // nothing else changed
+            Assert.False((await db.Foods.SingleAsync(f => f.SourceId == "9100002")).NutrientsPer100g.Has(NutrientIds.Folate));
+            Assert.Equal(479, (await db.Foods.SingleAsync(f => f.SourceId == "9100003")).NutrientsPer100g.Get(NutrientIds.Folate)); // existing value kept
+            var again = await new UsdaFolateBackfill(db, NullLogger<UsdaFolateBackfill>.Instance).RunAsync(withFolate, apply: true);
+            Assert.DoesNotContain(again.Changes, c => c.FoodName.Contains("folate test"));                            // idempotent
+        }
+    }
+
     private static (string Foundation, string Sr) WriteLinkedUsdaFixture()
     {
         string Dir(string name)

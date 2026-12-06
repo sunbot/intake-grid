@@ -85,6 +85,20 @@ if (args.Length > 0 && args[0] == "enrich-usda-portions")
     return;
 }
 
+// ── CLI: `dotnet run -- backfill-foundation-folate <foundation folder> [--apply]` adds folate (DFE) to already-imported
+// Foundation foods that have none, by the importer's rule. Without --apply it only reports. ──
+if (args.Length > 0 && args[0] == "backfill-foundation-folate")
+{
+    using var scope = app.Services.CreateScope();
+    await scope.ServiceProvider.GetRequiredService<NutriPlanDbContext>().Database.MigrateAsync();
+    var apply = args.Contains("--apply");
+    var folder = args.Skip(1).FirstOrDefault(a => a != "--apply") ?? throw new ArgumentException("Give the extracted Foundation folder.");
+    var result = await scope.ServiceProvider.GetRequiredService<UsdaFolateBackfill>().RunAsync(folder, apply);
+    foreach (var c in result.Changes) Console.WriteLine($"{c.FoodName} [{c.Category}]: folate {c.FolateDfePer100g:0.#} µg DFE per 100 g  (id {c.FoodId})");
+    Console.WriteLine($"{result.Changes.Count} of {result.Candidates} Foundation foods without folate {(apply ? "updated" : "would be updated (dry run: add --apply to save)")}; {result.LeftUnknown} left unknown.");
+    return;
+}
+
 // Apply database migrations on startup, before any request is served: data never sits in a new schema behind old endpoints.
 using (var scope = app.Services.CreateScope())
     await scope.ServiceProvider.GetRequiredService<NutriPlanDbContext>().Database.MigrateAsync();

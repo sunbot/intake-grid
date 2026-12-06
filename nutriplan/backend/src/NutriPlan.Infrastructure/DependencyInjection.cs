@@ -41,6 +41,7 @@ public static class DependencyInjection
         services.AddScoped<IUserDirectory, UserDirectory>();
         services.AddScoped<UsdaImporter>();
         services.AddScoped<UsdaPortionEnricher>();
+        services.AddScoped<UsdaFolateBackfill>();
         services.AddHostedService<UsdaSeeder>();
 
         services.Configure<AppOptions>(config.GetSection(AppOptions.Section));

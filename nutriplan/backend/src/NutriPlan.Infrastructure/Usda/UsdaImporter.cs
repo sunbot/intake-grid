@@ -150,23 +150,29 @@ public sealed class UsdaImporter(NutriPlanDbContext db, ILogger<UsdaImporter> lo
         return new UsdaImportResult(dataset, foods.Count, imported, skipped);
     }
 
+    /// <summary>
+    /// Folate as DFE from what USDA publishes, or null when it can't be known: food folate + 1.7 × folic acid when both are
+    /// given; total folate when the food is of a kind that is never enriched (fresh produce, meat, fish, dairy, nuts,
+    /// legumes, oils, spices) and nothing says it's fortified. Folic acid not reported doesn't mean none, so grains,
+    /// cereals, baked goods, snacks and mixed products stay unknown.
+    /// </summary>
+    public static double? FolateDfe(IReadOnlyDictionary<int, double> map, string? name, string? category)
+    {
+        var folicAcid = map.GetValueOrDefault(NutrientIds.FolicAcid);
+        if (map.TryGetValue(NutrientIds.FolateFood, out var food) && map.ContainsKey(NutrientIds.FolicAcid))
+            return Math.Round(food + 1.7 * folicAcid, 1);
+        if (map.TryGetValue(NutrientIds.FolateTotal, out var total) && folicAcid == 0 && !Fortified(name) && NeverEnriched(category))
+            return total;
+        return null;
+    }
+
     /// <summary>Fills energy/sugar from alternates; returns false if the food has no usable energy value.</summary>
     public static bool Normalize(Dictionary<int, double> map, string? name = null, string? category = null)
     {
         // Folate is tracked as DFE (µg dietary folate equivalents = food folate + 1.7 × folic acid). Foundation foods publish
         // only total folate. Without added folic acid the two are the same, so total folate is used; for an enriched or
         // fortified food the split isn't known, so folate stays unknown rather than wrong.
-        if (!map.ContainsKey(NutrientIds.Folate))
-        {
-            var folicAcid = map.GetValueOrDefault(NutrientIds.FolicAcid);
-            if (map.TryGetValue(NutrientIds.FolateFood, out var food) && map.ContainsKey(NutrientIds.FolicAcid))
-                map[NutrientIds.Folate] = Math.Round(food + 1.7 * folicAcid, 1);
-            // Folic acid not reported doesn't mean none: only foods of a kind that is never enriched (fresh produce, meat,
-            // fish, dairy, nuts, legumes, oils, spices) are taken as having none. Grains, cereals, baked goods, snacks and
-            // mixed products stay unknown.
-            else if (map.TryGetValue(NutrientIds.FolateTotal, out var total) && folicAcid == 0 && !Fortified(name) && NeverEnriched(category))
-                map[NutrientIds.Folate] = total;
-        }
+        if (!map.ContainsKey(NutrientIds.Folate) && FolateDfe(map, name, category) is { } dfe) map[NutrientIds.Folate] = dfe;
         map.Remove(NutrientIds.FolateTotal);
         map.Remove(NutrientIds.FolicAcid);
         map.Remove(NutrientIds.FolateFood);
