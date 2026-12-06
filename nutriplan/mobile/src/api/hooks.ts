@@ -67,7 +67,7 @@ export const useReadLabel = () =>
 
 export const useCreateFood = () =>
   useMutation({
-    mutationFn: (r: { name: string; brand?: string; barcode?: string; servingGrams: number; servingDescription?: string; nutrientsPerServing: Record<number, number> }) =>
+    mutationFn: (r: { name: string; brand?: string; barcode?: string; servingGrams: number; servingDescription?: string; nutrientsPerServing: Record<number, number>; from?: 'photo' | 'text' }) =>
       post<T.Food>('/foods', r),
   });
 

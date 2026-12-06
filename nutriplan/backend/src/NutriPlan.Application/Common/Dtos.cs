@@ -41,7 +41,8 @@ public sealed record FoodSummaryDto(
     NutritionDto Per100g,
     IReadOnlyList<PortionDto> Portions,
     string BaseUnit = "g",
-    IReadOnlyList<MeasureDto>? Measures = null)
+    IReadOnlyList<MeasureDto>? Measures = null,
+    string? EnteredFrom = null)
 {
     /// <remarks>When <c>BaseUnit</c> is "ml", <c>Per100g</c> is per 100 ml and portion "grams" are millilitres.</remarks>
     public static FoodSummaryDto From(Food f) => new(
@@ -49,7 +50,10 @@ public sealed record FoodSummaryDto(
         NutritionDto.From(f.NutrientsPer100g),
         f.Portions.Select(p => new PortionDto(p.Description, Math.Round(p.GramsPerUnit, 2), p.Origin)).ToList(),
         f.BaseUnit,
-        FoodMeasures.For(f).Select(m => new MeasureDto(m.Unit, m.Label, m.Plural, m.BasePerUnit, m.Kind.ToString(), m.Source, m.Countable, m.Origin)).ToList());
+        FoodMeasures.For(f).Select(m => new MeasureDto(m.Unit, m.Label, m.Plural, m.BasePerUnit, m.Kind.ToString(), m.Source, m.Countable, m.Origin)).ToList(),
+        // Your own label foods: "photo" or "text" when the values were read from a label rather than typed.
+        f.Source == FoodSource.User && f.SourceId?.StartsWith(Foods.FoodService.LabelSourcePrefix, StringComparison.Ordinal) == true
+            ? f.SourceId[Foods.FoodService.LabelSourcePrefix.Length..] : null);
 }
 
 public sealed record ItemDto(

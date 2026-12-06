@@ -40,7 +40,9 @@ public sealed record CreateFoodRequest(
     /// <summary>Label serving size in grams; nutrients below are for this serving.</summary>
     double ServingGrams,
     string? ServingDescription,
-    Dictionary<int, double> NutrientsPerServing);
+    Dictionary<int, double> NutrientsPerServing,
+    /// <summary>How the values were entered: "photo" (read from a label photo), "text" (pasted label text) or null (typed).</summary>
+    string? From = null);
 
 /// <summary>Text recognised from a Nutrition Facts photo (on the device; the photo never leaves it).</summary>
 public sealed record ReadLabelRequest(string Text);
@@ -148,11 +150,20 @@ public sealed class FoodService(
 
         var per100 = new NutrientProfile(request.NutrientsPerServing).Scale(100 / request.ServingGrams).Rounded();
         var portions = new List<FoodPortion> { new(request.ServingDescription ?? "serving", request.ServingGrams) };
-        var food = new Food(request.Name, FoodSource.User, per100, brand: request.Brand, barcode: request.Barcode, portions: portions);
+        var food = new Food(request.Name, FoodSource.User, per100, sourceId: LabelSourceId(request.From), brand: request.Brand, barcode: request.Barcode, portions: portions);
         foods.Add(food);
         await uow.SaveChangesAsync(ct);
         return FoodSummaryDto.From(food);
     }
+
+    /// <summary>A label food's provenance, kept in <see cref="Food.SourceId"/> (no other source id applies to your own foods).</summary>
+    public const string LabelSourcePrefix = "label-";
+    private static string? LabelSourceId(string? from) => from?.Trim().ToLowerInvariant() switch
+    {
+        "photo" => LabelSourcePrefix + "photo",
+        "text" => LabelSourcePrefix + "text",
+        _ => null,
+    };
 
     public async Task<FoodSummaryDto> VerifyAsync(Guid id, CancellationToken ct = default)
     {

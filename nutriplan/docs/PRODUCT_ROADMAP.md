@@ -153,17 +153,19 @@ Developed on branch `claude/nutrition-meal-planning-app-9e9qj9` (owner testing t
 - 🟡 3c: Take photo / Choose photo → text recognised on the device. Android: Google ML Kit (bundled, free, offline). Web: Tesseract.js (free, in the browser).
   - Recognised text is rebuilt into label rows, shown for correction, then read.
   - Built; needs Android verification on the android-phase3 test APK.
-- ⬜ Provenance on saved foods ("from a label photo"), and a barcode-not-found → photo shortcut.
+- ✅ 3d: provenance. A food saved after reading a label photo (or pasted label text) records it (`from` on `POST /api/foods`,
+  kept in the food's source id, no migration) and its page says "Read from a label photo and checked by you".
+  A barcode that isn't found already opens this screen, so the photo buttons are one tap away.
 
-- ⬜ Photograph Nutrition Facts labels.
-- ⬜ Extract calories, macros, micronutrients, and serving information.
-- ⬜ Recognize serving sizes and measurement units.
-- ⬜ Editable preview.
-- ⬜ Flag uncertain or inconsistent values.
-- ⬜ Require confirmation before saving.
+- 🟡 Photograph Nutrition Facts labels (3c, awaiting Android verification).
+- ✅ Extract calories, macros, micronutrients, and serving information (14 label rows).
+- ✅ Recognize serving sizes and measurement units (grams; ml servings flagged).
+- ✅ Editable preview.
+- ✅ Flag uncertain or inconsistent values.
+- ✅ Require confirmation before saving.
 - ✅ Save foods to the user's catalog (manual "From label" form exists).
-- 🟡 Preserve nutrition provenance (manual foods are `User` source; OCR provenance to add).
-- ⬜ Investigate on-device OCR to avoid recurring AI API costs (prefer free on-device OCR where practical).
+- ✅ Preserve nutrition provenance (3d).
+- ✅ Investigate on-device OCR to avoid recurring AI API costs (ML Kit on Android, Tesseract.js on web; both free).
 - ✅ Maintain manual food creation as a fallback.
 
 ## Phase 4 — Fill the Gaps Improvements · High · In Progress (remaining items Not Started)

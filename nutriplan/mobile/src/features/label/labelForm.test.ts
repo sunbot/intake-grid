@@ -32,7 +32,9 @@ test('saving needs a name, serving grams and calories, and sends only filled val
   const f = applyReading({ ...emptyForm(), name: ' Granola ' }, reading);
   const r = toRequest({ ...f, values: { ...f.values, 1004: '' } }, '0123');
   assert.equal(r.ok, true);
-  if (r.ok) assert.deepEqual(r.request, { name: 'Granola', brand: undefined, barcode: '0123', servingGrams: 55, servingDescription: '2/3 cup', nutrientsPerServing: { 1008: 230, 1093: 1600, 1003: 3 } });
+  if (r.ok) assert.deepEqual(r.request, { name: 'Granola', brand: undefined, barcode: '0123', servingGrams: 55, servingDescription: '2/3 cup', nutrientsPerServing: { 1008: 230, 1093: 1600, 1003: 3 }, from: undefined });
+  const fromPhoto = toRequest(f, undefined, 'photo');
+  assert.equal(fromPhoto.ok && fromPhoto.request.from, 'photo');
   assert.deepEqual(toRequest(emptyForm()), { ok: false, error: 'Enter a name.' });
   assert.equal(toRequest({ ...f, serving: '' }).ok, false);
   assert.equal(toRequest({ ...f, values: { 1003: '3' } }).ok, false);

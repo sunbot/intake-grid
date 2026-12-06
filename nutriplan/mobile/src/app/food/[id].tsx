@@ -69,6 +69,7 @@ export default function FoodAmount() {
         <Text style={font.title}>{f.name}</Text>
         {f.brand ? <Text style={font.small}>{f.brand}</Text> : null}
         {f.source === 'UsdaBranded' ? <Text style={font.tiny}>Label data from USDA FoodData Central.</Text> : null}
+        {f.enteredFrom ? <Text style={font.tiny}>{f.enteredFrom === 'photo' ? 'Read from a label photo and checked by you.' : 'Read from pasted label text and checked by you.'}</Text> : null}
         <View style={{ flexDirection: 'row', gap: spacing.sm, alignItems: 'center' }}>
           <QualityBadge quality={f.quality} source={f.source} />
           {f.qualityNote ? <Text style={[font.tiny, { flex: 1 }]}>{f.qualityNote}</Text> : null}

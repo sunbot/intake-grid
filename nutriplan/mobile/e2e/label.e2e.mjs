@@ -47,7 +47,7 @@ test('label text fills the form with checks; nothing is saved until Save food, a
   await p.getByRole('button', { name: 'Save food' }).click();
   await p.waitForURL(/\/food\/f9/, { timeout: 15000 });
   const save = JSON.parse(calls.find((c) => c.method === 'POST' && c.path === '/api/foods').body);
-  assert.deepEqual(save, { name: 'Granola', servingGrams: 55, servingDescription: '2/3 cup', nutrientsPerServing: { 1003: 30, 1008: 230, 1093: 160 } });
+  assert.deepEqual(save, { name: 'Granola', servingGrams: 55, servingDescription: '2/3 cup', nutrientsPerServing: { 1003: 30, 1008: 230, 1093: 160 }, from: 'text' });
   assert.deepEqual(errors, []);
   await ctx.close();
 });

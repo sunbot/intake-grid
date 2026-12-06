@@ -31,6 +31,8 @@ export type Food = {
   quality: 'Verified' | 'Standard' | 'Unverified' | 'Flagged';
   qualityNote?: string | null;
   barcode?: string | null;
+  /** Your own label foods: "photo" or "text" when the values were read from a label; older servers omit it. */
+  enteredFrom?: 'photo' | 'text' | null;
   /** Nutrients per 100 g, or per 100 ml when baseUnit is "ml" (drinks labelled by volume); portion grams are then ml. */
   per100g: Nutrition;
   portions: Portion[];

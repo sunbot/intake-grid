@@ -68,10 +68,10 @@ const parseNum = (s: string) => {
   return s.trim() === '' || !Number.isFinite(n) ? null : n;
 };
 
-export type SaveRequest = { name: string; brand?: string; barcode?: string; servingGrams: number; servingDescription?: string; nutrientsPerServing: Record<number, number> };
+export type SaveRequest = { name: string; brand?: string; barcode?: string; servingGrams: number; servingDescription?: string; nutrientsPerServing: Record<number, number>; from?: 'photo' | 'text' };
 
 /** The request to save, or what's missing. Only filled fields are sent; nothing is assumed to be zero. */
-export function toRequest(form: LabelForm, barcode?: string): { ok: true; request: SaveRequest } | { ok: false; error: string } {
+export function toRequest(form: LabelForm, barcode?: string, from?: 'photo' | 'text'): { ok: true; request: SaveRequest } | { ok: false; error: string } {
   if (!form.name.trim()) return { ok: false, error: 'Enter a name.' };
   const grams = parseNum(form.serving);
   if (grams == null || grams <= 0) return { ok: false, error: 'Enter the serving size in grams (the number in brackets on the label).' };
@@ -86,7 +86,7 @@ export function toRequest(form: LabelForm, barcode?: string): { ok: true; reques
     ok: true,
     request: {
       name: form.name.trim(), brand: form.brand.trim() || undefined, barcode, servingGrams: grams,
-      servingDescription: form.servingText.trim() || undefined, nutrientsPerServing: nutrients,
+      servingDescription: form.servingText.trim() || undefined, nutrientsPerServing: nutrients, from,
     },
   };
 }

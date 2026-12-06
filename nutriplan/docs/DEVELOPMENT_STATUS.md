@@ -5,6 +5,9 @@ stands right now.
 
 ## Now
 
+- **Phase 3 (label photos, branch `claude/nutrition-meal-planning-app-9e9qj9`):** 3a–3d implemented (text reader, review
+  screen, on-device recognition, provenance). Awaiting Android verification on the android-phase3 test APK; merges to master
+  after that. android-latest stays on master's build.
 - **Current phase:** Phase 2 — Recipe Editor and Usability: Implemented, **Awaiting Device Verification**.
 - **Phase 2.5** (audit and restaurant strategy): Implemented; awaiting owner review of the findings.
 - **Owner testing:** the 2026-11-24 Copilot PR round is on master (and the next APK). Phase 2.6 is developed on branch
@@ -79,3 +82,6 @@ stands right now.
   - #69: done earlier.
   - Also on master: re-match all recipes (`2f32c1b`, owner-approved).
   - Tests: backend 217 domain · 360 app · 64 infra · 15 API (Postgres); app unit 180; browser 53.
+- 2026-12-06 — Phase 3a–3c on the branch: label text reader with checks, review screen, photo → on-device text (ML Kit /
+  Tesseract.js); branch APKs publish to android-phase3 (`1d6f022`).
+- 2026-12-06 — Phase 3d: label foods record "photo" or "text" provenance (source id, no migration), shown on the food page.

@@ -26,6 +26,8 @@ export default function CustomFood() {
   const read = useReadLabel();
 
   const [recognizing, setRecognizing] = useState(false);
+  // How the form was filled, kept with the food: a photo read stays "photo" even if you then correct the text.
+  const [readFrom, setReadFrom] = useState<'photo' | 'text' | undefined>();
 
   // A photo of the label: its text is recognised on the device, shown for you to correct, and read into the form.
   const fromPhoto = async (source: 'camera' | 'library') => {
@@ -44,22 +46,23 @@ export default function CustomFood() {
       setLabelText(text);
       setShowText(true);
       if (!text.trim()) { setError('No text was found in that photo. Try again closer, with the label flat and well lit.'); return; }
-      await readText(text);
+      await readText(text, 'photo');
     } catch (e) {
       setError(`Couldn’t read that photo (${e instanceof Error ? e.message : String(e)}). Try again, or paste the text.`);
     } finally { setRecognizing(false); }
   };
 
-  const readText = async (text = labelText) => {
+  const readText = async (text = labelText, from: 'photo' | 'text' = 'text') => {
     setError(null);
     try {
       const reading = await read.mutateAsync(text);
       setForm((f) => applyReading(f, reading));
+      setReadFrom((was) => (was === 'photo' ? was : from));
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   };
 
   const save = async () => {
-    const r = toRequest(form, params.barcode);
+    const r = toRequest(form, params.barcode, readFrom);
     if (!r.ok) { setError(r.error); return; }
     setError(null);
     try {

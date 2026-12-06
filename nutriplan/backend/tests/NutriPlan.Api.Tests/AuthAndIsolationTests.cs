@@ -620,6 +620,14 @@ public sealed class AuthAndIsolationTests(ApiFixture api) : IClassFixture<ApiFix
         Assert.Equal(HttpStatusCode.BadRequest, (await a.PostAsJsonAsync("/api/foods/label/read", new { text = "" })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await a.PostAsJsonAsync("/api/foods/label/read", new { text = new string('x', 20_001) })).StatusCode);
         Assert.DoesNotContain((await a.GetFromJsonAsync<JsonArray>("/api/foods/search?q=bar"))!, f => ((string?)f!["name"] ?? "").Contains("Serving"));
+
+        // Saved after checking: a photo-read food says so; a typed one, or an unknown "from", says nothing.
+        object Body(string name, string? from) => new { name, servingGrams = 40.0, nutrientsPerServing = new Dictionary<string, double> { ["1008"] = 190 }, from };
+        var photo = await Json(await a.PostAsJsonAsync("/api/foods", Body("Zqxv photo bar", "photo")));
+        Assert.Equal("photo", (string?)photo["enteredFrom"]);
+        Assert.Equal("photo", (string?)(await Json(await a.GetAsync($"/api/foods/{photo["id"]}")))["enteredFrom"]);
+        Assert.Null((string?)(await Json(await a.PostAsJsonAsync("/api/foods", Body("Zqxv typed bar", null))))["enteredFrom"]);
+        Assert.Null((string?)(await Json(await a.PostAsJsonAsync("/api/foods", Body("Zqxv odd bar", "fdc:123"))))["enteredFrom"]);
     }
 
     [PostgresFact]
