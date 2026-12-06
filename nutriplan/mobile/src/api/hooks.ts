@@ -144,6 +144,15 @@ export function useDeleteDiaryEntries() {
   });
 }
 
+/** Save one logged meal as a new recipe (the diary is unchanged). */
+export function useSaveMealAsRecipe() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (r: { date: string; meal: Meal; name: string }) => post<T.RecipeDetail>('/recipes/from-meal', r),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['recipes'] }),
+  });
+}
+
 export function useCopyMeal() {
   const invalidate = useInvalidateNutrition();
   return useMutation({

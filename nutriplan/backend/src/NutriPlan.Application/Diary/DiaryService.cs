@@ -1,3 +1,4 @@
+using NutriPlan.Domain.Recipes;
 using NutriPlan.Application.Abstractions;
 using NutriPlan.Application.Common;
 using NutriPlan.Domain.Diary;
@@ -34,6 +35,9 @@ public sealed record FoodAmount(Guid FoodId, double? Grams, double? Amount, stri
 public sealed record LogFoodsRequest(DateOnly Date, MealSlot Meal, IReadOnlyList<FoodAmount> Items);
 
 public sealed record ClearMealRequest(DateOnly Date, MealSlot Meal, IReadOnlyList<Guid> EntryIds);
+
+/// <summary>Save one logged meal as a new recipe of yours (1 serving = the meal as logged).</summary>
+public sealed record SaveMealAsRecipeRequest(DateOnly Date, MealSlot Meal, string? Name);
 
 /// <summary>Log a recipe: <c>Servings</c>, or <c>Amount</c> in <c>Unit</c> (one of the recipe's measures: servings, or g/cups when its finished weight/volume is set).</summary>
 public sealed record LogRecipeRequest(DateOnly Date, MealSlot Meal, Guid RecipeId, double Servings, Guid? PlanEntryId = null, double? Amount = null, string? Unit = null);
@@ -148,6 +152,53 @@ public sealed class DiaryService(
     }
 
     /// <summary>Copies a whole meal (or every meal when <paramref name="meal"/> is null) from one day to another.</summary>
+    /// <summary>
+    /// A new recipe made from a logged meal: each food becomes a line pointing at that same food and amount (chosen by you,
+    /// so re-matching never changes it), each logged recipe a line of that recipe in its servings. Quick entries and drinks
+    /// logged in ml can't be weighed ingredients: they're kept as lines to fix, not counted. Nothing in the diary changes.
+    /// </summary>
+    public async Task<Guid> SaveMealAsRecipeAsync(SaveMealAsRecipeRequest r, CancellationToken ct = default)
+    {
+        if (!Enum.IsDefined(r.Meal)) throw new ValidationException("Choose a valid meal.");
+        var entries = (await diary.GetRangeAsync(r.Date, r.Date, ct)).Where(e => e.Meal == r.Meal).OrderBy(e => e.LoggedAt).ToList();
+        if (entries.Count == 0) throw new ValidationException("That meal has nothing logged to save.");
+        var name = string.IsNullOrWhiteSpace(r.Name) ? $"{r.Meal} {r.Date:MMM d}" : r.Name.Trim();
+        if (name.Length > 200) throw new ValidationException("Keep the name under 200 characters.");
+
+        static string Amount(double q) => q.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+        var recipe = new Recipe(name, 1);
+        recipe.SetIngredientLines(entries.Select(e => e.Item.Kind == ItemKind.QuickCalories ? e.Item.Name : $"{Amount(e.Item.Quantity)} {e.Item.QuantityUnit} {e.Item.Name}"));
+        var foodMap = await foods.GetManyAsync(entries.Where(e => e.Item.FoodId is not null).Select(e => e.Item.FoodId!.Value), ct);
+        var subs = await recipes.GetManyAsync(entries.Where(e => e.Item.RecipeId is not null).Select(e => e.Item.RecipeId!.Value), ct);
+        for (var i = 0; i < entries.Count; i++)
+        {
+            var item = entries[i].Item;
+            var line = recipe.Ingredients[i];
+            if (item.Kind == ItemKind.Recipe && item.RecipeId is { } rid && subs.TryGetValue(rid, out var sub) && item.RecipeServings is { } servings)
+            {
+                line.UseRecipe(rid, sub.Name, servings, item.Grams);
+                (line.Status, line.MatchConfidence, line.ResolutionNote) = (IngredientMatchStatus.Confirmed, 1, "From your diary");
+            }
+            else if (item.Kind == ItemKind.Food && item.FoodId is { } fid && foodMap.ContainsKey(fid) && item.Grams is { } grams)
+            {
+                line.UseFood(fid, foodMap[fid].DisplayName, grams);
+                (line.Status, line.MatchConfidence, line.ResolutionNote, line.ChosenByYou) = (IngredientMatchStatus.Confirmed, 1, "From your diary", true);
+            }
+            else
+            {
+                line.ClearMatch();
+                (line.Status, line.MatchConfidence) = (IngredientMatchStatus.Unmatched, 0);
+                line.ResolutionNote = item.Kind == ItemKind.QuickCalories
+                    ? "A quick calorie entry has no food to count. Choose a food, or leave it out."
+                    : "Logged by volume (ml) or no longer available: choose a food with a weight, or leave it out.";
+            }
+        }
+        recipe.ApplyNutrition(RecipeNutritionCalculator.Calculate(recipe, foodMap, subs));
+        recipes.Add(recipe);
+        await uow.SaveChangesAsync(ct);
+        return recipe.Id;
+    }
+
     public async Task<IReadOnlyList<DiaryEntryDto>> CopyAsync(DateOnly from, DateOnly to, MealSlot? meal, MealSlot? toMeal, CancellationToken ct = default)
     {
         var entries = (await diary.GetRangeAsync(from, from, ct)).Where(e => meal is null || e.Meal == meal).ToList();

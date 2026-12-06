@@ -82,3 +82,12 @@ before → after). **Apply** saves them all at once and recalculates the recipes
 - Kept as they are: lines you confirmed or excluded, and lines that are another recipe.
 - Diary and plan entries keep their own snapshots.
 - One recipe at a time: the recipe screen's re-match.
+
+## Saving a logged meal as a recipe
+
+Today → a meal's **…** → **Save as recipe…** → name it. Every logged food becomes a line pointing at that same food and amount
+(confirmed and chosen by you, so re-matching never replaces it), and every logged recipe becomes a nested line in its servings.
+The recipe makes 1 serving: the meal as logged. Quick calorie entries and drinks logged in ml can't be weighed ingredients:
+they come along as unmatched lines with the reason. The diary doesn't change. API: `POST /api/recipes/from-meal`
+{date, meal, name}, which reads only your own diary.
+

@@ -5,12 +5,13 @@ import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CalendarDays, ChevronLeft, ChevronRight, CloudOff } from '@/components/ds/icons';
-import { useClearMeal, useCopyMeal, useDeleteDiaryEntries, useDeleteEntry, useLogFood, useLogRecipe, useMoveDiaryEntries, usePlanMutations, useUpdateEntry } from '@/api/hooks';
+import { useClearMeal, useCopyMeal, useSaveMealAsRecipe, useDeleteDiaryEntries, useDeleteEntry, useLogFood, useLogRecipe, useMoveDiaryEntries, usePlanMutations, useUpdateEntry } from '@/api/hooks';
 import type { DiaryEntry, PlanEntry, QuickLogItem } from '@/api/types';
 import { AppText, ConfirmationSheet, EmptyState, FilterChip, IconButton, PrimaryButton, SecondaryButton, useSnackbar } from '@/components/ds';
 import { EntrySheet, type EntryChange, type EntryDraft } from '@/features/today/EntrySheet';
 import { MoveCopySheet, MealMenuSheet, MealPickerSheet, MealSection, NutrientsCard, NutrientsSheet, QuickActions, RecentFoods, SummaryCard, TodaySkeleton, displayName, type NutrientMode } from '@/features/today/sections';
 import { useTodayData } from '@/features/today/useTodayData';
+import { SaveMealSheet } from '@/features/today/SaveMealSheet';
 import { dayChoices, defaultDestination, isNoOpMove, mealInSentence } from '@/features/today/bulkMove';
 import { SwipeGroup } from '@/features/diary/SwipeableDiaryRow';
 import { addDays, dayLabel, fromIsoDate, mealForNow, meals, type Meal, today } from '@/lib/format';
@@ -39,12 +40,15 @@ export default function TodayScreen() {
   const moveEntries = useMoveDiaryEntries();
   const deleteEntries = useDeleteDiaryEntries();
   const copyMeal = useCopyMeal();
+  const saveMeal = useSaveMealAsRecipe();
   const plan = usePlanMutations();
 
   const [expanded, setExpanded] = useState<Partial<Record<Meal, boolean>>>({});
   // "…" → Move or copy…: the whole meal, to any meal on any day.
   const [moving, setMoving] = useState<{ from: Meal; mode: 'move' | 'copy' } | null>(null);
   const [moveError, setMoveError] = useState<string | null>(null);
+  const [savingMeal, setSavingMeal] = useState<Meal | null>(null);   // "…" → Save as recipe…
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [moveDestination, setMoveDestination] = useState<Meal>(quickMeal);
   const [moveDay, setMoveDay] = useState(date); // destination day; the day being viewed unless you pick another
   const [editing, setEditing] = useState<DiaryEntry | null>(null);
@@ -296,10 +300,22 @@ export default function TodayScreen() {
         confirmLabel="Clear entries" destructive onConfirm={confirmClear} onCancel={() => setClearing(null)} />
       <MealMenuSheet meal={menuMeal} count={day.meals.find((x) => x.meal === menuMeal)?.entries.length ?? 0} onClose={() => setMenuMeal(null)}
         onMoveCopy={() => { const m = menuMeal; setMenuMeal(null); if (m) openMoveCopy(m); }}
+        onSaveRecipe={() => { const m = menuMeal; setMenuMeal(null); setSaveError(null); setSavingMeal(m); }}
         onClear={() => {
           const entries = day.meals.find((x) => x.meal === menuMeal)?.entries ?? [];
           if (menuMeal && entries.length) setClearing({ date, meal: menuMeal, entryIds: entries.map((e) => e.id) });
           setMenuMeal(null);
+        }} />
+      <SaveMealSheet visible={savingMeal !== null} count={mealEntries(savingMeal).length} saving={saveMeal.isPending} error={saveError}
+        suggestedName={savingMeal ? `${savingMeal === 'Snack' ? 'Snacks' : savingMeal}, ${fromIsoDate(date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : ''}
+        onClose={() => setSavingMeal(null)}
+        onSave={async (name) => {
+          if (!savingMeal) return;
+          try {
+            const r = await saveMeal.mutateAsync({ date, meal: savingMeal, name });
+            setSavingMeal(null);
+            router.push({ pathname: '/recipe/[id]', params: { id: r.summary.id } });
+          } catch (e) { setSaveError(errorText(e, "Couldn't save that meal as a recipe")); }
         }} />
       <MoveCopySheet visible={moving !== null} from={moving?.from ?? null} count={movingEntries.length} meal={moveDestination} error={moveError}
         mode={moving?.mode ?? 'move'} onMode={(mode) => { setMoving((x) => (x ? { ...x, mode } : x)); setMoveError(null); }}

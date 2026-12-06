@@ -1,5 +1,5 @@
 import { Pressable, ScrollView, View } from 'react-native';
-import { ArrowLeftRight, CalendarClock, Check, ChevronLeft, ChevronRight, Ellipsis, Trash2, ChevronDown, ChevronUp, Mic, Plus, ScanBarcode, Search, Sparkles } from '@/components/ds/icons';
+import { ArrowLeftRight, CalendarClock, ChefHat, Check, ChevronLeft, ChevronRight, Ellipsis, Trash2, ChevronDown, ChevronUp, Mic, Plus, ScanBarcode, Search, Sparkles } from '@/components/ds/icons';
 import type { Day, DiaryEntry, NutrientProgress as NP, PlanEntry, QuickLogItem, Targets } from '@/api/types';
 import {
   AppCard, AppText, Badge, BottomSheet, CalorieRing, FilterChip, FoodRow, IconButton, MacroProgress, NutrientProgress,
@@ -189,8 +189,8 @@ export function MoveCopySheet({ visible, from, count, meal, error, onPick, onCon
   );
 }
 
-/** A meal's "…" menu: Move or copy…, and (last, destructive) Clear meal. */
-export function MealMenuSheet({ meal, count, onMoveCopy, onClear, onClose }: { meal: Meal | null; count: number; onMoveCopy: () => void; onClear: () => void; onClose: () => void }) {
+/** A meal's "…" menu: Move or copy…, Save as recipe…, and (last, destructive) Clear meal. */
+export function MealMenuSheet({ meal, count, onMoveCopy, onSaveRecipe, onClear, onClose }: { meal: Meal | null; count: number; onMoveCopy: () => void; onSaveRecipe: () => void; onClear: () => void; onClose: () => void }) {
   const t = useTheme();
   const label = meal ? mealLabel(meal) : 'Meal';
   const item = (text: string, Icon: typeof Check, onPress: () => void, danger?: boolean) => (
@@ -205,6 +205,7 @@ export function MealMenuSheet({ meal, count, onMoveCopy, onClear, onClose }: { m
     <BottomSheet visible={meal !== null} onClose={onClose} title={label}>
       <View style={{ paddingBottom: t.space.md }}>
         {item('Move or copy…', ArrowLeftRight, onMoveCopy)}
+        {item('Save as recipe…', ChefHat, onSaveRecipe)}
         {item(`Clear ${label.toLowerCase()} (${count} ${count === 1 ? 'entry' : 'entries'})`, Trash2, onClear, true)}
       </View>
     </BottomSheet>

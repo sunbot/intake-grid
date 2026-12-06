@@ -296,3 +296,23 @@ test('Move or copy: a failed move keeps the sheet open with the error', async ()
   await ctx.close();
 });
 
+
+test('Save as recipe: names the meal, sends it, opens the new recipe, and the diary is untouched', async () => {
+  const saved = { summary: { id: 'r9', name: 'Usual breakfast', servings: 1, origin: 'Manual', categories: [], isFavorite: false, hasPhoto: false, perServing: N(262, 22.9, 12.1, 14.7), coverage: 1 },
+    ingredients: [], warnings: [], measures: [], usedIn: [] };
+  const { ctx, p, calls, errors } = await openToday(undefined, almonds, () => [204], undefined, 200);
+  await p.route('**/api/recipes/from-meal', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(saved) }));
+  await p.route('**/api/recipes/r9', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(saved) }));
+  await p.getByRole('button', { name: 'Breakfast actions' }).click();
+  await p.getByRole('button', { name: 'Save as recipe…' }).click();
+  const box = p.getByRole('textbox', { name: 'Recipe name' });
+  assert.match(await box.inputValue(), /^Breakfast, /);
+  await p.getByText(/2 foods become the recipe/).waitFor();
+  await box.fill('Usual breakfast');
+  const [req] = await Promise.all([p.waitForRequest('**/api/recipes/from-meal'), p.getByRole('button', { name: 'Save recipe' }).click()]);
+  assert.deepEqual(JSON.parse(req.postData()), { date: today(), meal: 'Breakfast', name: 'Usual breakfast' });
+  await p.waitForURL(/\/recipe\/r9/, { timeout: 15000 });
+  assert.equal(calls.filter((c) => c.method === 'DELETE' || c.path === '/api/diary/move').length, 0);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

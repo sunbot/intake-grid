@@ -154,6 +154,8 @@ public static class RecipeEndpoints
             return await s.ImportPaprikaAsync(stream, ct);
         }).DisableAntiforgery();
         g.MapPost("/import/url", (UrlImportRequest r, RecipeService s, CancellationToken ct) => s.ImportFromUrlAsync(r.Url, ct));
+        // Save a logged meal as a recipe (only your own diary; the diary is unchanged).
+        g.MapPost("/from-meal", async (SaveMealAsRecipeRequest r, DiaryService d, RecipeService s, CancellationToken ct) => await s.GetAsync(await d.SaveMealAsRecipeAsync(r, ct), ct));
     }
 }
 

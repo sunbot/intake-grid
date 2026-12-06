@@ -157,6 +157,33 @@ public class ServiceTests
     }
 
     [Fact]
+    public async Task A_logged_meal_saves_as_a_recipe_with_the_same_foods_and_amounts_and_the_diary_is_unchanged()
+    {
+        var oats = _store.AddFood("Oats", 380, 13, 68, 7);
+        var yogurt = _store.AddFood("Yogurt, Greek, plain, nonfat", 59, 10, 3.6, 0.4);
+        var log = Diary();
+        await log.LogFoodAsync(new LogFoodRequest(_store.Today, MealSlot.Breakfast, oats.Id, 40, null, null));
+        await log.LogFoodAsync(new LogFoodRequest(_store.Today, MealSlot.Breakfast, yogurt.Id, 170, null, null));
+        ((IDiaryRepository)_store).Add(new DiaryEntry(_store.Today, MealSlot.Breakfast, ItemSnapshot.QuickCalories("Coffee with cream", 40)));
+        ((IDiaryRepository)_store).Add(new DiaryEntry(_store.Today, MealSlot.Lunch, ItemSnapshot.QuickCalories("Sandwich", 400)));
+        var before = (await ((IDiaryRepository)_store).GetRangeAsync(_store.Today, _store.Today)).Count;
+
+        var id = await log.SaveMealAsRecipeAsync(new SaveMealAsRecipeRequest(_store.Today, MealSlot.Breakfast, "Usual breakfast"));
+
+        var recipe = _store.Recipes.Single(r => r.Id == id);
+        Assert.Equal("Usual breakfast", recipe.Name);
+        Assert.Equal(1, recipe.Servings);
+        Assert.Equal(3, recipe.Ingredients.Count);                                   // breakfast only, not lunch
+        Assert.All(recipe.Ingredients.Take(2), i => { Assert.Equal(IngredientMatchStatus.Confirmed, i.Status); Assert.True(i.ChosenByYou); });
+        Assert.Equal([40d, 170d], recipe.Ingredients.Take(2).Select(i => i.Grams!.Value));
+        Assert.Equal(IngredientMatchStatus.Unmatched, recipe.Ingredients[2].Status);   // the quick entry is a line to fix, not counted
+        Assert.Contains("quick calorie entry", recipe.Ingredients[2].ResolutionNote);
+        Assert.Equal(Math.Round(380 * 0.4 + 59 * 1.7), Math.Round(recipe.NutritionPerServing.Calories));
+        Assert.Equal(before, (await ((IDiaryRepository)_store).GetRangeAsync(_store.Today, _store.Today)).Count);
+        await Assert.ThrowsAsync<Common.ValidationException>(() => log.SaveMealAsRecipeAsync(new SaveMealAsRecipeRequest(_store.Today, MealSlot.Dinner, null)));
+    }
+
+    [Fact]
     public async Task Bulk_move_rejects_more_than_100_entries_before_writing()
     {
         var entry = new DiaryEntry(_store.Today, MealSlot.Breakfast, ItemSnapshot.QuickCalories("Snack", 100));

@@ -561,6 +561,26 @@ public sealed class AuthAndIsolationTests(ApiFixture api) : IClassFixture<ApiFix
     }
 
     [PostgresFact]
+    public async Task Saving_a_meal_as_a_recipe_uses_only_your_own_diary()
+    {
+        var a = await NewMember();
+        var b = await NewMember();
+        var food = await Json(await a.PostAsJsonAsync("/api/foods", new
+        {
+            name = "Qzr granola", brand = (string?)null, barcode = (string?)null, servingGrams = 50.0, servingDescription = "1/2 cup",
+            nutrientsPerServing = new Dictionary<string, double> { ["1008"] = 220, ["1003"] = 6 },
+        }));
+        await a.PostAsJsonAsync("/api/diary/food", new { date = Day, meal = "Breakfast", foodId = (string)food["id"]!, grams = 50.0 });
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await b.PostAsJsonAsync("/api/recipes/from-meal", new { date = Day, meal = "Breakfast", name = "Stolen" })).StatusCode);
+        var saved = await Json(await a.PostAsJsonAsync("/api/recipes/from-meal", new { date = Day, meal = "Breakfast", name = "Qzr breakfast" }));
+        Assert.Equal("Qzr breakfast", (string?)saved["summary"]!["name"]);
+        Assert.Equal(220, (double)saved["summary"]!["perServing"]!["calories"]!);
+        Assert.Equal("Confirmed", (string?)saved["ingredients"]![0]!["status"]);
+        Assert.DoesNotContain((await b.GetFromJsonAsync<JsonArray>("/api/recipes"))!, r => (string?)r!["name"] == "Qzr breakfast");
+    }
+
+    [PostgresFact]
     public async Task A_new_member_starts_with_default_targets_not_the_owners()
     {
         (await Owner().PutAsJsonAsync("/api/targets", new { calories = 1666.0 })).EnsureSuccessStatusCode();
