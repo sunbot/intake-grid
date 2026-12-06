@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Keyboard, ScrollView, View } from 'react-native';
-import { useFood, useNutrientCatalog, useRecipe } from '@/api/hooks';
+import { useFood, useNutrientCatalog, useRecipe, useRecipeBreakdown } from '@/api/hooks';
 import type { DiaryEntry } from '@/api/types';
 import { AppText, BottomSheet, FilterChip, PrimaryButton, SecondaryButton, TextButton } from '@/components/ds';
 import { Trash2 } from '@/components/ds/icons';
@@ -21,7 +21,7 @@ export type EntryChange = { amount?: number; unit?: string; meal?: Meal };
  * Edit a logged food: type the amount, pick a measure the food really supports, move it to another meal, or delete.
  * Nutrition updates as you type, scaled from what was logged (exactly as the server will scale it).
  */
-export function EntrySheet({ entry, draft, onDraft, onClose, onSave, onDelete, saving }: {
+export function EntrySheet({ entry, draft, onDraft, onClose, onSave, onDelete, saving, onSplit, splitting }: {
   entry: DiaryEntry | null;
   draft: EntryDraft | null;
   onDraft: (d: EntryDraft) => void;
@@ -29,13 +29,20 @@ export function EntrySheet({ entry, draft, onDraft, onClose, onSave, onDelete, s
   onSave: (entry: DiaryEntry, change: EntryChange) => void;
   onDelete: (entry: DiaryEntry) => void;
   saving?: boolean;
+  /** A logged recipe: replace it with its ingredients as separate foods. */
+  onSplit?: (entry: DiaryEntry) => void;
+  splitting?: boolean;
 }) {
   const t = useTheme();
   const [showNutrition, setShowNutrition] = useState(false);
+  const [showIngredients, setShowIngredients] = useState(false);
+  const [confirmSplit, setConfirmSplit] = useState(false);
   const [entryId, setEntryId] = useState(entry?.id);
   if (entry?.id !== entryId) {
     setEntryId(entry?.id);
     setShowNutrition(false);
+    setShowIngredients(false);
+    setConfirmSplit(false);
   }
   const [lastEntry, setLastEntry] = useState(entry);
   if (entry && entry !== lastEntry) setLastEntry(entry);
@@ -45,6 +52,7 @@ export function EntrySheet({ entry, draft, onDraft, onClose, onSave, onDelete, s
   const recipeId = e?.item.kind === 'Recipe' ? e.item.recipeId ?? '' : '';
   const recipe = useRecipe(recipeId, !!entry && !!recipeId); // its measures (servings, and weight/volume when known)
   const catalog = useNutrientCatalog(!!entry && showNutrition);
+  const breakdown = useRecipeBreakdown(e?.id ?? '', !!entry && showIngredients && !!recipeId);
   if (!e) return null;
 
   const item = e.item;
@@ -89,14 +97,47 @@ export function EntrySheet({ entry, draft, onDraft, onClose, onSave, onDelete, s
       title={shortName}
       // Opening the measure list scrolls inside the editor instead of pushing the header up (#52). Not re-measured when the
       // food's measures arrive: the closed picker is the same size either way, and the list may already be open by then.
-      steadyKey={`${e.id}:${showNutrition ? 'nutrition' : 'editor'}`}
-      footer={showNutrition ? <SecondaryButton label="Back to editor" onPress={() => setShowNutrition(false)} fullWidth /> : <>
+      steadyKey={`${e.id}:${showNutrition ? 'nutrition' : showIngredients ? `ingredients:${breakdown.data ? 'ready' : 'loading'}` : 'editor'}`}
+      footer={showNutrition ? <SecondaryButton label="Back to editor" onPress={() => setShowNutrition(false)} fullWidth /> : showIngredients ? <>
+        {onSplit && breakdown.data && breakdown.data.lines.some((l) => l.counted) ? (
+          <PrimaryButton label={confirmSplit ? 'Tap again to replace it' : 'Log as separate foods'} loading={splitting} disabled={splitting}
+            onPress={() => { if (confirmSplit) onSplit(e); else setConfirmSplit(true); }} fullWidth />
+        ) : null}
+        <SecondaryButton label="Back to editor" onPress={() => { setShowIngredients(false); setConfirmSplit(false); }} fullWidth />
+      </> : <>
         <PrimaryButton label={changed ? 'Save changes' : 'Done'} onPress={save} loading={saving} disabled={!canSave} fullWidth />
         <SecondaryButton label="Delete" icon={Trash2} tone="danger" onPress={() => onDelete(e)} disabled={saving} fullWidth />
       </>}
     >
       <ScrollView testID="entry-editor-scroll" style={{ flexShrink: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: t.space.lg, paddingBottom: t.space.xs }}>
-        {showNutrition ? <>
+        {showIngredients ? <>
+          <AppText variant="sectionTitle" accessibilityRole="header">Ingredients</AppText>
+          {breakdown.isLoading ? <AppText tone="secondary">Loading ingredients…</AppText>
+            : breakdown.isError || !breakdown.data ? <AppText tone="error">{breakdown.error instanceof Error ? breakdown.error.message : 'Couldn’t load the ingredients.'}</AppText>
+            : <>
+              <AppText variant="secondary" tone="secondary">
+                For the {formatQuantity(breakdown.data.servings)} {breakdown.data.servings === 1 ? 'serving' : 'servings'} you logged, from the recipe as it is now.
+              </AppText>
+              {breakdown.data.lines.map((l, i) => (
+                <View key={i} style={{ flexDirection: 'row', gap: t.space.md, alignItems: 'baseline' }} accessible
+                  accessibilityLabel={l.counted ? `${l.name}, ${l.grams != null ? `${Math.round(l.grams)} grams` : `${formatQuantity(l.servings ?? 0)} servings`}, ${Math.round(l.nutrition?.calories ?? 0)} calories` : `${l.rawText}: not counted`}>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <AppText variant="body" tone={l.counted ? 'default' : 'muted'}>{l.counted ? friendlyFoodName(l.name ?? l.rawText) : l.rawText}</AppText>
+                    <AppText variant="caption" tone="muted">
+                      {l.counted ? (l.grams != null ? `${formatQuantity(Math.round(l.grams * 10) / 10)} g` : `${formatQuantity(l.servings ?? 0)} servings`) : (l.note ?? 'Not counted')}
+                    </AppText>
+                  </View>
+                  {l.counted ? <AppText variant="bodyStrong" numeric>{Math.round(l.nutrition?.calories ?? 0)}</AppText> : null}
+                </View>
+              ))}
+              {Math.abs(breakdown.data.total.calories - breakdown.data.logged.calories) >= 1 ? (
+                <AppText variant="secondary" tone="warning" accessibilityLiveRegion="polite">
+                  Logged as {Math.round(breakdown.data.logged.calories)} kcal; the ingredients now add up to {Math.round(breakdown.data.total.calories)} kcal (the recipe changed since). Logging them separately uses {Math.round(breakdown.data.total.calories)} kcal.
+                </AppText>
+              ) : null}
+              <AppText variant="caption" tone="muted">Logging separately replaces this entry with one entry per counted ingredient, each editable on its own. Your saved recipe doesn’t change.</AppText>
+            </>}
+        </> : showNutrition ? <>
           <AppText variant="sectionTitle" accessibilityRole="header">Saved nutrition snapshot</AppText>
           <AppText variant="secondary" tone="secondary">
             {item.kind === 'QuickCalories' ? 'Saved for this quick entry.' : `Saved for ${item.quantity} ${item.unit}.`} Unsaved quantity changes are not included.
@@ -130,7 +171,10 @@ export function EntrySheet({ entry, draft, onDraft, onClose, onSave, onDelete, s
             P {formatQuantity(Math.round(n.protein * f * 10) / 10)} g · C {formatQuantity(Math.round(n.carbs * f * 10) / 10)} g · F {formatQuantity(Math.round(n.fat * f * 10) / 10)} g
           </AppText>
         </View>
-        <TextButton label="View nutrition" onPress={() => { Keyboard.dismiss(); setShowNutrition(true); }} />
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+          <TextButton label="View nutrition" onPress={() => { Keyboard.dismiss(); setShowNutrition(true); }} />
+          {item.kind === 'Recipe' && recipeId ? <TextButton label="Show ingredients" onPress={() => { Keyboard.dismiss(); setShowIngredients(true); }} /> : null}
+        </View>
         <View style={{ gap: t.space.sm }}>
           <AppText variant="label" tone="secondary">Meal</AppText>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: t.space.sm }}>

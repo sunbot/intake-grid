@@ -182,6 +182,10 @@ export type RematchLine = { rawText: string; foodBefore?: string | null; foodAft
 export type RecipeRematch = { id: string; name: string; kcalPerServingBefore: number; kcalPerServingAfter: number; coverageBefore: number; coverageAfter: number; lines: RematchLine[] };
 export type RematchAllResult = { applied: boolean; recipesChecked: number; changed: RecipeRematch[] };
 
+/** A logged recipe as its ingredients, scaled to what was eaten (from the recipe as it is now). */
+export type RecipeBreakdownLine = { rawText: string; name?: string | null; grams?: number | null; servings?: number | null; counted: boolean; note?: string | null; nutrition?: Nutrition | null };
+export type RecipeBreakdown = { entryId: string; recipeName: string; servings: number; lines: RecipeBreakdownLine[]; total: Nutrition; logged: Nutrition };
+
 /** A recipe that uses this one as an ingredient. */
 export type RecipeUse = { id: string; name: string };
 

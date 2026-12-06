@@ -144,6 +144,19 @@ export function useDeleteDiaryEntries() {
   });
 }
 
+/** A logged recipe's ingredients scaled to what was eaten (nothing changes). */
+export const useRecipeBreakdown = (entryId: string, enabled: boolean) =>
+  useQuery({ queryKey: ['diary', 'breakdown', entryId] as const, queryFn: () => get<T.RecipeBreakdown>(`/diary/${entryId}/ingredients`), enabled: enabled && !!entryId });
+
+/** "Log as separate foods": replaces a logged recipe with one entry per ingredient. */
+export function useSplitEntry() {
+  const invalidate = useInvalidateNutrition();
+  return useMutation({
+    mutationFn: (entryId: string) => post<T.DiaryEntry[]>(`/diary/${entryId}/split`),
+    onSettled: invalidate,
+  });
+}
+
 export function useCopyMeal() {
   const invalidate = useInvalidateNutrition();
   return useMutation({

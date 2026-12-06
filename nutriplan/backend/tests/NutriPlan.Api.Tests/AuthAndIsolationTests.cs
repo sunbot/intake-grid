@@ -581,6 +581,32 @@ public sealed class AuthAndIsolationTests(ApiFixture api) : IClassFixture<ApiFix
     }
 
     [PostgresFact]
+    public async Task Splitting_a_logged_recipe_works_only_on_your_own_entry()
+    {
+        var a = await NewMember();
+        var b = await NewMember();
+        var food = await Json(await a.PostAsJsonAsync("/api/foods", new
+        {
+            name = "Qzs rice", brand = (string?)null, barcode = (string?)null, servingGrams = 100.0, servingDescription = "100 g",
+            nutrientsPerServing = new Dictionary<string, double> { ["1008"] = 130 },
+        }));
+        var recipe = await Json(await a.PostAsJsonAsync("/api/recipes", new { name = "Qzs bowl", servings = 2, ingredients = new[] { "200 g qzs rice" } }));
+        var rid = (string)recipe["summary"]!["id"]!;
+        await a.PutAsJsonAsync($"/api/recipes/{rid}/ingredients/0", new { foodId = (string)food["id"]!, grams = 200.0 });
+        var entry = await Json(await a.PostAsJsonAsync("/api/diary/recipe", new { date = Day, meal = "Dinner", recipeId = rid, servings = 1.0 }));
+        var id = (string)entry["id"]!;
+
+        Assert.Equal(HttpStatusCode.NotFound, (await b.GetAsync($"/api/diary/{id}/ingredients")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await b.PostAsync($"/api/diary/{id}/split", null)).StatusCode);
+        var preview = await Json(await a.GetAsync($"/api/diary/{id}/ingredients"));
+        Assert.Equal(100, (double)preview["lines"]![0]!["grams"]!);
+        var made = (await (await a.PostAsync($"/api/diary/{id}/split", null)).Content.ReadFromJsonAsync<JsonArray>())!;
+        Assert.Equal(130, (double)Assert.Single(made)!["item"]!["nutrition"]!["calories"]!);
+        var day = await Json(await a.GetAsync($"/api/diary/{Day:yyyy-MM-dd}"));
+        Assert.DoesNotContain(day["meals"]!.AsArray().SelectMany(m => m!["entries"]!.AsArray()), e => (string?)e!["id"] == id);
+    }
+
+    [PostgresFact]
     public async Task A_new_member_starts_with_default_targets_not_the_owners()
     {
         (await Owner().PutAsJsonAsync("/api/targets", new { calories = 1666.0 })).EnsureSuccessStatusCode();

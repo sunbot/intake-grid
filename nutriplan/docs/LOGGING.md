@@ -107,6 +107,12 @@ number of logged entries; planned items are not removed. Undo cancels the clear 
 Only the confirmed entries are sent to the server, so entries added later are left alone. If a confirmed entry was moved
 or removed meanwhile, the clear fails as a whole and the diary refreshes. Clearing a logged planned item reopens its plan.
 
+**A logged recipe's ingredients:** tap it → **Show ingredients**: each counted ingredient scaled to the servings you logged,
+from the recipe as it is now (lines the recipe doesn't count are listed as such). If the recipe changed since you logged it,
+the old and new totals are shown. **Log as separate foods** (tap twice) replaces the entry with one entry per counted ingredient,
+each editable on its own; a planned-meal link moves to the first one, and your saved recipe doesn't change. API:
+`GET /api/diary/{id}/ingredients` (preview) and `POST /api/diary/{id}/split`, both for your own entries only.
+
 **Moving or copying a meal** (**…** → Move or copy…; press-and-hold selection was removed at the owner's request): choose Move
 or Copy, a day (Yesterday / Same day / Tomorrow, ‹ › for any other) and a meal. Move uses `POST /api/diary/move` (with
 `toDate`); moving to the same meal on the same day is disabled. Copy uses `POST /api/diary/copy`; the meal stays and copies

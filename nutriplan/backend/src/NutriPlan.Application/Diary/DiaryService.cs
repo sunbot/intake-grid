@@ -36,6 +36,13 @@ public sealed record LogFoodsRequest(DateOnly Date, MealSlot Meal, IReadOnlyList
 
 public sealed record ClearMealRequest(DateOnly Date, MealSlot Meal, IReadOnlyList<Guid> EntryIds);
 
+/// <summary>One line of a logged recipe, scaled to the amount eaten. <c>Counted</c> false = the recipe doesn't count it either.</summary>
+public sealed record RecipeBreakdownLineDto(string RawText, string? Name, double? Grams, double? Servings, bool Counted, string? Note, NutritionDto? Nutrition);
+
+/// <summary>A logged recipe as its ingredients today: what "Log as separate foods" would log, against what was logged.</summary>
+public sealed record RecipeBreakdownDto(Guid EntryId, string RecipeName, double Servings, IReadOnlyList<RecipeBreakdownLineDto> Lines,
+    NutritionDto Total, NutritionDto Logged);
+
 /// <summary>Save one logged meal as a new recipe of yours (1 serving = the meal as logged).</summary>
 public sealed record SaveMealAsRecipeRequest(DateOnly Date, MealSlot Meal, string? Name);
 
@@ -197,6 +204,72 @@ public sealed class DiaryService(
         recipes.Add(recipe);
         await uow.SaveChangesAsync(ct);
         return recipe.Id;
+    }
+
+    /// <summary>
+    /// A logged recipe's ingredients scaled to the servings eaten, from the recipe as it is now (the logged numbers were a
+    /// snapshot and may differ; both totals are returned). Lines the recipe doesn't count are listed but not counted.
+    /// </summary>
+    public async Task<RecipeBreakdownDto> RecipeBreakdownAsync(Guid entryId, CancellationToken ct = default)
+    {
+        var (entry, recipe, factor) = await LoggedRecipeAsync(entryId, ct);
+        var items = await BreakdownItemsAsync(recipe, factor, ct);
+        var lines = recipe.Ingredients.Where(i => !(i.Status == IngredientMatchStatus.Ignored && i.ResolutionNote == "Section header")).Select(i =>
+        {
+            var made = items.FirstOrDefault(x => x.Line == i);
+            return made.Item is null
+                ? new RecipeBreakdownLineDto(i.RawText, i.FoodName ?? i.RecipeName, null, null, false, i.ResolutionNote ?? "Not counted in the recipe", null)
+                : new RecipeBreakdownLineDto(i.RawText, made.Item.Name, made.Item.Grams, made.Item.RecipeServings, true, null, NutritionDto.From(made.Item.Nutrients));
+        }).ToList();
+        var total = NutrientProfile.Sum(items.Select(x => x.Item.Nutrients));
+        return new RecipeBreakdownDto(entry.Id, recipe.Name, Math.Round(factor * recipe.Servings, 4), lines, NutritionDto.From(total.Rounded()), NutritionDto.From(entry.Item.Nutrients));
+    }
+
+    /// <summary>
+    /// "Log as separate foods": the logged recipe is replaced by one entry per counted ingredient (same day and meal), scaled
+    /// to the amount eaten. Your saved recipe doesn't change. A link to a planned meal moves to the first new entry, so the
+    /// plan still shows it eaten. All or nothing.
+    /// </summary>
+    public async Task<IReadOnlyList<DiaryEntryDto>> SplitRecipeEntryAsync(Guid entryId, CancellationToken ct = default)
+    {
+        var (entry, recipe, factor) = await LoggedRecipeAsync(entryId, ct);
+        var items = await BreakdownItemsAsync(recipe, factor, ct);
+        if (items.Count == 0) throw new ValidationException("None of this recipe's ingredients are counted, so there's nothing to log separately.");
+        var made = items.Select((x, i) => new DiaryEntry(entry.Date, entry.Meal, x.Item, i == 0 ? entry.PlanEntryId : null)).ToList();
+        diary.Remove(entry);
+        foreach (var e in made) diary.Add(e);
+        await uow.SaveChangesAsync(ct);
+        return made.Select(DiaryEntryDto.From).ToList();
+    }
+
+    private async Task<(DiaryEntry Entry, Recipe Recipe, double Factor)> LoggedRecipeAsync(Guid entryId, CancellationToken ct)
+    {
+        var entry = await diary.GetAsync(entryId, ct) ?? throw new NotFoundException($"Entry {entryId} not found.");
+        if (entry.Item.Kind != ItemKind.Recipe || entry.Item.RecipeId is not { } rid) throw new ValidationException("Only a logged recipe can be split into its ingredients.");
+        var recipe = await recipes.GetAsync(rid, ct) ?? throw new ValidationException("That recipe no longer exists, so its ingredients aren't known.");
+        if (entry.Item.RecipeServings is not { } servings || servings <= 0 || recipe.Servings <= 0)
+            throw new ValidationException("This entry's servings aren't known, so its ingredients can't be scaled. Change its amount first.");
+        return (entry, recipe, servings / recipe.Servings);
+    }
+
+    /// <summary>Counted lines as diary items for <paramref name="factor"/> of the whole recipe: foods by weight, nested recipes by servings.</summary>
+    private async Task<List<(RecipeIngredient Line, ItemSnapshot Item)>> BreakdownItemsAsync(Recipe recipe, double factor, CancellationToken ct)
+    {
+        var lines = recipe.Ingredients.Where(i => i.CountsTowardNutrition).ToList();
+        var foodMap = await foods.GetManyAsync(lines.Where(i => i.FoodId is not null).Select(i => i.FoodId!.Value), ct);
+        var subs = await recipes.GetManyAsync(lines.Where(i => i.RecipeId is not null).Select(i => i.RecipeId!.Value), ct);
+        var result = new List<(RecipeIngredient, ItemSnapshot)>();
+        foreach (var i in lines)
+        {
+            if (i.RecipeId is { } sid && subs.TryGetValue(sid, out var sub) && i.Servings is { } sv)
+                result.Add((i, ItemSnapshot.ForRecipe(sub.Id, sub.Name, Math.Round(sv * factor, 4), sub.NutritionPerServing)));
+            else if (i.FoodId is { } fid && foodMap.TryGetValue(fid, out var food) && i.Grams is { } g)
+            {
+                var grams = Math.Round(g * factor, 1);
+                result.Add((i, ItemSnapshot.ForFood(food.Id, food.DisplayName, grams, food.NutrientsFor(grams))));
+            }
+        }
+        return result;
     }
 
     public async Task<IReadOnlyList<DiaryEntryDto>> CopyAsync(DateOnly from, DateOnly to, MealSlot? meal, MealSlot? toMeal, CancellationToken ct = default)

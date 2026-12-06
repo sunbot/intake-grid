@@ -5,7 +5,7 @@ import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CalendarDays, ChevronLeft, ChevronRight, CloudOff } from '@/components/ds/icons';
-import { useClearMeal, useCopyMeal, useSaveMealAsRecipe, useDeleteDiaryEntries, useDeleteEntry, useLogFood, useLogRecipe, useMoveDiaryEntries, usePlanMutations, useUpdateEntry } from '@/api/hooks';
+import { useClearMeal, useCopyMeal, useSaveMealAsRecipe, useSplitEntry, useDeleteDiaryEntries, useDeleteEntry, useLogFood, useLogRecipe, useMoveDiaryEntries, usePlanMutations, useUpdateEntry } from '@/api/hooks';
 import type { DiaryEntry, PlanEntry, QuickLogItem } from '@/api/types';
 import { AppText, ConfirmationSheet, EmptyState, FilterChip, IconButton, PrimaryButton, SecondaryButton, useSnackbar } from '@/components/ds';
 import { EntrySheet, type EntryChange, type EntryDraft } from '@/features/today/EntrySheet';
@@ -41,6 +41,7 @@ export default function TodayScreen() {
   const deleteEntries = useDeleteDiaryEntries();
   const copyMeal = useCopyMeal();
   const saveMeal = useSaveMealAsRecipe();
+  const splitEntry = useSplitEntry();
   const plan = usePlanMutations();
 
   const [expanded, setExpanded] = useState<Partial<Record<Meal, boolean>>>({});
@@ -291,6 +292,14 @@ export default function TodayScreen() {
         onSave={saveEntry}
         onDelete={deleteEntry}
         saving={update.isPending}
+        splitting={splitEntry.isPending}
+        onSplit={async (en) => {
+          try {
+            const made = await splitEntry.mutateAsync(en.id);
+            setEditing(null);
+            snackbar({ message: `Logged ${made.length} ${made.length === 1 ? 'food' : 'foods'} instead of ${displayName(en.item)}` });
+          } catch (err) { snackbar({ message: errorText(err, "Couldn't log the ingredients separately") }); }
+        }}
       />
       <NutrientsSheet visible={showNutrients} onClose={() => setShowNutrients(false)} progress={day.progress} mode={nutrientMode} />
       <MealPickerSheet visible={pickingMeal} meal={recentMeal} onClose={() => setPickingMeal(false)}

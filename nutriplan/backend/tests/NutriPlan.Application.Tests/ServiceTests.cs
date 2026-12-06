@@ -184,6 +184,41 @@ public class ServiceTests
     }
 
     [Fact]
+    public async Task A_logged_recipe_splits_into_its_ingredients_scaled_to_what_was_eaten()
+    {
+        var oats = _store.AddFood("Oats", 380, 13, 68, 7);
+        var milk = _store.AddFood("Milk, whole", 61, 3.2, 4.8, 3.3);
+        var recipes = new Recipes.RecipeService(_store, _store, new Foods.FoodService(_store, [], _store), null!, _store);
+        var detail = await recipes.CreateAsync(new Recipes.SaveRecipeRequest("Porridge", 4, ["160 g oats", "1000 g milk", "a pinch of magic"], null, null, null, null, null));
+        await recipes.UpdateIngredientAsync(detail.Summary.Id, 0, new Recipes.UpdateIngredientRequest(oats.Id, 160, null, null, null));
+        await recipes.UpdateIngredientAsync(detail.Summary.Id, 1, new Recipes.UpdateIngredientRequest(milk.Id, 1000, null, null, null));
+        var planned = new PlanEntry(_store.Today, MealSlot.Breakfast, ItemSnapshot.QuickCalories("Porridge", 400));
+        ((IPlanRepository)_store).Add(planned);
+        planned.MarkEaten();
+        var recipe = _store.Recipes.Single();
+        var entry = new DiaryEntry(_store.Today, MealSlot.Breakfast, ItemSnapshot.ForRecipe(recipe.Id, "Porridge", 2, recipe.NutritionPerServing), planned.Id);
+        ((IDiaryRepository)_store).Add(entry);
+
+        var preview = await Diary().RecipeBreakdownAsync(entry.Id);
+        Assert.Equal(2, preview.Servings);
+        Assert.Equal([80d, 500d], preview.Lines.Where(l => l.Counted).Select(l => l.Grams!.Value));   // half the recipe
+        Assert.False(preview.Lines.Single(l => l.RawText == "a pinch of magic").Counted);
+        Assert.Equal(Math.Round(preview.Logged.Calories), Math.Round(preview.Total.Calories));
+        Assert.Contains(_store.Diary, d => d.Id == entry.Id);                                     // a preview changes nothing
+
+        var made = await Diary().SplitRecipeEntryAsync(entry.Id);
+        Assert.Equal(["Oats", "Milk, whole"], made.Select(m => m.Item.Name));
+        Assert.DoesNotContain(_store.Diary, d => d.Id == entry.Id);
+        var today = await ((IDiaryRepository)_store).GetRangeAsync(_store.Today, _store.Today);
+        Assert.All(today, d => Assert.Equal(MealSlot.Breakfast, d.Meal));
+        Assert.Equal(planned.Id, today.Single(d => d.Item.Name == "Oats").PlanEntryId);           // still counts as the planned meal eaten
+        Assert.Equal(PlanStatus.Eaten, planned.Status);
+        Assert.Equal(3, _store.Recipes.Single().Ingredients.Count);                               // the saved recipe is untouched
+        var food = today.First();
+        await Assert.ThrowsAsync<Common.ValidationException>(() => Diary().SplitRecipeEntryAsync(food.Id));
+    }
+
+    [Fact]
     public async Task Bulk_move_rejects_more_than_100_entries_before_writing()
     {
         var entry = new DiaryEntry(_store.Today, MealSlot.Breakfast, ItemSnapshot.QuickCalories("Snack", 100));

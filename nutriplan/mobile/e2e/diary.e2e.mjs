@@ -316,3 +316,32 @@ test('Save as recipe: names the meal, sends it, opens the new recipe, and the di
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('a logged recipe shows its ingredients for the servings eaten and can be logged as separate foods', async () => {
+  const porridge = { id: 'e9', date: today(), meal: 'Breakfast', item: { kind: 'Recipe', recipeId: 'r1', name: 'Porridge', quantity: 2, unit: 'servings', servings: 2, nutrition: N(457, 18, 70, 12) } };
+  const breakdown = { entryId: 'e9', recipeName: 'Porridge', servings: 2, logged: N(457, 18, 70, 12), total: N(485, 19, 72, 13),
+    lines: [
+      { rawText: '160 g oats', name: 'Oats', grams: 80, counted: true, nutrition: N(304, 10, 54, 6) },
+      { rawText: '1000 g milk', name: 'Milk, whole', grams: 500, counted: true, nutrition: N(181, 9, 18, 7) },
+      { rawText: 'a pinch of magic', counted: false, note: 'No confident match — pick a food' },
+    ] };
+  const { ctx, p, calls, errors } = await openToday(undefined, almonds, () => [204], [almondsEntry, porridge]);
+  await p.route('**/api/recipes/r1', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ summary: { id: 'r1', name: 'Porridge', servings: 4, origin: 'Manual', categories: [], isFavorite: false, hasPhoto: false, perServing: N(228, 9, 35, 6), coverage: 0.67 }, ingredients: [], warnings: [], measures: [{ unit: 'serving', label: 'serving', plural: 'servings', base: 1, kind: 'Count', source: '1 of 4 servings', countable: true }], usedIn: [] }) }));
+  await p.route('**/api/diary/e9/ingredients', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(breakdown) }));
+  let split = 0;
+  await p.route('**/api/diary/e9/split', (r) => { split++; r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ id: 'n1' }, { id: 'n2' }]) }); });
+  await p.getByRole('button', { name: /^Porridge/ }).first().click();
+  await p.getByRole('button', { name: 'Show ingredients' }).click();
+  await p.getByText('For the 2 servings you logged', { exact: false }).waitFor({ timeout: 10000 });
+  await p.getByText('80 g').waitFor();
+  await p.getByText('a pinch of magic').waitFor();
+  await p.getByText(/Logged as 457 kcal; the ingredients now add up to 485 kcal/).waitFor();
+  await p.getByRole('button', { name: 'Log as separate foods' }).click();
+  assert.equal(split, 0, 'the first tap only asks to confirm');
+  await p.getByRole('button', { name: 'Tap again to replace it' }).click();
+  await p.getByText('Logged 2 foods instead of Porridge').waitFor({ timeout: 10000 });
+  assert.equal(split, 1);
+  assert.equal(calls.filter((c) => c.method === 'DELETE').length, 0, 'the server replaces the entry; nothing else is deleted');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
