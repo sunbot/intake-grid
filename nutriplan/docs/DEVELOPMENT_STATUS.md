@@ -5,9 +5,12 @@ stands right now.
 
 ## Now
 
-- **Phase 3 (label photos, branch `claude/nutrition-meal-planning-app-9e9qj9`):** 3a–3d implemented (text reader, review
-  screen, on-device recognition, provenance). Awaiting Android verification on the android-phase3 test APK; merges to master
-  after that. android-latest stays on master's build.
+- **Phase 3 (label photos): Complete**, merged to master 2026-12-06 after testing on the owner's phone (builds 30–31).
+  Render deploys from master again (it had been left on the Phase 2.6 branch, which is why master stopped deploying after
+  2026-11-27; found with the Render API on 2026-12-06).
+- **Owner-approved data tasks (2026-12-06):** re-match existing recipes (the owner runs "Update ingredient matches" in the
+  app: it previews first); Foundation folate backfill (`backfill-foundation-folate`, to be run by the owner with the
+  production `DATABASE_URL`: this environment can't reach the database). `.env.local` removed from the sandbox.
 - **Current phase:** Phase 2 — Recipe Editor and Usability: Implemented, **Awaiting Device Verification**.
 - **Phase 2.5** (audit and restaurant strategy): Implemented; awaiting owner review of the findings.
 - **Owner testing:** the 2026-11-24 Copilot PR round is on master (and the next APK). Phase 2.6 is developed on branch
@@ -87,3 +90,6 @@ stands right now.
 - 2026-12-06 — Phase 3d: label foods record "photo" or "text" provenance (source id, no migration), shown on the food page.
 - 2026-12-06 — Phase 3e (owner's photo tests on build 30): text levelled by its own angle before rows are rebuilt (sideways
   and tilted photos); bare "Serving size" takes a bracketed amount from the neighbouring line; mL-only labels save by volume.
+- 2026-12-06 — Fill the Gaps (owner report): main dishes aren't snacks (`GapRoles.IsMainDish`), staples always in the pool and
+  a page isn't all saved recipes outside "Saved recipes", plain recipe portion text, no caution for a few kcal over (`b60c920`).
+- 2026-12-06 — `backfill-foundation-folate` command (`245b337`). Phase 3 merged to master; Render switched back to master.

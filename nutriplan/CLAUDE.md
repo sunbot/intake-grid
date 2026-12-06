@@ -10,7 +10,7 @@ Build a trustworthy, fast, intuitive nutrition and recipe-planning experience. P
 
 - Product name: **Intake Grid**. Code, folders, namespaces and the DB context keep the original name `NutriPlan`.
 - Android package id `com.nutriplan.app` must **never** change: a new id installs as a separate app and existing installs stop updating.
-- Render deploys the Docker image from `master` (auto-deploy; the CI deploy-hook job runs only when `RENDER_DEPLOY_HOOK_URL` is set). Production database: Neon Postgres.
+- Render deploys the Docker image from `master` (auto-deploy after CI checks pass; the CI deploy-hook job runs only when `RENDER_DEPLOY_HOOK_URL` is set). Check the service's branch with the Render API (`GET /v1/services`) if master stops deploying: it was once left on a feature branch. Production database: Neon Postgres (not reachable from cloud sessions: port 5432 is blocked, so data commands are run by the owner).
 - APKs: workflow "Intake Grid Android APK" (`.github/workflows/nutriplan-android.yml`) publishes `IntakeGrid.apk` to the `android-latest` release from master, and to `android-phase3` (a test build) from any other branch, so a feature-branch build never replaces the build being tested. CI: `.github/workflows/nutriplan-ci.yml`.
 
 ## Architecture

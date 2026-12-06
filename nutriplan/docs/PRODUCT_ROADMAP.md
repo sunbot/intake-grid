@@ -138,10 +138,11 @@ Developed on branch `claude/nutrition-meal-planning-app-9e9qj9` (owner testing t
   runs it in the app.
   - Kept as they are: confirmed or excluded lines, and nested recipe lines; diary and plan snapshots.
   - Endpoint: `POST /api/recipes/rematch-all[?apply=true]`, owner-scoped.
-- ⬜ Backfilling Foundation folate for already-imported foods is a data change: needs approval.
+- 🟡 Backfilling Foundation folate for already-imported foods: approved 2026-12-06; `backfill-foundation-folate <folder> [--apply]`
+  is built and tested, to be run against production by the owner (this environment can't reach the database).
 - ⬜ Stop for approval before any significant data migration or new external provider.
 
-## Phase 3 — Food Creation and Nutrition Label OCR · High · In Progress (branch `claude/nutrition-meal-planning-app-9e9qj9`)
+## Phase 3 — Food Creation and Nutrition Label OCR · High · Complete (merged to master 2026-12-06)
 
 - ✅ 3a: label text reader (`NutritionLabelParser`, `POST /api/foods/label/read`).
   - Reads per-serving values, serving size and servings per container from recognised text.
@@ -150,9 +151,9 @@ Developed on branch `claude/nutrition-meal-planning-app-9e9qj9` (owner testing t
   - Never guesses a value; saves nothing.
 - ✅ 3b: editable review on the From label screen: values filled from the label, each doubtful one marked with its reason,
   editing clears the mark, nothing saved until Save food, empty values stay unknown.
-- 🟡 3c: Take photo / Choose photo → text recognised on the device. Android: Google ML Kit (bundled, free, offline). Web: Tesseract.js (free, in the browser).
+- ✅ 3c: Take photo / Choose photo → text recognised on the device. Android: Google ML Kit (bundled, free, offline). Web: Tesseract.js (free, in the browser).
   - Recognised text is rebuilt into label rows, shown for correction, then read.
-  - Built; needs Android verification on the android-phase3 test APK.
+  - Verified on the owner's phone (builds 30–31); slips seen there ("55rnl", sideways and tilted photos) are handled.
 - ✅ 3e: from the owner's first phone tests: tilted or sideways photos are levelled from the text's own angle before rows are
   rebuilt; a serving split from its "Serving size" line is still found; drinks labelled only in mL (e.g. "1 Can (355mL)")
   are saved per 100 mL (grams / mL choice on the form), never converted with a guessed density.
@@ -160,7 +161,7 @@ Developed on branch `claude/nutrition-meal-planning-app-9e9qj9` (owner testing t
   kept in the food's source id, no migration) and its page says "Read from a label photo and checked by you".
   A barcode that isn't found already opens this screen, so the photo buttons are one tap away.
 
-- 🟡 Photograph Nutrition Facts labels (3c, awaiting Android verification).
+- ✅ Photograph Nutrition Facts labels (verified on the owner's Android phone, builds 30–31).
 - ✅ Extract calories, macros, micronutrients, and serving information (14 label rows).
 - ✅ Recognize serving sizes and measurement units (grams; ml servings flagged).
 - ✅ Editable preview.
