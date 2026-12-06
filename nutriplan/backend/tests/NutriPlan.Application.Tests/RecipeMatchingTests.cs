@@ -209,4 +209,43 @@ public class RecipeMatchingTests
         await Recipes().RematchAsync(detail.Summary.Id);
         Assert.Equal(kale.Id, _store.Recipes.Single().Ingredients[0].FoodId);
     }
+
+    [Theory]   // smoothie lines that matched the wrong food (user report: recipe protein far from what was logged)
+    [InlineData("vanilla protein powder", "vanilla protein powder")]            // was vanilla extract: 0 g protein
+    [InlineData("vanilla greek yogurt", "vanilla greek yogurt")]
+    [InlineData("vanilla extract", "vanilla extract")]
+    [InlineData("pure vanilla", "vanilla extract")]
+    [InlineData("milk", "milk whole milkfat")]                                   // was buttermilk
+    [InlineData("whole milk", "milk whole milkfat")]
+    [InlineData("chocolate milk", "milk chocolate fluid commercial")]             // was milk-chocolate candy
+    [InlineData("cottage cheese", "cheese cottage creamed large or small curd")]   // was "with vegetables"
+    [InlineData("low-fat cottage cheese", "cheese cottage lowfat 1% milkfat")]
+    [InlineData("ground flaxseed", "seeds flaxseed")]                              // has a tablespoon weight
+    [InlineData("almond milk", "almond milk")]
+    [InlineData("oat milk", "oat milk")]
+    public void Smoothie_ingredients_search_for_the_right_food(string text, string query) =>
+        Assert.Equal(query, IngredientQuery.Clean(text));
+
+    [Fact]
+    public void Fairlife_is_a_flagged_stand_in_and_powdered_peanut_butter_and_ice_are_not_guessed()
+    {
+        Assert.Contains("Fairlife", IngredientQuery.StandIn("fairlife 2% milk"));
+        Assert.NotNull(IngredientQuery.NoUsdaEntry("powdered peanut butter"));
+        Assert.NotNull(IngredientQuery.NoUsdaEntry("PB2"));
+        Assert.Null(IngredientQuery.NoUsdaEntry("peanut butter"));
+        Assert.True(IngredientQuery.IsCalorieFree("ice"));
+        Assert.True(IngredientQuery.IsCalorieFree("ice cubes"));
+        Assert.True(IngredientQuery.IsCalorieFree("cold water"));
+        Assert.False(IngredientQuery.IsCalorieFree("ice cream"));
+        Assert.False(IngredientQuery.IsCalorieFree("coconut water"));
+    }
+
+    [Fact]
+    public async Task A_cup_of_ice_in_a_recipe_is_left_out_not_matched_to_ice_cream()
+    {
+        _store.AddFood("Ice creams, chocolate", 216, 3.8, 28, 11, FoodSource.UsdaSrLegacy, new FoodPortion("cup", 132));
+        var ing = await MatchAsync("1 cup ice");
+        Assert.Equal(IngredientMatchStatus.Ignored, ing.Status);
+        Assert.Null(ing.FoodId);
+    }
 }

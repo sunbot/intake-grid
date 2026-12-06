@@ -26,6 +26,15 @@ public static partial class IngredientQuery
     /// </summary>
     private static readonly (Regex Pattern, string Query, string? StandIn)[] Aliases =
     [
+        // Plain milk is whole cow's milk (not buttermilk, which ranked first once FNDDS's "Milk, whole" was down-weighted).
+        (Rx(@"^\s*(whole |full[- ]fat |regular |cow'?s |dairy |vitamin d )?milk\s*$"), "milk whole milkfat", null),   // no "%" in alias queries: the database search mishandles it
+        // Fairlife (ultra-filtered) has about 50% more protein than milk; the closest generic is protein-fortified 2% milk.
+        (Rx(@"^\s*(low[- ]?fat |reduced[- ]fat |2 ?% )?chocolate milk\s*$"), "milk chocolate fluid commercial", null),
+        (Rx(@"\bfair ?life\b"), "milk reduced fat milkfat protein fortified", "protein-fortified 2% milk for Fairlife (Fairlife has a little more protein and less sugar): pick the Fairlife product to count it exactly"),
+        (Rx(@"\b(low[- ]?fat|1 ?%) cottage cheese\b"), "cheese cottage lowfat 1% milkfat", null),
+        (Rx(@"\b2 ?% cottage cheese\b"), "cheese cottage lowfat 2% milkfat", null),
+        (Rx(@"\bcottage cheese\b"), "cheese cottage creamed large or small curd", null),
+        (Rx(@"\b(ground |milled )?(flax ?seeds?|flaxseed meal|flax meal|ground flax)\b(?!\s*oil)"), "seeds flaxseed", null),
         // Coconut milk: the drink in a carton (≈30 kcal/100 g) and the canned cooking milk (≈200 kcal/100 g) are different
         // foods. A recipe's plain "coconut milk" is the canned kind; the beverage only when the line says so. USDA's
         // beverage entry is sweetened, so an unsweetened one is a stand-in to confirm.
@@ -48,7 +57,8 @@ public static partial class IngredientQuery
         (Rx(@"\b(chicken (broth|stock))\b"), "soup chicken broth ready-to-serve", null),
         (Rx(@"\bheavy (whipping )?cream\b"), "cream fluid heavy whipping", null),
         (Rx(@"\bunsalted butter\b"), "butter without salt", null),
-        (Rx(@"\bvanilla( extract| essence)?\b(?! (yogurt|ice cream|soymilk|milk))"), "vanilla extract", null),
+        // Vanilla the flavouring only, never "vanilla protein powder" or "vanilla yogurt" (that once counted 0 g protein).
+        (Rx(@"^\s*(pure |real )?vanilla( bean)?( extract| essence| paste)?\s*$|\bvanilla (extract|essence|bean paste)\b"), "vanilla extract", null),
         (Rx(@"\b(kombu|kelp)\b"), "seaweed kelp raw", null),
         (Rx(@"\b(frozen |green |sweet |garden )?peas\b(?! *(pods?|shoots))(?<!snow peas)(?<!snap peas)(?<!chick ?peas)(?<!black[- ]eyed peas)"), "peas green frozen unprepared", null),
         (Rx(@"\b(cooked|steamed|leftover)\s+brown rice\b"), "rice brown cooked no added fat", null),
@@ -183,7 +193,18 @@ public static partial class IngredientQuery
     public static string? NoUsdaEntry(string foodText) =>
         LightCoconutMilk().IsMatch(foodText)
             ? "USDA has no light coconut milk. Choose a food (e.g. a product with a label) or enter it yourself."
-            : null;
+            : PowderedPeanutButter().IsMatch(foodText)
+                ? "USDA has no powdered peanut butter (it has about a quarter of regular peanut butter's calories). Scan or choose the product."
+                : null;
+
+    [GeneratedRegex(@"\b(powdered peanut butter|peanut butter powder|pb ?2|pbfit)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex PowderedPeanutButter();
+
+    /// <summary>Ice and water add nothing: left out of the totals instead of matched to a food ("1 cup ice" once became ice cream).</summary>
+    public static bool IsCalorieFree(string foodText) => CalorieFree().IsMatch(foodText.Trim());
+
+    [GeneratedRegex(@"^(crushed |cubed )?ice( cubes?)?$|^(cold |filtered |tap |sparkling |plain )?water$", RegexOptions.IgnoreCase)]
+    private static partial Regex CalorieFree();
 
     [GeneratedRegex(@"\b(light|lite|reduced[- ]fat|low[- ]fat)\s+coconut milk\b", RegexOptions.IgnoreCase)]
     private static partial Regex LightCoconutMilk();

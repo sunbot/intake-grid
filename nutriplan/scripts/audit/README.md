@@ -40,3 +40,15 @@ The lines to match come from `scripts/audit/matching_benchmark.txt`:
 
 The test uses the app's own `RecipeService.MatchIngredientsAsync` inside a transaction that is rolled back. It is skipped
 unless `NUTRIPLAN_AUDIT_DB` is set, so normal test runs and CI never touch an audit database.
+
+## 4. Recipe vs logging comparison
+
+Matches each line two ways against the audit copy: as a recipe ingredient, and as a food you log or plan (the top search
+result). Differences show up line by line.
+
+```bash
+cd backend
+NUTRIPLAN_AUDIT_DB='Host=localhost;Username=USER;Password=PASS;Database=intakegrid_audit' \
+NUTRIPLAN_COMPARE_LINES=../scripts/audit/compare_smoothie.txt NUTRIPLAN_AUDIT_OUT=/tmp/compare.md \
+  dotnet test -c Release tests/NutriPlan.Infrastructure.Tests --filter "FullyQualifiedName~LogVsRecipeComparison"
+```

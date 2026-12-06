@@ -532,6 +532,14 @@ public sealed partial class RecipeService(
                 continue;
             }
 
+            if (IngredientQuery.IsCalorieFree(ing.FoodText))
+            {
+                (ing.FoodId, ing.FoodName, ing.Grams) = (null, null, null);
+                ing.Status = IngredientMatchStatus.Ignored;
+                ing.ResolutionNote = "No calories (ice or water) — not counted";
+                continue;
+            }
+
             if (ing.Amount is null && IngredientQuery.IsMinorWithoutAmount(ing.RawText, ing.FoodText))
             {
                 // "Kosher salt", "Lime wedges, for serving", "Oil for the pan": no amount to count, and not a real portion.

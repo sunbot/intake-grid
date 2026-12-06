@@ -76,7 +76,7 @@ public class ImportTests
 
     [Theory]
     [InlineData("spaghetti squash")]
-    [InlineData("whole milk")]
+    [InlineData("whole wheat flour")]   // ("whole milk" now has an alias: plain milk matched buttermilk in recipe mode)
     [InlineData("chicken breast")]
     public void Foods_without_an_alias_are_left_alone(string text) => Assert.Null(IngredientQuery.Alias(text));
 
