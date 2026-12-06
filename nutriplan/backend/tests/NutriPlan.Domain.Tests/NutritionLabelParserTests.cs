@@ -170,6 +170,27 @@ public class NutritionLabelParserTests
         Assert.Equal(7, r.Values.Count);
     }
 
+    [Theory]
+    [InlineData("Serving size 1Can(55rnl)", 55, "1 Can (55mL)", true)]   // owner's photo: "355mL" read as "55rnl"
+    [InlineData("Serving size 1 Can (355mI)", 355, "1 Can (355mL)", true)]
+    [InlineData("Serving size 1 Can (355mL)", 355, "1 Can (355mL)", false)]
+    [InlineData("Serving size 1 can (355 ml)", 355, "1 can (355 mL)", false)]
+    public void Recognition_slips_in_the_serving_are_read_but_the_serving_is_flagged_to_check(string line, double ml, string text, bool flagged)
+    {
+        var r = NutritionLabelParser.Parse(line + "\nCalories 9\nTotal Carbohydrate 2g 1%");
+        Assert.Equal(ml, r.ServingMl);
+        Assert.Equal(text, r.ServingText);
+        Assert.Equal(flagged, r.Warnings.Any(w => w.Contains("hard to read")));
+        Assert.DoesNotContain(r.Warnings, w => w.Contains("No serving size"));
+    }
+
+    [Fact]
+    public void Sodium_read_as_rng_is_milligrams()
+    {
+        var r = NutritionLabelParser.Parse("Serving size 1 bar (40g)\nCalories 190\nSodium 160rng 7%");
+        Assert.Equal(160, r.Values.Single(v => v.NutrientId == NutrientIds.Sodium).Amount);
+    }
+
     [Fact]
     public void A_bare_serving_size_line_doesnt_borrow_a_nutrient_row()
     {

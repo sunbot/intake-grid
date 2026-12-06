@@ -54,7 +54,9 @@ public static partial class NutritionLabelParser
     public static LabelReading Parse(string text)
     {
         var warnings = new List<string>();
-        var lines = (text ?? "").Replace('\r', '\n').Split('\n').Select(Clean).Where(l => l.Length > 0).ToList();
+        var read = (text ?? "").Replace('\r', '\n').Split('\n')
+            .Select(raw => (Raw: Regex.Replace(raw, @"[\t ]+", " ").Trim(), Line: Clean(raw))).Where(l => l.Line.Length > 0).ToList();
+        var lines = read.Select(l => l.Line).ToList();
         var whole = string.Join('\n', lines);
 
         if (Per100().IsMatch(whole) && !ServingLine().IsMatch(whole))
@@ -64,22 +66,28 @@ public static partial class NutritionLabelParser
 
         // Serving size: "Serving size 2/3 cup (55g)", "Serv. Size 1 bar (40 g)".
         string? servingText = null; double? grams = null, ml = null;
-        var serving = lines.Select(l => ServingLine().Match(l)).FirstOrDefault(m => m.Success);
-        if (serving is not null) servingText = serving.Groups["text"].Value;
+        var servingAt = lines.FindIndex(l => ServingLine().IsMatch(l));
+        if (servingAt >= 0) servingText = ServingLine().Match(lines[servingAt]).Groups["text"].Value;
         else
         {
             // A tilted photo can put "1 Can (355mL)" on the line just above or below a bare "Serving size". Only a
             // neighbouring line with an amount in brackets, and nothing else that looks like a label row, is taken.
             var bare = lines.FindIndex(l => BareServingLine().IsMatch(l));
             if (bare >= 0)
-                servingText = new[] { bare + 1, bare - 1 }
+            {
+                servingAt = new[] { bare + 1, bare - 1 }
                     .Where(i => i >= 0 && i < lines.Count)
-                    .Select(i => lines[i])
-                    .FirstOrDefault(l => WeightInParens().IsMatch(l) && !CaloriesLine().IsMatch(l) && !Rows.Any(r => Regex.IsMatch(l, $@"^\s*{r.Pattern}\b", RegexOptions.IgnoreCase)));
+                    .FirstOrDefault(i => WeightInParens().IsMatch(lines[i]) && !CaloriesLine().IsMatch(lines[i])
+                        && !Rows.Any(r => Regex.IsMatch(lines[i], $@"^\s*{r.Pattern}\b", RegexOptions.IgnoreCase)), -1);
+                if (servingAt >= 0) servingText = lines[servingAt];
+            }
         }
         if (servingText is not null)
         {
             servingText = servingText.Trim().TrimEnd(',', ';', ':');
+            // "1Can(355mL)" → "1 Can (355mL)": recognition often drops these spaces.
+            servingText = Regex.Replace(servingText, @"(?<=\d)(?=[A-Za-z]{3,})(?!(mcg|kcal)\b)", " ");
+            servingText = Regex.Replace(servingText, @"(?<=\w)\(", " (");
             var weight = WeightInParens().Match(servingText);
             if (weight.Success)
             {
@@ -89,6 +97,10 @@ public static partial class NutritionLabelParser
         }
         // A drink labelled only in mL is saved by volume (per 100 mL), so nothing to ask for; no density is ever assumed.
         if (grams is null && ml is null) warnings.Add("No serving size in grams or mL was read. Enter it from the label.");
+        // A serving line that needed recognition slips fixed may also have lost a digit ("355mL" read as "55rnl"), and
+        // every value is per serving, so it's worth a look. Nothing is guessed.
+        else if (servingAt >= 0 && !string.Equals(read[servingAt].Raw, read[servingAt].Line, StringComparison.OrdinalIgnoreCase))
+            warnings.Add($"The serving size was hard to read (\"{read[servingAt].Raw}\"). Check it against the label.");
 
         double? perContainer = null;
         var containers = lines.Select(l => PerContainer().Match(l)).FirstOrDefault(m => m.Success);
@@ -200,6 +212,8 @@ public static partial class NutritionLabelParser
         s = Regex.Replace(s, @"(?<=\d)[Oo](?=\d|\s*(m?g|mcg|%)\b)", "0");          // "1O0mg"
         s = Regex.Replace(s, @"(?<=^|\s)[lI](?=\d|\s*(m?g|mcg)\b)", "1");         // "l2g", "I g"
         s = Regex.Replace(s, @"(?<=\d),(?=\d{1,2}\b)", ".");                       // "1,5 g"
+        s = Regex.Replace(s, @"(?<=\d\s?)rn(?=[lLIg1|]\b|[lLI1|]\))", "m");             // "55rnl", "160rng": r+n read for m
+        s = Regex.Replace(s, @"(?<=\d\s?)m[lI1|](?=\b|\))", "mL");                  // "355mI", "355m1", "355ml"
         return s;
     }
 
