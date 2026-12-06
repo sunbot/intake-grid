@@ -42,7 +42,7 @@ stands right now.
 | APK build 25 (`android-latest`) | `287da02` | ✓ published 2026-11-23 (bulk move with review fixes) |
 | APK build 26 (`android-latest`) | master after the 2026-11-24 PR round | requested by the owner; see the increment log |
 | APK builds 30–31 (`android-phase3`) | `1d6f022`, `6029f77` | ✓ test builds for label photos, tested on the owner's phone |
-| APK build 32 (`android-latest`) | `429462b` | ✓ published 2026-12-06 18:09 UTC: Phase 3 + Fill the Gaps fixes; tag `stable-phase3` (known-good) |
+| APK build 32 (`android-latest`) | `429462b` | ✓ published 2026-12-06 18:09 UTC: Phase 3 + Fill the Gaps fixes; known-good. Tag `stable-phase3` approved: to be created by the owner (this session can't push tags) |
 
 ## Copilot PRs (checked at the end of Phases 2 and 2.5)
 
