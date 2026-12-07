@@ -5,7 +5,7 @@
  * Nutrition shown here is a preview: the per-100 g values USDA provides × the chosen grams. The server works out the
  * saved numbers itself from the food id and grams when you log, so the preview never becomes the source of truth.
  */
-import type { Food, FoodAmount, FoodMatch, FoodMatchGroup, Portion, QuantityStatus } from '@/api/types';
+import type { Food, FoodAmount, FoodMatch, FoodMatchGroup, Portion, QuantityStatus, RecipeAmount, RecipeSummary } from '@/api/types';
 
 export type DraftStatus = QuantityStatus | 'Edited';
 
@@ -22,7 +22,14 @@ export type DraftItem = {
   amount?: { count: number; unit: string } | null;
   status: DraftStatus;
   included: boolean;
+  /** Your saved recipe named like what was said, with the servings to log; `assumed` when no serving count was said. */
+  recipe?: { summary: RecipeSummary; servings: number; assumed: boolean } | null;
+  /** The recipe is chosen (the default when there is one) instead of a database food. */
+  useRecipe?: boolean;
 };
+
+/** This item logs your recipe rather than a database food. */
+export const isRecipe = (item: DraftItem): item is DraftItem & { recipe: NonNullable<DraftItem['recipe']> } => !!item.useRecipe && !!item.recipe;
 
 export type Preview = { calories: number; protein: number; carbs: number; fat: number };
 
@@ -62,7 +69,20 @@ export function draftFrom(groups: FoodMatchGroup[]): DraftItem[] {
     matchIndex: group.matches.length ? 0 : -1,
     included: true,
     ...fromMatch(group, group.matches.length ? 0 : -1),
+    ...(group.recipe ? {
+      recipe: { summary: group.recipe, servings: group.recipeServings && group.recipeServings > 0 ? group.recipeServings : 1, assumed: group.recipeServingsAssumed ?? !group.recipeServings },
+      useRecipe: true,
+    } : {}),
   }));
+}
+
+/** Use your recipe for this item (it stays offered after you pick a database food instead). */
+export const chooseRecipe = (item: DraftItem): DraftItem => (item.recipe ? { ...item, useRecipe: true } : item);
+
+/** Servings of the recipe, set by you (so no longer assumed). Not a positive number: unchanged. */
+export function setRecipeServings(item: DraftItem, servings: number): DraftItem {
+  if (!item.recipe || !(servings > 0)) return item;
+  return { ...item, recipe: { ...item.recipe, servings, assumed: false } };
 }
 
 /**
@@ -70,7 +90,9 @@ export function draftFrom(groups: FoodMatchGroup[]): DraftItem[] {
  * so its own grams are used — unless you had set the amount yourself, which is kept.
  */
 export function selectMatch(item: DraftItem, matchIndex: number): DraftItem {
-  if (matchIndex === item.matchIndex || !item.group.matches[matchIndex]) return item;
+  if (!item.group.matches[matchIndex]) return item;
+  if (item.useRecipe) item = { ...item, useRecipe: false };   // a database food instead of your recipe
+  if (matchIndex === item.matchIndex) return item;
   // An amount you set is kept as its weight: a measure of the previous food ("12 almonds") doesn't carry over to another food.
   if (item.status === 'Edited' && item.grams != null)
     return { ...item, matchIndex, amount: null, amountLabel: item.amount ? `${fmtNumber(round(item.grams, 1))} g` : item.amountLabel };
@@ -113,6 +135,11 @@ export function amountOptions(portions: Portion[]): AmountOption[] {
 }
 
 export function preview(item: DraftItem): Preview | null {
+  if (isRecipe(item)) {
+    const { perServing: n } = item.recipe.summary;
+    const k = item.recipe.servings;
+    return { calories: n.calories * k, protein: n.protein * k, carbs: n.carbs * k, fat: n.fat * k };
+  }
   const m = selectedMatch(item);
   if (!m || item.grams == null) return null;
   const f = item.grams / 100;
@@ -137,13 +164,14 @@ export function totals(items: DraftItem[]): Preview {
 
 /** True when this item deserves a second look: an uncertain match or an assumed amount. */
 export function needsLook(item: DraftItem): boolean {
+  if (isRecipe(item)) return item.recipe.assumed;
   const m = selectedMatch(item);
   return !!m && (m.confidence < LOW_CONFIDENCE || item.status === 'Assumed');
 }
 
 /** Items that must be fixed (or removed) before anything can be logged: no match, or no amount. */
 export function blockers(items: DraftItem[]): DraftItem[] {
-  return active(items).filter((i) => !selectedMatch(i) || i.grams == null);
+  return active(items).filter((i) => !isRecipe(i) && (!selectedMatch(i) || i.grams == null));
 }
 
 /**
@@ -152,9 +180,14 @@ export function blockers(items: DraftItem[]): DraftItem[] {
  */
 export function toRequest(items: DraftItem[]): FoodAmount[] {
   if (blockers(items).length) throw new Error('Some foods still need a match or an amount.');
-  return active(items).map((i) => i.amount
+  return active(items).filter((i) => !isRecipe(i)).map((i) => i.amount
     ? { foodId: selectedMatch(i)!.food.id, amount: i.amount.count, unit: i.amount.unit }
     : { foodId: selectedMatch(i)!.food.id, grams: i.grams! });
+}
+
+/** Your recipes to log with the foods (same request, saved together). */
+export function recipesToLog(items: DraftItem[]): RecipeAmount[] {
+  return active(items).filter(isRecipe).map((i) => ({ recipeId: i.recipe.summary.id, servings: i.recipe.servings }));
 }
 
 /**
@@ -169,7 +202,7 @@ export function withPickedFood(item: DraftItem, food: Food): DraftItem {
     quantity: { grams: null, method: 'Unresolved', explanation: 'Chosen by you. Choose how much.', status: 'NeedsAmount' as const },
   }];
   const keepGrams = item.status === 'Edited' && /\bg$/.test(item.amountLabel ?? '');
-  return { ...item, group: { ...item.group, matches }, matchIndex: matches.length - 1,
+  return { ...item, useRecipe: false, group: { ...item.group, matches }, matchIndex: matches.length - 1,
     grams: keepGrams ? item.grams : null, amountLabel: keepGrams ? item.amountLabel : null, status: keepGrams ? 'Edited' : 'NeedsAmount' };
 }
 

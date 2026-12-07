@@ -188,10 +188,10 @@ Developed on branch `claude/nutrition-meal-planning-app-9e9qj9` (owner testing t
 - ✅ Avoid repeated suggestions where alternatives exist.
 - ✅ Never invent serving sizes or nutrition values.
 
-## Phase 5 — Ask Assistant Improvements · High · In Progress (remaining items Not Started)
+## Phase 5 — Ask Assistant Improvements · High · In Progress
 
 - ✅ Log foods through natural language.
-- ⬜ Add custom recipes to diary entries.
+- ✅ Add custom recipes to diary entries: Ask offers your recipe on a line that names it, with servings said, logged with the foods in one all-or-nothing request (`docs/LOGGING.md`).
 - ⬜ Add foods and recipes to meal plans (foods: partly, via review "Plan"; recipes: no).
 - ⬜ Edit existing diary entries.
 - ⬜ Remove diary entries.

@@ -160,6 +160,16 @@ to set is dropped by its own converter. What the web scanner does (pure logic in
   barcode is always offered. The camera and the detection loop stop when you leave the screen or the camera is taken away.
 - Development builds log the chosen camera's size, focus modes, zoom range and torch support to the console (no images, ids or tokens).
 
+## Logging your recipes by asking
+
+Ask ("I had my turkey chili and toast for lunch") offers one of your saved recipes on a line when its **whole name** was
+said ("turkey chili", "turkey chilis", "turkey chili with beans"); part of a name counts only after "my" ("my chili"), so
+"banana" is a banana, not your banana bread. Ingredients and categories never count. The recipe is chosen first, and the
+database foods stay listed as alternatives. Servings come only from a serving count ("2 servings", a bare "2"); anything
+else ("a bowl", "300 g", nothing) is 1 serving marked "Check servings" until you set it. "Log N selected" sends foods and
+recipes in one request (`/api/diary/foods` with `recipes`), saved together or not at all. Planning keeps its separate
+recipe cards. Code: `AssistantService.OwnRecipeNamed` / `ServingsSaid`, app `features/ask/draft.ts`.
+
 ## Needs checking on a physical Android phone (not verifiable in CI)
 
 1. Tap a logged food on Today and Week: the editor opens; Save and Delete there work. Swipe left on a logged food: Delete appears;

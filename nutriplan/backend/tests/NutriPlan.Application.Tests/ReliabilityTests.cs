@@ -344,6 +344,101 @@ public class ReliabilityTests
         Assert.Empty(r.SavedRecipes);                                   // "Banana bread" has eggs, but isn't what was asked for
     }
 
+    private Domain.Recipes.Recipe SavedRecipe(string name, double kcalPerServing)
+    {
+        var recipe = new Domain.Recipes.Recipe(name, 4);
+        recipe.ApplyNutrition(new Domain.Recipes.RecipeNutrition(Domain.Nutrients.NutrientProfile.Empty,
+            new Domain.Nutrients.NutrientProfile(new Dictionary<int, double> { [Domain.Nutrients.NutrientIds.Energy] = kcalPerServing }), 1, []));
+        _store.Recipes.Add(recipe);
+        return recipe;
+    }
+
+    [Fact]
+    public async Task Logging_by_asking_offers_your_own_recipe_named_like_what_you_said_with_the_servings_you_said()
+    {
+        SavedRecipe("Turkey Chili", 420);
+        var bread = SavedRecipe("Banana bread", 250);
+        bread.SetIngredientLines(["3 bananas"]);
+        _store.AddFood("Bananas, raw", 89, 1.1, 23, 0.3, portions: new FoodPortion("medium", 118));
+        _store.AddFood("Chili con carne with beans, canned", 105, 7, 11, 3.5);
+        var claude = new FakeClaude(new InterpretedRequest(AssistantIntent.LogFood,
+            [new InterpretedItem("my turkey chili", 2, "servings", null, null, null), new InterpretedItem("banana", 1, null, null, null, null)], MealSlot.Lunch, null, null, null, null));
+
+        var r = await Assistant(claude).HandleAsync(new AssistantRequest("I had 2 servings of my turkey chili and a banana for lunch", Sat));
+
+        Assert.Equal("Turkey Chili", r.FoodMatches[0].Recipe?.Name);
+        Assert.Equal(2, r.FoodMatches[0].RecipeServings);
+        Assert.False(r.FoodMatches[0].RecipeServingsAssumed);
+        Assert.NotEmpty(r.FoodMatches[0].Matches);                    // the database foods stay available as alternatives
+        Assert.Null(r.FoodMatches[1].Recipe);                         // "banana" isn't a recipe name (banana bread only contains it)
+        Assert.Contains("1 of your recipes", r.Reply);
+    }
+
+    [Theory]
+    [InlineData("turkey chili", "Turkey Chili")]
+    [InlineData("turkey chilis", "Turkey Chili")]
+    [InlineData("turkey chili with beans", "Turkey Chili")]   // the whole name was said
+    [InlineData("my chili", "Turkey Chili")]                  // "my" makes part of the name enough
+    [InlineData("chili", null)]                               // could be any chili
+    [InlineData("banana", null)]                              // a banana, not your banana bread
+    [InlineData("my banana", "Banana bread")]
+    [InlineData("brown rice", null)]                          // a one-word recipe name must be said exactly
+    [InlineData("rice", "Rice")]
+    public async Task Which_phrases_name_one_of_your_recipes(string said, string? expected)
+    {
+        SavedRecipe("Turkey Chili", 420);
+        SavedRecipe("Banana bread", 250);
+        SavedRecipe("Rice", 200);
+        var claude = new FakeClaude(new InterpretedRequest(AssistantIntent.LogFood, [new InterpretedItem(said, null, null, null, null, null)], null, null, null, null, null));
+        var r = await Assistant(claude).HandleAsync(new AssistantRequest(said, Sat));
+        Assert.Equal(expected, r.FoodMatches[0].Recipe?.Name);
+    }
+
+    [Theory]
+    [InlineData(null, null, 1, true)]
+    [InlineData(3d, null, 3, false)]
+    [InlineData(2d, "servings", 2, false)]
+    [InlineData(1d, "bowl", 1, true)]        // a bowl isn't known to be a serving of your recipe
+    [InlineData(300d, "g", 1, true)]
+    public void Servings_come_only_from_a_serving_count(double? amount, string? unit, double servings, bool assumed)
+    {
+        Assert.Equal((servings, assumed), AssistantService.ServingsSaid(new InterpretedItem("chili", amount, unit, null, null, null)));
+    }
+
+    [Fact]
+    public async Task Planning_still_lists_recipes_separately_and_does_not_attach_them_to_food_lines()
+    {
+        SavedRecipe("Turkey chili", 420);
+        var claude = new FakeClaude(new InterpretedRequest(AssistantIntent.PlanMeal, [new InterpretedItem("turkey chili", null, null, null, null, null)], MealSlot.Dinner, Sat.AddDays(2), null, null, null));
+        var r = await Assistant(claude).HandleAsync(new AssistantRequest("plan turkey chili for Monday dinner", Sat));
+        Assert.Single(r.SavedRecipes);
+        Assert.All(r.FoodMatches, g => Assert.Null(g.Recipe));
+    }
+
+    [Fact]
+    public async Task Log_all_saves_foods_and_your_recipes_together_or_nothing()
+    {
+        var chili = SavedRecipe("Turkey chili", 420);
+        var banana = _store.AddFood("Bananas, raw", 89, 1.1, 23, 0.3, portions: new FoodPortion("medium", 118));
+
+        var entries = await Diary().LogFoodsAsync(new LogFoodsRequest(_store.Today, MealSlot.Lunch,
+            [new FoodAmount(banana.Id, null, 1, "medium")], [new RecipeAmount(chili.Id, 2)]));
+        Assert.Equal(2, entries.Count);
+        Assert.Equal(840, entries.Single(e => e.Item.Kind == "Recipe").Item.Nutrition.Calories, 0);
+        Assert.Equal(1, _store.Saves);
+
+        var onlyRecipe = await Diary().LogFoodsAsync(new LogFoodsRequest(_store.Today, MealSlot.Dinner, [], [new RecipeAmount(chili.Id, 1)]));
+        Assert.Single(onlyRecipe);
+
+        var before = _store.Diary.Count;
+        var ex = await Assert.ThrowsAsync<ValidationException>(() => Diary().LogFoodsAsync(new LogFoodsRequest(_store.Today, MealSlot.Lunch,
+            [new FoodAmount(banana.Id, null, 1, "medium")], [new RecipeAmount(Guid.NewGuid(), 1)])));
+        Assert.Contains("Recipe 1", ex.Message);
+        Assert.Equal(before, _store.Diary.Count);                      // the banana wasn't saved either
+        await Assert.ThrowsAsync<ValidationException>(() => Diary().LogFoodsAsync(new LogFoodsRequest(_store.Today, MealSlot.Lunch, [], [new RecipeAmount(chili.Id, 0)])));
+        await Assert.ThrowsAsync<ValidationException>(() => Diary().LogFoodsAsync(new LogFoodsRequest(_store.Today, MealSlot.Lunch, [], [])));
+    }
+
     [Fact]
     public async Task A_cup_of_ice_in_Ask_is_calorie_free_water_not_ice_cream()
     {

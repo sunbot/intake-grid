@@ -130,11 +130,19 @@ public sealed class AssistantService(
             default:
             {
                 var groups = new List<FoodMatchGroupDto>();
+                IReadOnlyList<RecipeSummaryDto>? myRecipes = null;   // loaded once, only if a line needs it
                 foreach (var item in interpreted.Items.Take(12))
                 {
                     var label = string.Join(' ', new[] { item.Amount?.ToString("0.##"), item.Unit, item.FoodQuery }.Where(p => !string.IsNullOrWhiteSpace(p)));
                     var query = item.Brand is null ? item.FoodQuery : $"{item.Brand} {item.FoodQuery}";
-                    groups.Add(await foodService.MatchAsync(label, query, item.Amount, item.Unit, item.CookedState, 6, ct));
+                    var group = await foodService.MatchAsync(label, query, item.Amount, item.Unit, item.CookedState, 6, ct);
+                    // Logging: your own recipe named like this ("my turkey chili") is offered first, already chosen.
+                    if (interpreted.Intent != AssistantIntent.PlanMeal && OwnRecipeNamed(item.FoodQuery, myRecipes ??= await recipeService.ListAsync(null, null, ct)) is { } own)
+                    {
+                        var (servings, assumed) = ServingsSaid(item);
+                        group = group with { Recipe = own, RecipeServings = servings, RecipeServingsAssumed = assumed };
+                    }
+                    groups.Add(group);
                 }
                 if (interpreted.Intent == AssistantIntent.PlanMeal)
                 {
@@ -150,6 +158,11 @@ public sealed class AssistantService(
                     };
                     return Response(interpreted, planReply, info, meal, date, foods: groups, saved: saved);
                 }
+                var ownRecipes = groups.Count(g => g.Recipe is not null);
+                if (ownRecipes > 0 && interpreted.Reply is null)
+                    return Response(interpreted, ownRecipes == groups.Count
+                        ? $"Found your recipe{(ownRecipes == 1 ? "" : "s")}. Check the servings, then log {(ownRecipes == 1 ? "it" : "them")}."
+                        : $"Found {groups.Count} items, including {ownRecipes} of your recipes. Check them, then log them all at once.", info, meal, date, foods: groups);
                 var reply = interpreted.Reply ?? (groups.Count switch
                 {
                     0 => "I didn't catch a food. Try something like \"2 eggs and toast\".",
@@ -167,6 +180,46 @@ public sealed class AssistantService(
     /// </summary>
     public static AssistantIntent ResolveIntent(AssistantIntent intent, DateOnly date, DateOnly today) =>
         intent is AssistantIntent.LogFood or AssistantIntent.FindFood && date > today ? AssistantIntent.PlanMeal : intent;
+
+    /// <summary>
+    /// The saved recipe a phrase names, matched on the recipe's name only (never an ingredient or category). Its whole name
+    /// must be in what was said ("turkey chili" → Turkey chili). Only when you say "my" ("my chili") is part of a name
+    /// enough: "banana" alone is a banana, not your banana bread.
+    /// </summary>
+    public static RecipeSummaryDto? OwnRecipeNamed(string phrase, IReadOnlyList<RecipeSummaryDto> recipes)
+    {
+        var trimmed = phrase.Trim();
+        var mine = System.Text.RegularExpressions.Regex.IsMatch(trimmed, @"^(my|our)\s", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        var name = mine ? trimmed[(trimmed.IndexOf(' ') + 1)..].Trim() : trimmed;
+        if (name.Length < 3) return null;
+        var said = Words(name);
+        if (said.Count == 0) return null;
+        var all = recipes.Select(r => (Recipe: r, Words: Words(r.Name))).Where(x => x.Words.Count > 0).ToList();
+        return all.FirstOrDefault(x => x.Words.SetEquals(said)).Recipe
+            // The longest name wholly said wins ("turkey chili verde" over "turkey chili"). A one-word name ("Rice") must be
+            // said exactly: "brown rice" is a food, not your rice recipe.
+            ?? all.Where(x => x.Words.Count >= 2 && x.Words.IsSubsetOf(said)).OrderByDescending(x => x.Words.Count).FirstOrDefault().Recipe
+            ?? (mine ? all.Where(x => said.IsSubsetOf(x.Words)).OrderBy(x => x.Words.Count).FirstOrDefault().Recipe : null);
+    }
+
+    /// <summary>A name's words, lower case, singular ("Chilis" → "chili"), without "and"/"with"/"the".</summary>
+    public static HashSet<string> Words(string text) =>
+        text.ToLowerInvariant().Split([' ', ',', '-', '(', ')', '/', '&'], StringSplitOptions.RemoveEmptyEntries)
+            .Where(w => w is not ("and" or "with" or "the" or "a"))
+            .Select(w => w.Length > 3 && w.EndsWith('s') && !w.EndsWith("ss") ? w[..^1] : w)
+            .ToHashSet();
+
+    /// <summary>
+    /// Servings from what was said: "2 servings" or a bare "2" → 2. Anything else (no amount, "a bowl", "300 g") isn't
+    /// known to be a serving of your recipe, so it's 1 and marked assumed for you to check.
+    /// </summary>
+    public static (double Servings, bool Assumed) ServingsSaid(InterpretedItem item)
+    {
+        if (item.Amount is not { } n || !(n > 0) || n > 20) return (1, true);
+        var unit = item.Unit?.Trim().ToLowerInvariant();
+        string[] servingWords = ["serving", "servings", "portion", "portions", "helping", "helpings"];
+        return unit is null or "" || servingWords.Contains(unit) ? (n, false) : (1, true);
+    }
 
     /// <summary>Calculates an idea's nutrition from USDA data via the normal ingredient matcher (not saved).</summary>
     private async Task<RecipeIdeaDto> PriceIdeaAsync(RecipeIdea idea, CancellationToken ct)

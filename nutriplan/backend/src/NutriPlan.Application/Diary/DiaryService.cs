@@ -31,8 +31,11 @@ public sealed record LogFoodRequest(DateOnly Date, MealSlot Meal, Guid FoodId, d
 
 public sealed record FoodAmount(Guid FoodId, double? Grams, double? Amount, string? Unit);
 
-/// <summary>Several foods for one meal (Ask's "Log all"): every item is saved, or none is.</summary>
-public sealed record LogFoodsRequest(DateOnly Date, MealSlot Meal, IReadOnlyList<FoodAmount> Items);
+/// <summary>Servings of one of your recipes, logged alongside foods.</summary>
+public sealed record RecipeAmount(Guid RecipeId, double Servings);
+
+/// <summary>Several foods (and your recipes) for one meal (Ask's "Log all"): every item is saved, or none is.</summary>
+public sealed record LogFoodsRequest(DateOnly Date, MealSlot Meal, IReadOnlyList<FoodAmount> Items, IReadOnlyList<RecipeAmount>? Recipes = null);
 
 public sealed record ClearMealRequest(DateOnly Date, MealSlot Meal, IReadOnlyList<Guid> EntryIds);
 
@@ -111,7 +114,23 @@ public sealed class DiaryService(
     /// </summary>
     public async Task<IReadOnlyList<DiaryEntryDto>> LogFoodsAsync(LogFoodsRequest r, CancellationToken ct = default)
     {
-        var items = await BuildFoodItemsAsync(r.Items, ct);
+        var recipesToLog = r.Recipes ?? [];
+        var foods = r.Items ?? [];
+        if (foods.Count + recipesToLog.Count > 30) throw new ValidationException("That's more than 30 items at once. Split it into meals.");
+        var items = foods.Count == 0 && recipesToLog.Count > 0 ? new List<ItemSnapshot>() : (await BuildFoodItemsAsync(foods, ct)).ToList();
+        for (var i = 0; i < recipesToLog.Count; i++)
+        {
+            var x = recipesToLog[i];
+            try
+            {
+                if (!(x.Servings > 0) || x.Servings > 100) throw new ValidationException("Servings must be more than 0 and at most 100.");
+                items.Add(await BuildRecipeItemAsync(x.RecipeId, x.Servings, ct));
+            }
+            catch (Exception ex) when (ex is ValidationException or NotFoundException)
+            {
+                throw new ValidationException($"Recipe {i + 1}: {ex.Message} Nothing was saved.");
+            }
+        }
         var entries = items.Select(i => new DiaryEntry(r.Date, r.Meal, i)).ToList();
         entries.ForEach(diary.Add);
         await uow.SaveChangesAsync(ct);

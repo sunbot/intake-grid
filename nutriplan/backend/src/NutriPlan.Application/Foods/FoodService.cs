@@ -31,7 +31,15 @@ public sealed record FoodMatchGroupDto(
     double? Amount,
     string? Unit,
     string FoodQuery,
-    IReadOnlyList<FoodMatchDto> Matches);
+    IReadOnlyList<FoodMatchDto> Matches)
+{
+    /// <summary>Ask: one of your saved recipes named like what was said ("my turkey chili"), offered first; null if none.</summary>
+    public Recipes.RecipeSummaryDto? Recipe { get; init; }
+    /// <summary>Servings of <see cref="Recipe"/> taken from what was said ("2 servings" → 2); 1 when no count was given.</summary>
+    public double? RecipeServings { get; init; }
+    /// <summary>True when no serving count was said, so <see cref="RecipeServings"/> is 1 by default and worth a check.</summary>
+    public bool RecipeServingsAssumed { get; init; }
+}
 
 public sealed record CreateFoodRequest(
     string Name,

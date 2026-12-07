@@ -264,7 +264,15 @@ export type FoodMatch = {
   preparation?: Preparation | null;
 };
 export type Preparation = { state: 'Raw' | 'Cooked' | 'Unspecified'; requested?: string | null; note?: string | null; otherFoodId?: string | null; otherState?: string | null };
-export type FoodMatchGroup = { text: string; amount?: number | null; unit?: string | null; foodQuery: string; matches: FoodMatch[] };
+export type FoodMatchGroup = { text: string; amount?: number | null; unit?: string | null; foodQuery: string; matches: FoodMatch[];
+  /** Ask (logging): your saved recipe named like what was said, offered first and chosen by default. Older servers omit it. */
+  recipe?: RecipeSummary | null;
+  /** Servings of `recipe` from what was said ("2 servings"); 1 when none was said (`recipeServingsAssumed`). */
+  recipeServings?: number | null;
+  recipeServingsAssumed?: boolean;
+};
+/** Servings of one of your recipes, logged with foods in one request. */
+export type RecipeAmount = { recipeId: string; servings: number };
 export type RecipeIdea = { name: string; description: string; servings: number; ingredients: string[]; directions: string; perServing: Nutrition; coverage: number; warnings: string[];
   /** Each line as matched (food, source, grams, nutrition, certainty), for review before saving. Older servers omit it. */
   lines?: Ingredient[] | null };

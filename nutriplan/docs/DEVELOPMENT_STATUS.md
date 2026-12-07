@@ -14,7 +14,7 @@ stands right now.
   a dry run, then apply.
 - **Waiting on the owner:** the `stable-phase3` tag at `429462b` (confirmed by the owner; tag pushes from cloud sessions are
   cut off, so the owner creates it); the folate secret; the Phase 4 Android check.
-- **Next:** Phase 5 (Ask assistant) or issue #91 (visible build number), as the owner chooses.
+- **Current:** Phase 5 (Ask assistant), in progress on master while the owner checks Phase 4 (APK built 2026-12-07).
 - **Blockers:** none.
 
 ## Phase log
@@ -98,3 +98,6 @@ stands right now.
   apart from real shortfalls ("Short on protein"), instead of only in the collapsed data notice.
 - 2026-12-07 — Phase 4 complete on master (`99128ea`, `938bf90`); no open Copilot PRs to review (open PRs are Dependabot and
   the owner's own). Stopped for the owner's Android check.
+- 2026-12-07 — Phase 5 started: Ask logs your own recipes ("my turkey chili and toast"): whole-name match (part of a name
+  only after "my"), servings only from a serving count, foods and recipes saved in one request; another member's recipe is
+  refused (API test).

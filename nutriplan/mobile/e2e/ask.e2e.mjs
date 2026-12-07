@@ -120,3 +120,46 @@ test('a recipe idea shows each line as matched before saving; lines to check ope
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('asking to log your recipe offers it first and logs it with the foods in one request (Phase 5)', async () => {
+  const ctx = await phone(b);
+  const p = await ctx.newPage();
+  const errors = [];
+  p.on('pageerror', (e) => errors.push(e.message));
+  const chili = { id: 'r-chili', name: 'Turkey chili', servings: 6, origin: 'Manual', categories: [], isFavorite: false, imageUrl: null, hasPhoto: false,
+    totalTime: null, perServing: N(420, 35, 30, 14), coverage: 1, rating: null };
+  const dbChili = food('chili-db', 'Chili con carne with beans', 105, [{ unit: 'g', label: 'g', plural: 'g', base: 1, kind: 'Mass', source: null, countable: false }]);
+  const calls = await mockApi(p, {
+    'POST /api/assistant': () => ({ ...response, meal: 'Lunch', reply: 'Found 2 items, including 1 of your recipes.', foodMatches: [
+      { text: 'my turkey chili', amount: null, unit: null, foodQuery: 'my turkey chili', recipe: chili, recipeServings: 1, recipeServingsAssumed: true,
+        matches: [{ ...match(dbChili, null, 'NeedsAmount', 'Choose how much.'), confidence: 0.6 }] },
+      response.foodMatches[1],
+    ] }),
+    'POST /api/diary/foods': (c) => { const { items, recipes } = JSON.parse(c.body); return [200, [...items, ...(recipes ?? [])].map((_, i) => ({ id: `entry-${i + 1}` }))]; },
+  });
+  await p.goto(`${server.url}/assistant`);
+  await p.getByRole('textbox', { name: 'Describe what you ate or ask a question' }).fill('my turkey chili and toast for lunch');
+  await p.getByRole('button', { name: 'Send' }).click();
+  await p.getByText('2 selected', { exact: true }).waitFor({ timeout: 15000 });
+  await p.getByText('Your recipe', { exact: true }).waitFor();
+  await p.getByText('Check servings').waitFor();                           // no count was said: 1 serving, flagged
+  const save = p.getByRole('button', { name: 'Log 2 selected' });
+  assert.equal(await save.isEnabled(), true, 'the database chili needs an amount, but the recipe is chosen');
+
+  await p.getByRole('button', { name: /^Turkey chili, your recipe/ }).click();
+  await p.getByRole('radio', { name: /^Your recipe Turkey chili/ }).waitFor();
+  await p.getByRole('textbox', { name: 'Amount' }).fill('1.5');
+  await p.getByRole('button', { name: 'Done' }).click();
+  assert.equal(await p.getByText('Check servings').count(), 0, 'servings you set are no longer flagged');
+  await save.click();
+  await p.getByText(/Logged to lunch/).waitFor();
+
+  const request = calls.find((c) => c.method === 'POST' && c.path === '/api/diary/foods');
+  const payload = JSON.parse(request.body);
+  assert.deepEqual(payload.items, [{ foodId: 'toast', grams: 25 }]);
+  assert.deepEqual(payload.recipes, [{ recipeId: 'r-chili', servings: 1.5 }]);
+  assert.equal(payload.meal, 'Lunch');
+  assert.equal(calls.filter((c) => c.method === 'POST' && c.path.startsWith('/api/diary')).length, 1, 'one request: all or nothing');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

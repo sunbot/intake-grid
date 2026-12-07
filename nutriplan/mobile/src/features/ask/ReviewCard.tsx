@@ -6,13 +6,14 @@ import type { AssistantResponse, Food, Measure } from '@/api/types';
 import { QuantityPicker, type QuantityValue } from '@/features/quantity/QuantityPicker';
 import { formatQuantity, matchMeasure, parseQuantity, roundAmount } from '@/features/quantity/quantity';
 import { AppCard, AppText, Badge, BottomSheet, FilterChip, PrimaryButton, SearchField, SecondaryButton, TextButton, useSnackbar } from '@/components/ds';
-import { CalendarClock, Check, ChevronRight, CircleAlert, CircleMinus, Plus, Square, SquareCheck } from '@/components/ds/icons';
+import { CalendarClock, ChefHat, Check, ChevronRight, CircleAlert, CircleMinus, Plus, Square, SquareCheck } from '@/components/ds/icons';
 import { friendlyFoodName } from '@/lib/foodName';
 import { dayLabel, mealForNow, meals, today, type Meal } from '@/lib/format';
 import { haptic } from '@/lib/haptics';
 import { useTheme } from '@/theme/ThemeProvider';
 import {
-  addFood, blockers, clearAmount, draftFrom, otherPreparationIndex, preview, replaceItem, selectMatch, selectedMatch, setAmount, setIncluded, toRequest, totals, withPickedFood,
+  addFood, blockers, chooseRecipe, clearAmount, draftFrom, isRecipe, otherPreparationIndex, preview, recipesToLog, replaceItem, selectMatch, selectedMatch, setAmount, setIncluded,
+  setRecipeServings, toRequest, totals, withPickedFood,
   type DraftItem,
 } from './draft';
 
@@ -59,11 +60,14 @@ export function ReviewCard({ response }: { response: AssistantResponse }) {
     setError(null);
     try {
       const body = { date, meal, items: toRequest(items), key: submitKey };
-      const ids = planning ? (await plan.addFoods.mutateAsync(body)).map((e) => e.id) : (await logFoods.mutateAsync(body)).map((e) => e.id);
+      const recipes = recipesToLog(items);
+      // Your recipes go in the same request as the foods, so everything is saved together or nothing is.
+      const ids = planning ? (await plan.addFoods.mutateAsync(body)).map((e) => e.id)
+        : (await logFoods.mutateAsync(recipes.length ? { ...body, recipes } : body)).map((e) => e.id);
       haptic.success();
       setSaved({ count: ids.length, ids });
       snackbar({
-        message: planning ? `Planned ${ids.length} ${ids.length === 1 ? 'food' : 'foods'} for ${when}` : `Logged ${ids.length} ${ids.length === 1 ? 'food' : 'foods'} to ${mealLabel(meal).toLowerCase()}`,
+        message: planning ? `Planned ${ids.length} ${ids.length === 1 ? 'food' : 'foods'} for ${when}` : `Logged ${ids.length} ${ids.length === 1 ? 'item' : 'items'} to ${mealLabel(meal).toLowerCase()}`,
         actionLabel: 'Undo',
         onAction: () => {
           ids.forEach((id) => (planning ? plan.remove.mutate(id) : delEntry.mutate(id)));
@@ -179,10 +183,12 @@ function MacroSummary({ protein, carbs, fat }: { protein: number; carbs: number;
 
 function ReviewRow({ item, onPress, onToggleIncluded, onSwitchPreparation }: { item: DraftItem; onPress: () => void; onToggleIncluded: () => void; onSwitchPreparation: () => void }) {
   const t = useTheme();
-  const m = selectedMatch(item);
+  const recipe = isRecipe(item) ? item.recipe : null;
+  const m = recipe ? undefined : selectedMatch(item);
   const p = preview(item);
-  const name = m ? friendlyFoodName(m.food.name) : item.group.foodQuery;
-  const status = !m ? { label: 'No match', tone: 'warning' as const }
+  const name = recipe ? recipe.summary.name : m ? friendlyFoodName(m.food.name) : item.group.foodQuery;
+  const status = recipe ? (recipe.assumed ? { label: 'Check servings', tone: 'neutral' as const } : null)
+    : !m ? { label: 'No match', tone: 'warning' as const }
     : item.grams == null ? { label: 'Needs amount', tone: 'warning' as const }
     : m.confidence < 0.5 ? { label: 'Check match', tone: 'warning' as const }
     : item.status === 'Assumed' ? { label: 'Assumed amount', tone: 'neutral' as const }
@@ -204,14 +210,21 @@ function ReviewRow({ item, onPress, onToggleIncluded, onSwitchPreparation }: { i
       </Pressable>
       <View style={{ flex: 1 }}>
         <Pressable onPress={onPress} accessibilityRole="button"
-          accessibilityLabel={`${name}, ${item.amountLabel ?? 'no amount'}, ${p ? `${r0(p.calories)} calories` : 'calories unknown'}, ${item.included ? 'included' : 'excluded'}${status ? `, ${status.label}` : ''}`}
+          accessibilityLabel={`${name}${recipe ? ', your recipe' : ''}, ${recipe ? servingsText(recipe.servings) : item.amountLabel ?? 'no amount'}, ${p ? `${r0(p.calories)} calories` : 'calories unknown'}, ${item.included ? 'included' : 'excluded'}${status ? `, ${status.label}` : ''}`}
           accessibilityHint="Change the match or the amount"
           style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: t.space.md, minHeight: 64, paddingVertical: t.space.sm, paddingLeft: t.space.xs, paddingRight: t.space.lg }, pressed && { backgroundColor: t.colors.surfaceMuted }]}>
           <View style={{ flex: 1, gap: 2 }}>
             <AppText variant="body" tone={item.included ? 'default' : 'muted'} style={!item.included ? { textDecorationLine: 'line-through' } : undefined} numberOfLines={2}>{name}</AppText>
             <AppText variant="secondary" tone="secondary" numberOfLines={1}>
-              {item.amountLabel ?? 'Choose amount'}{item.grams != null && !/\bg$/.test(item.amountLabel ?? '') ? ` · ${r0(item.grams)} g` : ''}
+              {recipe ? servingsText(recipe.servings)
+                : <>{item.amountLabel ?? 'Choose amount'}{item.grams != null && !/\bg$/.test(item.amountLabel ?? '') ? ` · ${r0(item.grams)} g` : ''}</>}
             </AppText>
+            {recipe ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <ChefHat size={14} strokeWidth={2} color={t.colors.textMuted} />
+                <AppText variant="caption" tone="muted">Your recipe</AppText>
+              </View>
+            ) : null}
             {m && friendlyFoodName(m.food.name) !== m.food.name ? <AppText variant="caption" tone="muted" numberOfLines={1}>{m.food.name}</AppText> : null}
             {status ? <View style={{ flexDirection: 'row', marginTop: 2 }}><Badge label={status.label} tone={status.tone} /></View> : null}
           </View>
@@ -237,11 +250,12 @@ function FoodEditSheet({ item, onChange, onClose }: { item: DraftItem | null; on
   const it = item ?? last;
   if (!it) return null;
 
-  const m = selectedMatch(it);
+  const recipe = isRecipe(it) ? it.recipe : null;
+  const m = recipe ? undefined : selectedMatch(it);
   const p = preview(it);
 
   return (
-    <BottomSheet visible={!!item} onClose={onClose} title={m ? friendlyFoodName(m.food.name) : `“${it.group.foodQuery}”`}
+    <BottomSheet visible={!!item} onClose={onClose} title={recipe ? recipe.summary.name : m ? friendlyFoodName(m.food.name) : `“${it.group.foodQuery}”`}
       footer={<>
         <PrimaryButton label="Done" onPress={onClose} fullWidth />
         <SecondaryButton label={it.included ? 'Exclude from this meal' : 'Include in this meal'} icon={it.included ? CircleMinus : SquareCheck} tone={it.included ? 'danger' : 'default'} fullWidth onPress={() => { onChange(setIncluded(it, !it.included)); onClose(); }} />
@@ -249,6 +263,8 @@ function FoodEditSheet({ item, onChange, onClose }: { item: DraftItem | null; on
       <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ gap: t.space.lg, paddingBottom: t.space.sm }} keyboardShouldPersistTaps="handled">
         <AppText variant="secondary" tone="muted">You said “{it.group.text}”</AppText>
 
+        {recipe ? <ServingsEditor key={`${it.key}:recipe`} item={it} onChange={onChange} /> : null}
+        {recipe ? <AppText variant="secondary" tone="secondary" numeric>{p ? `${r0(p.calories)} kcal` : ''}</AppText> : null}
         {m ? <AmountEditor key={`${it.key}:${it.matchIndex}`} item={it} food={m.food} onChange={onChange} /> : null}
         {m ? (
           <AppText variant="secondary" tone="secondary" numeric>
@@ -257,9 +273,25 @@ function FoodEditSheet({ item, onChange, onClose }: { item: DraftItem | null; on
         ) : null}
 
         <View style={{ gap: t.space.xs }}>
-          <AppText variant="label" tone="secondary">{it.group.matches.length ? 'Match' : 'No food matched what you said'}</AppText>
+          <AppText variant="label" tone="secondary">{it.group.matches.length || it.recipe ? 'Match' : 'No food matched what you said'}</AppText>
+          {it.recipe ? (() => {
+            const selected = !!recipe;
+            const own = it.recipe.summary;
+            return (
+              <Pressable onPress={() => { haptic.select(); onChange(chooseRecipe(it)); }}
+                accessibilityRole="radio" accessibilityState={{ selected }} accessibilityLabel={`Your recipe ${own.name}, ${r0(own.perServing.calories)} calories per serving`}
+                style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: t.space.md, minHeight: 52, paddingHorizontal: t.space.md, paddingVertical: t.space.sm, borderRadius: t.radii.button, borderWidth: 1, borderColor: selected ? t.colors.primary : t.colors.border },
+                  selected && { backgroundColor: t.colors.primaryLight }, pressed && { backgroundColor: t.colors.surfaceMuted }]}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <AppText variant="body" numberOfLines={2} style={selected ? { color: t.colors.text } : undefined}>{own.name}</AppText>
+                  <AppText variant="caption" tone="muted" numeric>Your recipe · {r0(own.perServing.calories)} kcal per serving</AppText>
+                </View>
+                {selected ? <Check size={20} strokeWidth={2.2} color={t.colors.primary} /> : null}
+              </Pressable>
+            );
+          })() : null}
           {it.group.matches.slice(0, 5).map((match, i) => {
-            const selected = i === it.matchIndex;
+            const selected = !recipe && i === it.matchIndex;
             return (
               <Pressable key={`${match.food.id}-${i}`} onPress={() => { haptic.select(); onChange(selectMatch(it, i)); }}
                 accessibilityRole="radio" accessibilityState={{ selected }} accessibilityLabel={`${match.food.name}, ${r0(match.food.per100g.calories)} calories per 100 grams`}
@@ -325,6 +357,19 @@ function AddFoodSearch({ onPick }: { onPick: (f: Food) => void }) {
       <TextButton label="Cancel adding food" tone="secondary" onPress={() => { setOpen(false); setText(''); }} />
     </View>
   );
+}
+
+const servingsText = (n: number) => `${roundAmount(n)} ${Math.abs(n - 1) < 1e-9 ? 'serving' : 'servings'}`;
+
+const SERVING: Measure = { unit: 'serving', label: 'serving', plural: 'servings', base: 1, kind: 'Count', countable: true };
+
+/** Servings of your recipe, with the same picker as everywhere else. */
+function ServingsEditor({ item, onChange }: { item: DraftItem; onChange: (i: DraftItem) => void }) {
+  const [value, setValue] = useState<QuantityValue>(() => ({ unit: 'serving', text: formatQuantity(item.recipe?.servings ?? 1) }));
+  const q = parseQuantity(value.text);
+  return <QuantityPicker measures={[SERVING]} value={value} baseUnit="serving"
+    onChange={(v) => { setValue(v); const n = parseQuantity(v.text); if (n !== null && n > 0) onChange(setRecipeServings(item, roundAmount(n))); }}
+    error={value.text.trim() && (q === null || q <= 0) ? 'Enter servings, like 1, 1.5 or 1/2.' : null} />;
 }
 
 /** Amount in one of the measures the server says this food supports, using the same picker as logging and editing. */

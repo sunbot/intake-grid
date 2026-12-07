@@ -210,6 +210,11 @@ public sealed class AuthAndIsolationTests(ApiFixture api) : IClassFixture<ApiFix
         Assert.Equal(HttpStatusCode.NotFound, nest.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await b.GetAsync($"/api/recipes/{sauceId}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await b.PostAsJsonAsync("/api/diary/recipe", new { date = Day, meal = "Lunch", recipeId = sauceId, servings = 1 })).StatusCode);
+        // Ask's "Log all" with recipes: another member's recipe is refused like an unknown one, and nothing is saved.
+        var batch = await b.PostAsJsonAsync("/api/diary/foods", new { date = Day, meal = "Lunch", items = Array.Empty<object>(), recipes = new[] { new { recipeId = sauceId, servings = 1 } } });
+        Assert.Equal(HttpStatusCode.BadRequest, batch.StatusCode);
+        Assert.Contains("not found", await batch.Content.ReadAsStringAsync());
+        Assert.Empty((await Json(await b.GetAsync($"/api/diary/{Day:yyyy-MM-dd}")))["meals"]!.AsArray().SelectMany(m => m!["entries"]!.AsArray()));
 
         // A nests their own recipe; B's recipe list and A's "Used in" stay separate.
         var aBowl = await Json(await a.PostAsJsonAsync("/api/recipes", new { name = "A's bowl", servings = 1, ingredients = new[] { "1 serving sauce" } }));

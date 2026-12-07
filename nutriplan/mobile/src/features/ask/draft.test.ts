@@ -3,8 +3,8 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { FoodMatch, FoodMatchGroup } from '../../api/types';
-import { addFood, amountOptions, blockers, draftFrom, needsLook, otherPreparationIndex, preview, replaceItem, selectMatch, setAmount, setIncluded, toRequest, totals, withPickedFood } from './draft.ts';
+import type { FoodMatch, FoodMatchGroup, RecipeSummary } from '../../api/types';
+import { addFood, amountOptions, blockers, chooseRecipe, draftFrom, isRecipe, recipesToLog, setRecipeServings, needsLook, otherPreparationIndex, preview, replaceItem, selectMatch, setAmount, setIncluded, toRequest, totals, withPickedFood } from './draft.ts';
 
 const per100 = (calories: number, protein = 0, carbs = 0, fat = 0) => ({ calories, protein, carbs, fat, fiber: 0, nutrients: {} });
 
@@ -207,4 +207,47 @@ test('an amount chosen in one of the food’s measures is logged in that measure
   assert.equal(chosen.grams, 14.4);
   assert.equal(chosen.amountLabel, '12 almonds');
   assert.deepEqual(toRequest([chosen]), [{ foodId: 'granola', amount: 12, unit: 'almond' }]);
+});
+
+const chiliRecipe = { id: 'r-chili', name: 'Turkey chili', servings: 6, origin: 'Manual', categories: [], isFavorite: false, imageUrl: null, hasPhoto: false,
+  totalTime: null, perServing: per100(420, 35, 30, 14), coverage: 1, rating: null } as unknown as RecipeSummary;
+const chili: FoodMatchGroup = {
+  text: '2 servings turkey chili', amount: 2, unit: 'servings', foodQuery: 'turkey chili', recipe: chiliRecipe, recipeServings: 2, recipeServingsAssumed: false,
+  matches: [match('chili-db', 'Chili con carne with beans', per100(105, 7, 11, 3.5), { grams: null, method: 'Unresolved', explanation: 'Choose how much.', status: 'NeedsAmount' }, 0.6)],
+};
+
+test('your recipe is chosen first, with the servings you said, and logs with the foods', () => {
+  const items = draftFrom([chili, eggs]);
+  assert.equal(isRecipe(items[0]), true);
+  assert.deepEqual(preview(items[0]), { calories: 840, protein: 70, carbs: 60, fat: 28 });
+  assert.deepEqual(blockers(items), []);                       // the database chili has no amount, but it isn't chosen
+  assert.deepEqual(toRequest(items), [{ foodId: 'egg', grams: 100 }]);
+  assert.deepEqual(recipesToLog(items), [{ recipeId: 'r-chili', servings: 2 }]);
+  assert.equal(totals(items).calories, 840 + 143);
+});
+
+test('picking a database food instead leaves the recipe out, and the recipe can be chosen again', () => {
+  const [item] = draftFrom([chili]);
+  const food = selectMatch(item, 0);                            // the same index the recipe item already pointed at
+  assert.equal(isRecipe(food), false);
+  assert.deepEqual(recipesToLog([food]), []);
+  assert.equal(blockers([food]).length, 1);                    // now it needs an amount
+  assert.equal(isRecipe(chooseRecipe(food)), true);
+  assert.equal(isRecipe(withPickedFood(item, eggs.matches[0].food)), false);
+});
+
+test('servings said are trusted; no count said means 1 serving, flagged for a look until you set it', () => {
+  const [assumed] = draftFrom([{ ...chili, amount: null, unit: null, recipeServings: 1, recipeServingsAssumed: true }]);
+  assert.equal(assumed.recipe?.servings, 1);
+  assert.equal(needsLook(assumed), true);
+  const set = setRecipeServings(assumed, 1.5);
+  assert.equal(needsLook(set), false);
+  assert.deepEqual(recipesToLog([set]), [{ recipeId: 'r-chili', servings: 1.5 }]);
+  assert.equal(setRecipeServings(set, 0), set);
+  assert.equal(needsLook(draftFrom([chili])[0]), false);
+});
+
+test('an excluded recipe is not logged', () => {
+  const items = draftFrom([chili]).map((i) => setIncluded(i, false));
+  assert.deepEqual(recipesToLog(items), []);
 });

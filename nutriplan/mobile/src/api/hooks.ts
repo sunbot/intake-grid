@@ -81,7 +81,7 @@ export const useQuickLog = (meal?: Meal) =>
 export function useLogFoods() {
   const invalidate = useInvalidateNutrition();
   return useMutation({
-    mutationFn: ({ key, ...r }: { date: string; meal: Meal; items: T.FoodAmount[]; key?: string }) => post<T.DiaryEntry[]>('/diary/foods', r, once(key)),
+    mutationFn: ({ key, ...r }: { date: string; meal: Meal; items: T.FoodAmount[]; recipes?: T.RecipeAmount[]; key?: string }) => post<T.DiaryEntry[]>('/diary/foods', r, once(key)),
     onSuccess: invalidate,
   });
 }
