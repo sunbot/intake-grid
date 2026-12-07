@@ -163,3 +163,67 @@ test('asking to log your recipe offers it first and logs it with the foods in on
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+// "remove the cookie" / "change my rice to 1 cup": Ask shows what it found and changes nothing until you tap.
+const loggedItem = (name, quantity, unit, calories) => ({ kind: 'Food', foodId: 'f', recipeId: null, name, quantity, unit, grams: null, nutrition: N(calories, 2, 20, 1) });
+const editResponse = (edits, reply) => ({
+  intent: 'RemoveEntry', reply, usedLanguageModel: false, meal: null, date: today(),
+  foodMatches: [], savedRecipes: [], recipeIdeas: [], cookable: [], entryEdits: edits,
+});
+
+test('removing a logged food by asking waits for a tap and keeps an Undo window', async () => {
+  const ctx = await phone(b);
+  const p = await ctx.newPage();
+  const errors = [];
+  p.on('pageerror', (e) => errors.push(e.message));
+  const cookie = { id: 'c1', date: today(), meal: 'Snack', item: loggedItem('Cookies, chocolate chip', 1, 'cookie', 146) };
+  const cookie2 = { id: 'c2', date: today(), meal: 'Dinner', item: loggedItem('Cookies, oatmeal', 2, 'cookie', 220) };
+  const calls = await mockApi(p, {
+    'POST /api/assistant': () => editResponse([{ text: 'cookie', action: 'Remove', amount: null, unit: null, candidates: [{ entry: cookie, after: null, problem: null }, { entry: cookie2, after: null, problem: null }] }], 'Remove this? Nothing changes until you confirm.'),
+    'DELETE /api/diary/': () => [204],
+  });
+  await p.goto(`${server.url}/assistant`);
+  await p.getByRole('textbox', { name: 'Describe what you ate or ask a question' }).fill('remove the cookie');
+  await p.getByRole('button', { name: 'Send' }).click();
+  await p.getByText('2 entries match “cookie”. Pick the one you mean.').waitFor({ timeout: 15000 });
+  await p.getByText('1 cookie · 146 kcal').waitFor();
+  assert.equal(calls.filter((c) => c.method === 'DELETE').length, 0, 'asking deletes nothing');
+
+  await p.getByRole('button', { name: 'Remove' }).first().click();
+  await p.getByText('Removed Cookies, chocolate chip').first().waitFor();
+  assert.equal(await p.getByText('Cookies, oatmeal').count(), 0, 'the other match is put away once you pick one');
+  await p.getByRole('button', { name: 'Undo' }).click();
+  await p.getByRole('button', { name: 'Remove' }).nth(1).waitFor();
+  assert.equal(calls.filter((c) => c.method === 'DELETE').length, 0, 'Undo before the window closes deletes nothing');
+
+  await p.getByRole('button', { name: 'Remove' }).nth(1).click();
+  await p.waitForTimeout(5600);
+  const deletes = calls.filter((c) => c.method === 'DELETE');
+  assert.deepEqual(deletes.map((c) => c.path), ['/api/diary/c2']);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('changing a logged amount by asking shows before and after, then can be undone', async () => {
+  const ctx = await phone(b);
+  const p = await ctx.newPage();
+  const rice = { id: 'r1', date: today(), meal: 'Lunch', item: loggedItem('Rice, white, cooked', 0.5, 'cup', 103) };
+  const calls = await mockApi(p, {
+    'POST /api/assistant': () => editResponse([{ text: 'rice', action: 'Change', amount: 1, unit: 'cup', candidates: [{ entry: rice, after: loggedItem('Rice, white, cooked', 1, 'cup', 206), problem: null }] }], 'Change this? Nothing changes until you confirm.'),
+    'PATCH /api/diary/r1': (c) => { const body = JSON.parse(c.body); return { ...rice, item: { ...rice.item, quantity: body.amount, unit: body.unit } }; },
+  });
+  await p.goto(`${server.url}/assistant`);
+  await p.getByRole('textbox', { name: 'Describe what you ate or ask a question' }).fill('change my lunch rice to 1 cup');
+  await p.getByRole('button', { name: 'Send' }).click();
+  await p.getByText('1 cup · 206 kcal').waitFor({ timeout: 15000 });
+  await p.getByText('0.5 cups · 103 kcal').waitFor();
+  assert.equal(calls.filter((c) => c.method === 'PATCH').length, 0, 'asking changes nothing');
+
+  await p.getByRole('button', { name: 'Change to 1 cup' }).click();
+  await p.getByText('Changed Rice, white, cooked to 1 cup').first().waitFor();
+  await p.getByRole('button', { name: 'Undo' }).click();
+  await p.getByRole('button', { name: 'Change to 1 cup' }).waitFor();
+  const patches = calls.filter((c) => c.method === 'PATCH').map((c) => JSON.parse(c.body));
+  assert.deepEqual(patches, [{ amount: 1, unit: 'cup' }, { amount: 0.5, unit: 'cup' }], 'Undo puts the old amount back');
+  await ctx.close();
+});

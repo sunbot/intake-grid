@@ -6,6 +6,7 @@ import { useAssistant } from '@/api/hooks';
 import type { AssistantResponse } from '@/api/types';
 import { AppCard, AppText, FilterChip, SecondaryButton, Skeleton } from '@/components/ds';
 import { Composer } from '@/features/ask/Composer';
+import { EntryEditsCard } from '@/features/ask/EntryEditsCard';
 import { OtherResults } from '@/features/ask/OtherResults';
 import { ReviewCard } from '@/features/ask/ReviewCard';
 import { pendingLabel } from '@/features/ask/loading';
@@ -101,6 +102,7 @@ function Response({ r }: { r: AssistantResponse }) {
     <View style={{ gap: t.space.sm, borderLeftWidth: 3, borderLeftColor: t.colors.primaryLight, paddingLeft: t.space.md }}>
       <AppText variant="body" tone="secondary">{r.reply}</AppText>
       {r.foodMatches.length ? <ReviewCard response={r} /> : null}
+      <EntryEditsCard response={r} />
       <OtherResults r={r} />
       <View accessible accessibilityLabel={`Source: ${provenance}`} style={{ gap: t.space.xs }}>
         <AppText variant="caption" tone="muted">{provenance}</AppText>

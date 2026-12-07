@@ -612,6 +612,26 @@ public sealed class AuthAndIsolationTests(ApiFixture api) : IClassFixture<ApiFix
     }
 
     [PostgresFact]
+    public async Task Ask_finds_only_your_own_entries_to_change_or_remove()
+    {
+        var a = await NewMember();
+        var b = await NewMember();
+        var food = await Json(await a.PostAsJsonAsync("/api/foods", new
+        {
+            name = "Qzt cookie", brand = (string?)null, barcode = (string?)null, servingGrams = 30.0, servingDescription = "1 cookie",
+            nutrientsPerServing = new Dictionary<string, double> { ["1008"] = 150 },
+        }));
+        await a.PostAsJsonAsync("/api/diary/foods", new { date = Day, meal = "Snack", items = new[] { new { foodId = (string)food["id"]!, grams = 30.0 } } });
+
+        var theirs = await Json(await b.PostAsJsonAsync("/api/assistant", new { text = "remove the qzt cookie", date = Day }));
+        Assert.Empty(theirs["entryEdits"]![0]!["candidates"]!.AsArray());
+        var mine = await Json(await a.PostAsJsonAsync("/api/assistant", new { text = "remove the qzt cookie", date = Day }));
+        Assert.Single(mine["entryEdits"]![0]!["candidates"]!.AsArray());
+        var day = await Json(await a.GetAsync($"/api/diary/{Day:yyyy-MM-dd}"));
+        Assert.Single(day["meals"]!.AsArray().SelectMany(m => m!["entries"]!.AsArray()));   // asking removed nothing
+    }
+
+    [PostgresFact]
     public async Task Reading_label_text_needs_sign_in_returns_flagged_values_and_saves_nothing()
     {
         var anonymous = api.Client(null);

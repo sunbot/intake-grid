@@ -291,7 +291,13 @@ export type AssistantResponse = {
   recipeIdeas: RecipeIdea[];
   cookable: Cookable[];
   gaps?: GapReport | null;
+  /** "remove the cookie", "change my rice to 1 cup": logged entries that may be meant, with a preview. Nothing changed yet. */
+  entryEdits?: EntryEdit[];
 };
+
+/** A logged entry Ask found; for a change, `after` is the previewed result (or `problem` says why it can't be). */
+export type EntryEditCandidate = { entry: DiaryEntry; after?: Item | null; problem?: string | null };
+export type EntryEdit = { text: string; action: 'Remove' | 'Change'; amount?: number | null; unit?: string | null; candidates: EntryEditCandidate[] };
 
 /** One food for a multi-food log/plan request. */
 export type FoodAmount = { foodId: string; grams?: number; amount?: number; unit?: string };

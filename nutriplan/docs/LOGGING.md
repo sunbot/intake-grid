@@ -170,6 +170,18 @@ else ("a bowl", "300 g", nothing) is 1 serving marked "Check servings" until you
 recipes in one request (`/api/diary/foods` with `recipes`), saved together or not at all. Planning keeps its separate
 recipe cards. Code: `AssistantService.OwnRecipeNamed` / `ServingsSaid`, app `features/ask/draft.ts`.
 
+## Changing or removing a logged food by asking
+
+Ask understands "remove the cookie from yesterday", "delete my lunch rice" and "change my lunch rice to 1 cup" (Claude, or
+the built-in rules when Claude is unavailable). It looks only in your own diary, on the day said (default today) and in the
+meal said, if any, and lists the entries whose names contain every word you said (otherwise entries sharing a meaningful
+word), up to four. Nothing changes when you ask: each entry shows what is logged now and, for a change, what it would become
+(previewed with `ItemAmounts` from the entry's own snapshot, so the numbers are exactly what Save would give; a measure the
+food doesn't have is explained instead). Tapping **Remove** hides it with Undo and deletes when the Undo window closes;
+tapping **Change to …** saves the new amount and offers Undo, which puts the old amount back. When several entries match,
+you pick one. Code: `AssistantService.EntryEditsAsync` / `MatchEntries`, `DiaryService.PreviewAmountAsync`, app
+`features/ask/EntryEditsCard.tsx`.
+
 ## Needs checking on a physical Android phone (not verifiable in CI)
 
 1. Tap a logged food on Today and Week: the editor opens; Save and Delete there work. Swipe left on a logged food: Delete appears;

@@ -23,6 +23,22 @@ public static partial class RuleBasedInterpreter
         if (FillGaps().IsMatch(lower))
             return new InterpretedRequest(AssistantIntent.FillGaps, [], null, DateFrom(lower, today), null, null, null);
 
+        // "remove the cookie from yesterday", "change my lunch rice to 1 cup": a logged entry, found and previewed, never
+        // changed until confirmed.
+        if (RemoveVerb().Match(lower) is { Success: true } rm)
+        {
+            var what = EntryTarget(t[rm.Length..]);
+            return new InterpretedRequest(AssistantIntent.RemoveEntry, SplitTargets(what).Select(w => new InterpretedItem(w, null, null, null, null, null)).ToList(),
+                EntryMeal(lower), DateFrom(lower, today) ?? WeekdayFrom(lower, today, forward: false), null, null, null);
+        }
+        if (ChangeVerb().Match(lower) is { Success: true } ch && ToAmount().Match(t, ch.Length) is { Success: true } to)
+        {
+            var what = EntryTarget(t[ch.Length..to.Index]);
+            var amount = QuantityTextParser.Parse(to.Groups[1].Value + " x");
+            return new InterpretedRequest(AssistantIntent.ChangeEntry, [new InterpretedItem(what, amount.Amount, amount.Unit, null, null, null)],
+                EntryMeal(lower), DateFrom(lower, today) ?? WeekdayFrom(lower, today, forward: false), null, null, null);
+        }
+
         if (RecipeWords().IsMatch(lower))
         {
             var count = CountWord().Match(lower) is { Success: true } m ? int.Parse(m.Groups[1].Value) : (int?)null;
@@ -143,4 +159,41 @@ public static partial class RuleBasedInterpreter
     /// <summary>Full day names anywhere ("friday dinner"); short ones only after on/this/for/next, so "sun-dried" isn't Sunday.</summary>
     [GeneratedRegex(@"\b(?:(?:on|this|for|(?<next>next)) (?<day>mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)\b|(?:(?:on|this|for|(?<next>next)) )?(?<day>monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b)", RegexOptions.IgnoreCase)]
     private static partial Regex WeekdayPhrase();
+
+    /// <summary>What to find, without meal/day words: "my lunch rice" → "rice", "the cookie from yesterday" → "cookie".</summary>
+    private static string EntryTarget(string text)
+    {
+        var x = AnyMeal().Replace(text, " ");
+        x = DatePhrase().Replace(x, " ");
+        x = WeekdayPhrase().Replace(x, " ");
+        x = EntryFiller().Replace(x, " ");
+        return MultiSpace().Replace(x, " ").Trim(' ', '.', ',', '!', '?');
+    }
+
+    /// <summary>For an edit, a meal named anywhere is where to look: "my lunch rice".</summary>
+    private static MealSlot? EntryMeal(string lower) => AnyMeal().Match(lower) is { Success: true } m
+        ? m.Value.TrimEnd('s') switch { "breakfast" => MealSlot.Breakfast, "lunch" => MealSlot.Lunch, "snack" => MealSlot.Snack, _ => MealSlot.Dinner }
+        : null;
+
+    [GeneratedRegex(@"\b(?:breakfast|lunch|dinner|supper|snacks?)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex AnyMeal();
+
+    private static IEnumerable<string> SplitTargets(string what) =>
+        AndSplit().Split(what).Select(w => w.Trim()).Where(w => w.Length > 0);
+
+    [GeneratedRegex(@"^\s*(?:please\s+)?(?:remove|delete|take\s+(?:off|out)|erase|scratch|get\s+rid\s+of)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex RemoveVerb();
+
+    [GeneratedRegex(@"^\s*(?:please\s+)?(?:change|update|edit|make|set|fix)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex ChangeVerb();
+
+    /// <summary>" to 1 cup" / " to 2" at the end: the new amount.</summary>
+    [GeneratedRegex(@"\s+(?:to|into)\s+((?:\d+(?:[.,]\d+)?|\d+/\d+|a|an|one|two|three|four|half(?:\s+a)?)(?:\s+[a-z ]+?)?)\s*(?:instead)?\s*[.!]?\s*$", RegexOptions.IgnoreCase)]
+    private static partial Regex ToAmount();
+
+    [GeneratedRegex(@"\b(?:my|the|that|this|some|of|from|for|in|at|on|entry|entries|logged|i\s+(?:had|ate|logged))\b", RegexOptions.IgnoreCase)]
+    private static partial Regex EntryFiller();
+
+    [GeneratedRegex(@"\s*(?:,|\band\b)\s*", RegexOptions.IgnoreCase)]
+    private static partial Regex AndSplit();
 }

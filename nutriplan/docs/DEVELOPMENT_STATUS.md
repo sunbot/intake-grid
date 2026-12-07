@@ -14,7 +14,9 @@ stands right now.
   a dry run, then apply.
 - **Waiting on the owner:** the `stable-phase3` tag at `429462b` (confirmed by the owner; tag pushes from cloud sessions are
   cut off, so the owner creates it); the folate secret; the Phase 4 Android check.
-- **Current:** Phase 5 (Ask assistant), in progress on master while the owner checks Phase 4 (APK built 2026-12-07).
+- **Current:** Phase 5 (Ask assistant), in progress on master while the owner checks Phase 4 (APK built 2026-12-07). Done:
+  logging your own recipes by asking; changing and removing logged foods by asking (preview, tap to confirm, Undo). Next:
+  adding foods and recipes to meal plans by asking, and mixed actions in one request.
 - **Blockers:** none.
 
 ## Phase log
@@ -103,3 +105,7 @@ stands right now.
   refused (API test).
 - 2026-12-07 — Fill the Gaps (owner report): with no room for a meal, a lean protein food alone is suggested ("Protein",
   real portions, e.g. ½ can tuna); foods in a grouped idea can be unticked so only the rest is planned or logged.
+- 2026-12-07 — Phase 5: change or remove a logged food by asking ("change my lunch rice to 1 cup", "remove the cookie from
+  yesterday"). Your own entries on that day/meal are found and shown before → after; nothing changes until you tap, and both
+  have Undo. Claude and the built-in rules both understand it. Tests: rules, matching, preview-saves-nothing, member
+  isolation (Postgres), app helpers, two browser tests.

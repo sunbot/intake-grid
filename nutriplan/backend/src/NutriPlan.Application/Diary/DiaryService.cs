@@ -321,6 +321,13 @@ public sealed class DiaryService(
         return DiaryEntryDto.From(entry);
     }
 
+    /// <summary>What an entry would become with a new amount (Ask's preview). Nothing is saved.</summary>
+    public async Task<ItemDto> PreviewAmountAsync(Guid id, double amount, string? unit, CancellationToken ct = default)
+    {
+        var entry = await diary.GetAsync(id, ct) ?? throw new NotFoundException($"Entry {id} not found.");
+        return ItemDto.From(await ItemAmounts.ChangeAsync(entry.Item, amount, unit, foods, ct, null, recipes));
+    }
+
     /// <summary>Moves a bounded set of entries from one date in one save, without changing their item snapshots.</summary>
     public async Task<IReadOnlyList<DiaryEntryDto>> MoveManyAsync(MoveDiaryEntriesRequest r, CancellationToken ct = default)
     {

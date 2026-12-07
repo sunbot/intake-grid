@@ -26,6 +26,10 @@ public sealed class ClaudeInterpreter(ClaudeJsonClient claude, IOptions<ClaudeOp
         - what_can_i_make: they ask what they can cook from what they have.
         - fill_gaps: they ask what to eat to hit their targets / round out the day.
         - plan_meal: they want to put something on a future day's plan.
+        - change_entry: they want to change the amount of something ALREADY logged ("change my lunch rice to 1 cup",
+          "make that 2 eggs instead"). items: the food to find (food_query) with the NEW amount and unit.
+        - remove_entry: they want to delete something already logged ("remove the cookie from yesterday", "delete my
+          snack chips"). items: the food(s) to find; amount/unit null.
         - unknown: anything else (put a short helpful sentence in reply).
 
         For each food item:
@@ -53,7 +57,7 @@ public sealed class ClaudeInterpreter(ClaudeJsonClient claude, IOptions<ClaudeOp
           "additionalProperties": false,
           "required": ["intent", "items", "meal", "date", "recipe_query", "recipe_count", "reply"],
           "properties": {
-            "intent": { "type": "string", "enum": ["log_food", "find_food", "find_recipes", "what_can_i_make", "fill_gaps", "plan_meal", "unknown"] },
+            "intent": { "type": "string", "enum": ["log_food", "find_food", "find_recipes", "what_can_i_make", "fill_gaps", "plan_meal", "change_entry", "remove_entry", "unknown"] },
             "items": {
               "type": "array",
               "items": {
@@ -96,6 +100,8 @@ public sealed class ClaudeInterpreter(ClaudeJsonClient claude, IOptions<ClaudeOp
             "what_can_i_make" => AssistantIntent.WhatCanIMake,
             "fill_gaps" => AssistantIntent.FillGaps,
             "plan_meal" => AssistantIntent.PlanMeal,
+            "change_entry" => AssistantIntent.ChangeEntry,
+            "remove_entry" => AssistantIntent.RemoveEntry,
             _ => AssistantIntent.Unknown,
         };
 

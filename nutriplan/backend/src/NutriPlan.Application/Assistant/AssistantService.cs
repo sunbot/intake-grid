@@ -16,6 +16,15 @@ public sealed record RecipeIdeaDto(
     /// <summary>Each line as matched (food, source, grams, nutrition, certainty), for review before saving. Nothing is saved.</summary>
     IReadOnlyList<Recipes.IngredientDto>? Lines = null);
 
+/// <summary>One logged entry Ask would change or remove, and (for a change) what it would become. Nothing is saved yet.</summary>
+public sealed record EntryEditCandidateDto(Diary.DiaryEntryDto Entry, Common.ItemDto? After, string? Problem);
+
+/// <summary>
+/// "Remove the cookie" / "change my rice to 1 cup": the entries that match what was said (best first), for you to pick and
+/// confirm. <c>Action</c> is "Remove" or "Change"; <c>Amount</c>/<c>Unit</c> are the new amount for a change.
+/// </summary>
+public sealed record EntryEditDto(string Text, string Action, double? Amount, string? Unit, IReadOnlyList<EntryEditCandidateDto> Candidates);
+
 public sealed record AssistantResponse(
     string Intent,
     string Reply,
@@ -30,7 +39,11 @@ public sealed record AssistantResponse(
     /// <summary>Which interpreter handled this request: "Claude", "Rules" (Claude isn't configured) or "RulesFallback" (Claude is configured but failed).</summary>
     string Interpreter = "Rules",
     /// <summary>A plain, secret-free sentence saying why the rules were used, when they were.</summary>
-    string? InterpreterNote = null);
+    string? InterpreterNote = null)
+{
+    /// <summary>Changes or removals of logged entries to confirm (ChangeEntry / RemoveEntry).</summary>
+    public IReadOnlyList<EntryEditDto> EntryEdits { get; init; } = [];
+}
 
 /// <summary>
 /// The chat / voice entry point. Understands the request (Claude if configured, otherwise rules),
@@ -43,6 +56,7 @@ public sealed class AssistantService(
     RecipeService recipeService,
     PantryService pantryService,
     GapFillService gapFillService,
+    Diary.DiaryService diaryService,
     IClock clock,
     ILogger<AssistantService> logger)
 {
@@ -80,6 +94,9 @@ public sealed class AssistantService(
 
         switch (interpreted.Intent)
         {
+            case AssistantIntent.ChangeEntry or AssistantIntent.RemoveEntry:
+                return await EntryEditsAsync(interpreted, info, meal, date, today, ct);
+
             case AssistantIntent.WhatCanIMake:
             {
                 var cookable = await pantryService.WhatCanIMakeAsync(ct: ct);
@@ -180,6 +197,48 @@ public sealed class AssistantService(
     /// </summary>
     public static AssistantIntent ResolveIntent(AssistantIntent intent, DateOnly date, DateOnly today) =>
         intent is AssistantIntent.LogFood or AssistantIntent.FindFood && date > today ? AssistantIntent.PlanMeal : intent;
+
+    private async Task<AssistantResponse> EntryEditsAsync(InterpretedRequest i, InterpreterInfo info, string? meal, DateOnly date, DateOnly today, CancellationToken ct)
+    {
+        var remove = i.Intent == AssistantIntent.RemoveEntry;
+        var day = await diaryService.GetDayAsync(date, ct);
+        var entries = day.Meals.Where(m => meal is null || m.Meal == meal).SelectMany(m => m.Entries).ToList();
+        var when = date == today ? "today" : date == today.AddDays(-1) ? "yesterday" : date.ToString("dddd, MMM d");
+        var where = meal is null ? when : $"{meal.ToLowerInvariant()} {when}";
+        var edits = new List<EntryEditDto>();
+        foreach (var item in i.Items.Take(6))
+        {
+            var found = MatchEntries(item.FoodQuery, entries);
+            var candidates = new List<EntryEditCandidateDto>();
+            foreach (var e in found.Take(4))
+            {
+                if (remove || item.Amount is not { } amount) { candidates.Add(new(e, null, remove ? null : "Say the new amount, like \"1 cup\".")); continue; }
+                try { candidates.Add(new(e, await diaryService.PreviewAmountAsync(e.Id, amount, item.Unit ?? e.Item.Unit, ct), null)); }
+                catch (Exception ex) when (ex is Common.ValidationException or Common.NotFoundException) { candidates.Add(new(e, null, ex.Message)); }
+            }
+            edits.Add(new EntryEditDto(item.FoodQuery, remove ? "Remove" : "Change", remove ? null : item.Amount, remove ? null : item.Unit, candidates));
+        }
+        var none = edits.Where(e => e.Candidates.Count == 0).Select(e => $"\"{e.Text}\"").ToList();
+        var reply = edits.Count == 0 ? $"Tell me which food to {(remove ? "remove" : "change")}, like \"{(remove ? "remove the cookie" : "change my rice to 1 cup")}\"."
+            : none.Count == edits.Count ? $"I couldn't find {string.Join(" or ", none)} in {where}."
+            : $"{(remove ? "Remove" : "Change")} this? Nothing changes until you confirm.{(none.Count > 0 ? $" I couldn't find {string.Join(" or ", none)} in {where}." : "")}";
+        return Response(i, reply, info, meal, date) with { EntryEdits = edits };
+    }
+
+    /// <summary>
+    /// Logged entries a phrase names, best first: every word said is in the entry's name ("rice" → "Rice, white, cooked");
+    /// failing that, entries sharing a meaningful word. "my"/"the" are ignored. Your own entries only (the diary is yours).
+    /// </summary>
+    public static IReadOnlyList<Diary.DiaryEntryDto> MatchEntries(string phrase, IReadOnlyList<Diary.DiaryEntryDto> entries)
+    {
+        var said = Words(System.Text.RegularExpressions.Regex.Replace(phrase, @"\b(my|our|the|that|this|some)\b", " ", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+        if (said.Count == 0) return [];
+        var scored = entries.Select(e => (Entry: e, Words: Words(e.Item.Name))).ToList();
+        var all = scored.Where(x => said.IsSubsetOf(x.Words)).OrderBy(x => x.Words.Count).Select(x => x.Entry).ToList();
+        if (all.Count > 0) return all;
+        return scored.Select(x => (x.Entry, Shared: x.Words.Count(w => w.Length > 3 && said.Contains(w))))
+            .Where(x => x.Shared > 0).OrderByDescending(x => x.Shared).Select(x => x.Entry).ToList();
+    }
 
     /// <summary>
     /// The saved recipe a phrase names, matched on the recipe's name only (never an ingredient or category). Its whole name

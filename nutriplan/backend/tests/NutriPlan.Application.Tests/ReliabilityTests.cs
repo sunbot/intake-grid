@@ -415,6 +415,70 @@ public class ReliabilityTests
         Assert.All(r.FoodMatches, g => Assert.Null(g.Recipe));
     }
 
+    [Theory]
+    [InlineData("remove the cookie from yesterday", AssistantIntent.RemoveEntry, "cookie", null, null)]
+    [InlineData("delete my lunch rice", AssistantIntent.RemoveEntry, "rice", null, null)]
+    [InlineData("change my lunch rice to 1 cup", AssistantIntent.ChangeEntry, "rice", 1.0, "cup")]
+    [InlineData("make the eggs 3 instead", AssistantIntent.LogFood, null, null, null)]   // no "to": not an edit
+    [InlineData("update the oatmeal to 2 cups", AssistantIntent.ChangeEntry, "oatmeal", 2.0, "cups")]
+    public void Rules_understand_removing_and_changing_a_logged_food(string text, AssistantIntent intent, string? what, double? amount, string? unit)
+    {
+        var r = RuleBasedInterpreter.Interpret(text, Sat);
+        if (intent != AssistantIntent.ChangeEntry && intent != AssistantIntent.RemoveEntry) { Assert.NotEqual(AssistantIntent.RemoveEntry, r.Intent); Assert.NotEqual(AssistantIntent.ChangeEntry, r.Intent); return; }
+        Assert.Equal(intent, r.Intent);
+        Assert.Equal(what, Assert.Single(r.Items).FoodQuery);
+        Assert.Equal(amount, r.Items[0].Amount);
+        if (unit is not null) Assert.StartsWith(unit.TrimEnd('s'), r.Items[0].Unit);
+        if (text.Contains("yesterday")) Assert.Equal(Sat.AddDays(-1), r.Date);
+        if (text.Contains("lunch")) Assert.Equal(MealSlot.Lunch, r.Meal);
+    }
+
+    [Fact]
+    public async Task Asking_to_remove_or_change_an_entry_previews_and_changes_nothing()
+    {
+        var rice = _store.AddFood("Rice, white, long-grain, cooked", 130, 2.7, 28, 0.3, portions: new FoodPortion("cup", 158));
+        var cookie = _store.AddFood("Cookies, chocolate chip", 488, 5, 64, 24, portions: new FoodPortion("cookie", 30));
+        var today = _store.Today;
+        await Diary().LogFoodsAsync(new LogFoodsRequest(today, MealSlot.Lunch, [new FoodAmount(rice.Id, null, 0.5, "cup")]));
+        await Diary().LogFoodsAsync(new LogFoodsRequest(today.AddDays(-1), MealSlot.Snack, [new FoodAmount(cookie.Id, null, 1, "cookie")]));
+        var saves = _store.Saves;
+        var before = _store.Diary.Select(d => (d.Id, d.Item.Quantity)).ToList();
+
+        var rm = await Assistant(null).HandleAsync(new AssistantRequest("remove the cookie from yesterday", today));
+        var edit = Assert.Single(rm.EntryEdits);
+        Assert.Equal("Remove", edit.Action);
+        Assert.Equal("Cookies, chocolate chip", Assert.Single(edit.Candidates).Entry.Item.Name);
+        Assert.Contains("until you confirm", rm.Reply);
+
+        var ch = await Assistant(null).HandleAsync(new AssistantRequest("change my lunch rice to 1 cup", today));
+        var c = Assert.Single(Assert.Single(ch.EntryEdits).Candidates);
+        Assert.Equal(0.5, c.Entry.Item.Quantity);
+        Assert.Equal(1, c.After!.Quantity);
+        Assert.Equal(2 * c.Entry.Item.Nutrition.Calories, c.After.Nutrition.Calories, 1);   // scaled from the entry's own snapshot
+
+        var none = await Assistant(null).HandleAsync(new AssistantRequest("remove the cookie", today));   // it was yesterday
+        Assert.Empty(Assert.Single(none.EntryEdits).Candidates);
+        Assert.Contains("couldn't find", none.Reply);
+
+        var wrongMeal = await Assistant(null).HandleAsync(new AssistantRequest("delete my dinner rice", today));
+        Assert.Empty(Assert.Single(wrongMeal.EntryEdits).Candidates);
+
+        Assert.Equal(saves, _store.Saves);                                          // nothing was saved
+        Assert.Equal(before, _store.Diary.Select(d => (d.Id, d.Item.Quantity)).ToList());
+    }
+
+    [Fact]
+    public void Entry_matching_prefers_every_word_then_shared_words()
+    {
+        DiaryEntryDto E(string name) => new(Guid.NewGuid(), _store.Today, "Lunch", new ItemDto("Food", null, null, name, 1, "cup", null, NutritionDto.Empty), null, null, DateTimeOffset.UnixEpoch);
+        var entries = new[] { E("Rice, brown, cooked"), E("Rice, white, cooked"), E("Rice cakes"), E("Chicken breast, roasted") };
+        Assert.Equal(["Rice cakes", "Rice, brown, cooked", "Rice, white, cooked"], AssistantService.MatchEntries("my rice", entries).Select(e => e.Item.Name));
+        Assert.Equal("Rice, white, cooked", AssistantService.MatchEntries("the white rice", entries).Single().Item.Name);
+        Assert.Equal("Chicken breast, roasted", AssistantService.MatchEntries("roasted chicken thigh", entries).Single().Item.Name);
+        Assert.Empty(AssistantService.MatchEntries("cookie", entries));
+        Assert.Empty(AssistantService.MatchEntries("the", entries));
+    }
+
     [Fact]
     public async Task Log_all_saves_foods_and_your_recipes_together_or_nothing()
     {
@@ -467,7 +531,7 @@ public class ReliabilityTests
         var foods = Foods();
         return new AssistantService(lm ?? new Unavailable(), ideas ?? new NoIdeas(), foods, new Recipes.RecipeService(_store, _store, foods, new NoWeb(), _store),
             new Pantry.PantryService(_store, _store, _store, _store), new GapFillService(_store, _store, _store, _store, _store, _store, foods),
-            _store, Microsoft.Extensions.Logging.Abstractions.NullLogger<AssistantService>.Instance);
+            Diary(), _store, Microsoft.Extensions.Logging.Abstractions.NullLogger<AssistantService>.Instance);
     }
 
     private sealed class Unavailable : ILanguageInterpreter

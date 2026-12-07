@@ -194,11 +194,11 @@ Developed on branch `claude/nutrition-meal-planning-app-9e9qj9` (owner testing t
 - ✅ Log foods through natural language.
 - ✅ Add custom recipes to diary entries: Ask offers your recipe on a line that names it, with servings said, logged with the foods in one all-or-nothing request (`docs/LOGGING.md`).
 - ⬜ Add foods and recipes to meal plans (foods: partly, via review "Plan"; recipes: no).
-- ⬜ Edit existing diary entries.
-- ⬜ Remove diary entries.
+- ✅ Edit existing diary entries by asking ("change my lunch rice to 1 cup"): the entry is found, the new amount previewed from its own snapshot, changed only on tap, with Undo.
+- ✅ Remove diary entries by asking ("remove the cookie from yesterday"): found entries are shown; removal only on tap, with Undo.
 - 🟡 Interpret meal and date references (meal and simple dates yes).
 - 🟡 Multiple actions in one request where practical (several foods in one meal yes; mixed actions no).
-- ⬜ Preview ambiguous or destructive operations before execution (review card exists for logging).
+- ✅ Preview ambiguous or destructive operations before execution (logging review card; changes and removals show before → after and wait for a tap; several matches → you pick one).
 - ✅ Reuse existing application services.
 - ✅ Preserve authorization, validation, idempotency, and undo.
 - ✅ Keep AI costs low; deterministic logic where practical (rule-based interpreter first).

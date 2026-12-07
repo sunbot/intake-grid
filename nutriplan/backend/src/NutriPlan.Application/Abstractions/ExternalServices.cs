@@ -47,6 +47,10 @@ public enum AssistantIntent
     /// <summary>"Plan pizza for Friday dinner."</summary>
     PlanMeal,
     Unknown,
+    /// <summary>"Change my lunch rice to 1 cup" — a logged entry's amount (items: what to find, with the new amount).</summary>
+    ChangeEntry,
+    /// <summary>"Remove the cookie from yesterday" — delete a logged entry (items: what to find).</summary>
+    RemoveEntry,
 }
 
 /// <summary>One food mentioned in free text, already split into parts. Never contains nutrition numbers.</summary>

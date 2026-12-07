@@ -6,6 +6,7 @@
 /* eslint-disable no-restricted-imports */
 export type { LucideIcon, LucideProps } from 'lucide-react-native';
 
+export { default as ArrowRight } from 'lucide-react-native/icons/arrow-right';
 export { default as ArrowLeftRight } from 'lucide-react-native/icons/arrow-left-right';
 export { default as ArrowUp } from 'lucide-react-native/icons/arrow-up';
 export { default as BadgeCheck } from 'lucide-react-native/icons/badge-check';
