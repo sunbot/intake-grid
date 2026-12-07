@@ -348,7 +348,7 @@ export const useBudgetPreview = (s: { calories: number; mode: 'Daily' | 'Weekly'
 export function useUpdateTargets() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (r: Partial<Pick<T.Targets, 'calories' | 'proteinGrams' | 'carbGrams' | 'fatGrams' | 'budgetMode' | 'weekStartsOn' | 'maxDailyAdjustment'>> & { nutrientOverrides?: Record<number, number | null>; focusNutrients?: number[] }) =>
+    mutationFn: (r: Partial<Pick<T.Targets, 'calories' | 'proteinGrams' | 'carbGrams' | 'fatGrams' | 'budgetMode' | 'macroStrategy' | 'weekStartsOn' | 'maxDailyAdjustment'>> & { nutrientOverrides?: Record<number, number | null>; focusNutrients?: number[] }) =>
       put<T.Targets>('/targets', r),
     onSuccess: () => Promise.all(['targets', 'day', 'week', 'gaps', 'heatmap'].map((k) => qc.invalidateQueries({ queryKey: [k] }))),
   });

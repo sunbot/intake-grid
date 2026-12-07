@@ -144,6 +144,12 @@ export default function GapsScreen() {
             </AppText>
           </View>
         ) : null}
+        {g.macroNote ? (
+          <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: t.space.xs }}>
+            <Info size={14} color={t.colors.textMuted} strokeWidth={2} style={{ marginTop: 1 }} />
+            <AppText variant="caption" tone="muted" style={{ flexShrink: 1 }}>{g.macroNote}</AppText>
+          </View>
+        ) : null}
         {g.dataNotes.length > 0 ? (
           <View style={{ gap: t.space.xs }}>
             <TextButton

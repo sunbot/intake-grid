@@ -31,6 +31,7 @@ namespace NutriPlan.Infrastructure.Persistence.Migrations
                         .HasColumnName("id");
 
                     b.Property<DateOnly>("Date")
+                        .IsConcurrencyToken()
                         .HasColumnType("date")
                         .HasColumnName("date");
 
@@ -44,6 +45,7 @@ namespace NutriPlan.Infrastructure.Persistence.Migrations
                         .HasColumnName("logged_at");
 
                     b.Property<string>("Meal")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)")
@@ -296,6 +298,12 @@ namespace NutriPlan.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("jsonb")
                         .HasColumnName("focus_nutrients");
+
+                    b.Property<string>("MacroStrategy")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("macro_strategy");
 
                     b.Property<double>("MaxDailyAdjustment")
                         .HasColumnType("double precision")

@@ -1,3 +1,4 @@
+using NutriPlan.Application.Common;
 using NutriPlan.Application.Abstractions;
 using NutriPlan.Application.Assistant;
 using NutriPlan.Application.Diary;
@@ -345,6 +346,48 @@ public class ServiceTests
         Assert.Equal(500, gaps.Single(g => g.NutrientId == 1008).Remaining);
         Assert.Equal(40, gaps.Single(g => g.NutrientId == 1003).Remaining);
         Assert.Equal(4, gaps.Count);
+    }
+
+    [Theory]
+    [InlineData(MacroStrategy.ProteinFirst, 0.0, "Goal")]
+    [InlineData(MacroStrategy.AllMacros, 0.6, "Goal")]
+    [InlineData(MacroStrategy.LowCarb, 0.0, "Limit")]
+    public void Carbs_and_fat_follow_the_users_setting(MacroStrategy strategy, double weight, string carbKind)
+    {
+        var targets = new NutritionTargets { MacroStrategy = strategy };
+        var gaps = GapFillService.BuildTargets(targets, Domain.Nutrients.NutrientProfile.Empty, includeMicros: false);
+        var carbs = gaps.Single(g => g.NutrientId == Domain.Nutrients.NutrientIds.Carbohydrate);
+        Assert.Equal(carbKind, carbs.Kind.ToString());
+        if (strategy != MacroStrategy.LowCarb) Assert.Equal(weight, carbs.Weight);
+        Assert.Equal(weight, gaps.Single(g => g.NutrientId == Domain.Nutrients.NutrientIds.Fat).Weight);
+    }
+
+    [Fact]
+    public void It_says_when_the_macros_left_need_more_calories_than_are_left()
+    {
+        var p = new Domain.Planning.GapFillPolicy();
+        List<Domain.Planning.GapTarget> Day(double carbWeight) =>
+        [
+            new(1008, 108, 2000, Domain.Nutrients.TargetKind.Goal, 4),
+            new(1003, 22, 120, Domain.Nutrients.TargetKind.Goal, 1),
+            new(1005, 30, 200, Domain.Nutrients.TargetKind.Goal, carbWeight),
+        ];
+        Assert.Null(GapFillService.MacroNote(Day(0), 108, p));                                // protein first: 22 g = 88 kcal fits
+        Assert.Equal("108 kcal can't cover 22 g protein and 30 g carbohydrates (about 210 kcal), so ideas put protein first.",
+            GapFillService.MacroNote(Day(0.6), 108, p));
+        Assert.Null(GapFillService.MacroNote(Day(0.6), 0, p));
+    }
+
+    [Fact]
+    public async Task The_carbs_and_fat_setting_is_saved_and_checked()
+    {
+        var store = new InMemoryStore();
+        var svc = new TargetsService(store, store);
+        Assert.Equal("ProteinFirst", (await svc.GetAsync()).MacroStrategy);
+        var dto = await svc.UpdateAsync(new UpdateTargetsRequest(null, null, null, null, null, null, null, null, null, MacroStrategy.LowCarb));
+        Assert.Equal("LowCarb", dto.MacroStrategy);
+        Assert.Equal("Limit", dto.Nutrients.Single(n => n.NutrientId == 1005).Kind);
+        await Assert.ThrowsAsync<ValidationException>(() => svc.UpdateAsync(new UpdateTargetsRequest(null, null, null, null, null, null, null, null, null, (MacroStrategy)9)));
     }
 
     [Theory]

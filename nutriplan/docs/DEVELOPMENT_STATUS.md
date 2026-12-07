@@ -109,3 +109,7 @@ stands right now.
   yesterday"). Your own entries on that day/meal are found and shown before → after; nothing changes until you tap, and both
   have Undo. Claude and the built-in rules both understand it. Tests: rules, matching, preview-saves-nothing, member
   isolation (Postgres), app helpers, two browser tests.
+- 2026-12-07 — Fill the Gaps, carbs and fat (owner design): a per-user setting on Targets (Protein first, default; Hit all
+  three; Low-carb, carbs as a limit). Additive migration `MacroStrategy` (new `targets.macro_strategy` column, default
+  ProteinFirst; rollback drops the column). Meat, fish, poultry and cheese offered alone can be sized by weight (1-6 oz);
+  the summary says when the macros left need more calories than are left.

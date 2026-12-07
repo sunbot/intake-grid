@@ -104,10 +104,12 @@ public static class GapRecommender
             if (c.Role == GapRole.Main && !c.IsRecipe && kcalLeft < p.MinMealKcal && IsLeanProtein(c, p) && Allowed(mode, GapCategory.Protein))
             {
                 foreach (var m in Multiples(c, p)) Try([new(c, m)], GapCategory.Protein);
+                foreach (var m in WeighedMultiples(c, p)) Try([new(c, m, ByWeight: true)], GapCategory.Protein);
                 continue;
             }
             if (CategoryOf(c.Role) is not { } category || !Allowed(mode, category)) continue;
             foreach (var m in Multiples(c, p)) Try([new(c, m)], category);
+            if (category == GapCategory.Snack) foreach (var m in WeighedMultiples(c, p)) Try([new(c, m, ByWeight: true)], category);
         }
 
         // Snack pairs: compatible groups (yogurt + fruit) or a pair you've eaten together before.
@@ -237,6 +239,21 @@ public static class GapRecommender
         }
     }
 
+    /// <summary>
+    /// Round weights (1–6 oz) of a food people weigh, as multiples of its portion, never more than you have (pantry). Foods
+    /// only, by mass. Where a portion and a weight both fit, the better one is kept (one amount per idea).
+    /// </summary>
+    public static IEnumerable<double> WeighedMultiples(GapCandidate c, GapFillPolicy p)
+    {
+        if (!c.Weighable || c.IsRecipe || c.PortionAmount <= 0 || p.WeighedStepGrams <= 0) yield break;
+        for (var k = 1; k <= p.MaxWeighedSteps; k++)
+        {
+            var grams = k * p.WeighedStepGrams;
+            if (grams < p.MinPortionGrams || grams > p.MaxPortionGrams || grams > c.MaxMultiple * c.PortionAmount + 1e-9) continue;
+            yield return grams / c.PortionAmount;
+        }
+    }
+
     private static GapCategory? CategoryOf(GapRole role) => role switch
     {
         GapRole.Meal => GapCategory.Meal,
@@ -296,7 +313,8 @@ public static class GapRecommender
         if (NeedScore(added, open, p, scale) < p.MinSuggestionScore) return null;
         var room = Math.Max(1, Math.Min(kcalLeft, p.MaxMealKcal));
         var score = NeedScore(added, open, p) + p.CalorieFitWeight * Math.Clamp(added.Calories / room, 0, 1) + Preference(items, ctx, p) - p.ComplexityPenalty * (items.Count - 1)
-            - p.ProteinPacingWeight * ProteinPacingShortfall(added, kcalLeft, open);
+            - p.ProteinPacingWeight * ProteinPacingShortfall(added, kcalLeft, open)
+            - p.MacroOvershootWeight * MacroOvershoot(added, kcalLeft, needs, p);
 
         var remaining = new NutrientProfile(needs.ToDictionary(n => n.NutrientId, n => n.Remaining - added.Get(n.NutrientId)));
         return new GapSuggestion(items.ToList(), category, added.Rounded(), remaining.Rounded(), score,
@@ -315,6 +333,21 @@ public static class GapRecommender
         var proteinShare = Math.Clamp(added.Protein / protein.Remaining, 0, 1);
         var priority = protein.Weight * Math.Min(1, protein.Remaining / protein.DailyTarget);
         return Math.Max(0, kcalShare - proteinShare) * priority;
+    }
+
+    /// <summary>
+    /// Calories of carbs and fat added beyond what's still needed, as a share of the calories left, for macros that are goals
+    /// (weight above 0: "Hit all three"). On a day 3 g over on carbs, a rice cake counts against itself; tuna doesn't.
+    /// </summary>
+    public static double MacroOvershoot(NutrientProfile added, double kcalLeft, IReadOnlyList<GapTarget> needs, GapFillPolicy p)
+    {
+        var excessKcal = 0.0;
+        foreach (var n in needs.Where(n => n.Kind == TargetKind.Goal && n.Weight > 0 && n.NutrientId is NutrientIds.Carbohydrate or NutrientIds.Fat))
+        {
+            var over = added.Get(n.NutrientId) - Math.Max(0, n.Remaining);
+            if (over > 0) excessKcal += over * (n.NutrientId == NutrientIds.Fat ? 9 : 4);
+        }
+        return excessKcal / Math.Max(kcalLeft, p.MinSnackKcal);
     }
 
     private static bool Contributes(NutrientProfile item, IReadOnlyList<GapTarget> open, GapFillPolicy p, double scale = 1) =>

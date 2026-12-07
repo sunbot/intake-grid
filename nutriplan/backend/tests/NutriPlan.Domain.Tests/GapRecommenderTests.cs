@@ -749,4 +749,85 @@ public class GapRecommenderTests
         var results = GapRecommender.Suggest(Needs(240, protein: 22, fiber: 18), [beef, Coffee()], GapMode.BestMatch, NoContext, P);
         Assert.DoesNotContain(results, s => s.Category == GapCategory.Protein);
     }
+
+    // ── Macro settings and weighed amounts (owner design, 2026-12-07) ─────────────────────────────────────────
+
+    private static GapCandidate Macro(string name, FoodGroup group, double grams, string label, double kcal, double protein, double carbs, double fat, bool weighable = false) =>
+        new($"f:{name}", ItemKind.Food, Guid.NewGuid(), null, name, GapRoles.RoleOf(group), group, GapOrigin.Frequent,
+            new NutrientProfile(new Dictionary<int, double> { [NutrientIds.Energy] = kcal, [NutrientIds.Protein] = protein, [NutrientIds.Carbohydrate] = carbs, [NutrientIds.Fat] = fat, [NutrientIds.Fiber] = 0, [NutrientIds.Sodium] = 50 }),
+            grams, "g", label, Familiarity: 5, Weighable: weighable);
+
+    /// <summary>The owner's day: 108 kcal left, 22 g protein left, carbs 3.2 g over, fat 0.4 g left.</summary>
+    private static List<GapTarget> OwnersDay(MacroStrategy strategy)
+    {
+        var macroWeight = strategy == MacroStrategy.AllMacros ? P.AllMacrosWeight : P.MacroWeight;
+        return
+        [
+            new(NutrientIds.Energy, 108, 2000, TargetKind.Goal, 4),
+            new(NutrientIds.Protein, 22, 120, TargetKind.Goal, P.ProteinWeight),
+            new(NutrientIds.Carbohydrate, -3.2, 200, strategy == MacroStrategy.LowCarb ? TargetKind.Limit : TargetKind.Goal, macroWeight),
+            new(NutrientIds.Fat, 0.4, 67, TargetKind.Goal, macroWeight),
+        ];
+    }
+
+    private static GapCandidate ChickenBreast(bool weighable = true) => Macro("Chicken breast, roasted", FoodGroup.Protein, 140, "1/2 breast (140 g)", 231, 43.4, 0, 5, weighable);
+    private static GapCandidate Tuna() => Macro("Tuna, light, canned in water", FoodGroup.Protein, 165, "1 can (165 g)", 191, 42, 0, 1.3);
+    private static GapCandidate ProteinYogurt() => Macro("Greek yogurt, plain nonfat", FoodGroup.Dairy, 170, "1 container (170 g)", 100, 17, 6, 0.7);
+
+    [Fact]
+    public void A_food_people_weigh_can_be_suggested_by_weight_when_no_portion_fits()
+    {
+        // Half a breast is 116 kcal: over 108. Two ounces (57 g, about 94 kcal, 17.6 g protein) fits.
+        var withoutWeights = GapRecommender.Suggest(OwnersDay(MacroStrategy.ProteinFirst), [ChickenBreast(weighable: false), Coffee()], GapMode.BestMatch, NoContext, P);
+        Assert.Empty(withoutWeights);
+        var s = Assert.Single(GapRecommender.Suggest(OwnersDay(MacroStrategy.ProteinFirst), [ChickenBreast(), Coffee()], GapMode.BestMatch, NoContext, P));
+        var item = Assert.Single(s.Items);
+        Assert.True(item.ByWeight);
+        Assert.Equal(2 * P.WeighedStepGrams, item.Amount, 1);
+        Assert.Equal(GapCategory.Protein, s.Category);
+        Assert.InRange(s.Added.Calories, 80, 108 * (1 + P.CalorieSlackPct));
+    }
+
+    [Fact]
+    public void Weighed_amounts_are_only_for_weighable_foods_and_never_more_than_you_have()
+    {
+        Assert.Empty(GapRecommender.WeighedMultiples(Macro("Apple", FoodGroup.Fruit, 182, "1 medium", 95, 0.5, 25, 0.3), P));
+        var grams = GapRecommender.WeighedMultiples(ChickenBreast(), P).Select(m => m * 140).ToList();
+        Assert.Equal(Enumerable.Range(1, P.MaxWeighedSteps).Select(k => k * P.WeighedStepGrams), grams, new Close());
+        var pantry = ChickenBreast() with { MaxMultiple = 0.5 };                          // 70 g left in the pantry
+        Assert.Equal(2, GapRecommender.WeighedMultiples(pantry, P).Count());               // 1 oz and 2 oz only
+        Assert.True(GapRoles.IsWeighed(FoodGroup.Dairy, "Cheese, cheddar"));
+        Assert.False(GapRoles.IsWeighed(FoodGroup.Dairy, "Cheese, cottage, lowfat"));
+        Assert.False(GapRoles.IsWeighed(FoodGroup.Dairy, "Yogurt, Greek"));
+    }
+
+    private sealed class Close : IEqualityComparer<double>
+    {
+        public bool Equals(double a, double b) => Math.Abs(a - b) < 0.01;
+        public int GetHashCode(double d) => 0;
+    }
+
+    [Fact]
+    public void With_hit_all_three_an_idea_that_adds_carbs_or_fat_already_met_ranks_lower()
+    {
+        // Same protein job; yogurt adds 6 g carbs on a day already 3.2 g over. Protein first: carbs don't count.
+        var pool = new List<GapCandidate> { Tuna(), ProteinYogurt() };
+        var all = OwnersDay(MacroStrategy.AllMacros);
+        Assert.True(GapRecommender.MacroOvershoot(Tuna().PerPortion.Scale(0.5), 108, all, P) < 0.05);       // 0.25 g fat over: tiny
+        Assert.True(GapRecommender.MacroOvershoot(ProteinYogurt().PerPortion, 108, all, P) > 0.2);   // 6 g × 4 kcal ÷ 108
+        Assert.Equal(0, GapRecommender.MacroOvershoot(ProteinYogurt().PerPortion, 108, OwnersDay(MacroStrategy.ProteinFirst), P));
+
+        var ranked = GapRecommender.Suggest(all, pool, GapMode.BestMatch, NoContext, P);
+        Assert.StartsWith("Tuna", ranked[0].Items[0].Candidate.Name);
+    }
+
+    [Fact]
+    public void With_low_carb_an_idea_never_pushes_carbs_further_over()
+    {
+        var banana = Macro("Banana", FoodGroup.Fruit, 118, "1 medium (118 g)", 105, 1.3, 27, 0.4) with { Countable = true };
+        var results = GapRecommender.Suggest(OwnersDay(MacroStrategy.LowCarb), [Tuna(), ProteinYogurt(), banana], GapMode.BestMatch, NoContext, P);
+        Assert.NotEmpty(results);
+        Assert.All(results, s => Assert.True(s.Added.Get(NutrientIds.Carbohydrate) <= P.ExceededLimitTolerancePct * 200 + 1e-9));
+        Assert.DoesNotContain(results, s => s.Items.Any(i => i.Candidate.Name == "Banana"));
+    }
 }

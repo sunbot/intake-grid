@@ -47,7 +47,9 @@ public sealed record GapReportDto(
     IReadOnlyList<GapTipDto> NextDay,
     IReadOnlyList<string> DataNotes,
     int MoreIdeas = 0,
-    int SkippedIdeas = 0);
+    int SkippedIdeas = 0,
+    string? MacroNote = null,
+    string MacroStrategy = "ProteinFirst");
 
 /// <summary>A nutrient still short (or a limit exceeded). <see cref="DataComplete"/> is false when today's logged foods don't list it, so it can't be judged.</summary>
 public sealed record NutrientProgressGap(int NutrientId, string Name, string Unit, double Remaining, double Target, string Kind, bool DataComplete = true);
@@ -150,7 +152,26 @@ public sealed partial class GapFillService(
         return new GapReportDto(date, NutritionDto.From(remaining), gaps, suggestions.Select(s => ToDto(s, needs)).ToList(),
             situation.ToString(), SituationMessage(situation, kcalLeft), mode.ToString(),
             modes.Select(m => new GapModeDto(m.Mode.ToString(), m.Count)).ToList(), emptyReason, emptyMessage,
-            swaps.Select(ToDto).ToList(), tips.Select(ToDto).ToList(), dataNotes, page.More, page.Skipped);
+            swaps.Select(ToDto).ToList(), tips.Select(ToDto).ToList(), dataNotes, page.More, page.Skipped,
+            situation is GapSituation.Open or GapSituation.Near ? MacroNote(needs, kcalLeft, p) : null, targets.MacroStrategy.ToString());
+    }
+
+    /// <summary>
+    /// Says so when the protein (and, with "Hit all three", carbs and fat) still to go needs more calories than are left:
+    /// 4 kcal per g of protein or carbs, 9 per g of fat. "108 kcal can't cover 22 g protein and 30 g carbs (≈ 210 kcal), so
+    /// ideas put protein first." Null when it all fits.
+    /// </summary>
+    public static string? MacroNote(IReadOnlyList<GapTarget> needs, double kcalLeft, GapFillPolicy p)
+    {
+        if (kcalLeft <= 0) return null;
+        var macros = needs.Where(n => n is { Kind: TargetKind.Goal, Weight: > 0, Remaining: > 0 }
+                                      && n.NutrientId is NutrientIds.Protein or NutrientIds.Carbohydrate or NutrientIds.Fat).ToList();
+        var kcalNeeded = macros.Sum(n => n.Remaining * (n.NutrientId == NutrientIds.Fat ? 9 : 4));
+        if (macros.Count == 0 || kcalNeeded <= kcalLeft * (1 + p.CalorieSlackPct)) return null;
+        var parts = macros.Select(n => $"{Math.Round(n.Remaining):0} g {NutrientCatalog.Get(n.NutrientId).Name.ToLowerInvariant()}").ToList();
+        var list = parts.Count == 1 ? parts[0] : $"{string.Join(", ", parts[..^1])} and {parts[^1]}";
+        var first = macros.Any(n => n.NutrientId == NutrientIds.Protein) ? "ideas put protein first" : "ideas cover what they can";
+        return $"{Math.Round(kcalLeft):0} kcal can't cover {list} (about {Math.Round(kcalNeeded / 10) * 10:0} kcal), so {first}.";
     }
 
     // ── Needs ──────────────────────────────────────────────────────────────────────────────────────
@@ -175,8 +196,9 @@ public sealed partial class GapFillService(
 
         Add(NutrientIds.Energy, 4);
         Add(NutrientIds.Protein, policy.ProteinWeight);
-        Add(NutrientIds.Carbohydrate, policy.MacroWeight);
-        Add(NutrientIds.Fat, policy.MacroWeight);
+        // Carbs and fat follow the user's setting: shown only (protein first), goals (hit all three), or carbs as a limit.
+        Add(NutrientIds.Carbohydrate, targets.MacroStrategy == MacroStrategy.AllMacros ? policy.AllMacrosWeight : policy.MacroWeight);
+        Add(NutrientIds.Fat, targets.MacroStrategy == MacroStrategy.AllMacros ? policy.AllMacrosWeight : policy.MacroWeight);
         if (includeMicros)
         {
             foreach (var id in targets.EffectiveFocusNutrients.Distinct())
@@ -325,7 +347,8 @@ public sealed partial class GapFillService(
             }
         }
         return new GapCandidate($"f:{food.Id}", ItemKind.Food, food.Id, null, food.DisplayName, role, group, origin, food.NutrientsFor(portion.Grams),
-            portion.Grams, food.BaseUnit, portion.Label, portion.Countable, maxMultiple, familiarity, slots);
+            portion.Grams, food.BaseUnit, portion.Label, portion.Countable, maxMultiple, familiarity, slots,
+            Weighable: !food.IsVolume && GapRoles.IsWeighed(group, food.Name));
     }
 
     public sealed record ChosenPortion(double Grams, string Label, bool Countable);
@@ -441,6 +464,8 @@ public sealed partial class GapFillService(
     /// <summary>"1½ servings (1 cup)" for a recipe, "2 × 1 medium (118 g)" for a food.</summary>
     private static string PortionText(GapSuggestionItem i)
     {
+        // A round weight: "2 oz (57 g)".
+        if (i.ByWeight) return $"{Math.Round(i.Amount / 28.3495, 1):0.#} oz ({Math.Round(i.Amount):0} g)";
         if (i.Multiple == 1) return i.Candidate.PortionLabel;
         const string one = "1 serving";
         if (i.Candidate.IsRecipe && i.Candidate.PortionLabel.StartsWith(one, StringComparison.Ordinal))

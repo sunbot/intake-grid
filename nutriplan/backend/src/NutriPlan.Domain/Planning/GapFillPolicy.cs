@@ -33,6 +33,13 @@ public sealed class GapFillPolicy
     /// <summary>A food portion lighter than this isn't a serving (a teaspoon of something), so the food can't be suggested.</summary>
     public double MinPortionGrams { get; set; } = 15;
     public double MaxPortionGrams { get; set; } = 400;
+    /// <summary>
+    /// Foods people weigh (meat, fish, poultry, cheese) may also be suggested on their own by weight, in steps of this many
+    /// grams (1 oz), up to <see cref="MaxWeighedSteps"/>. Nutrition still comes from the food per gram: only the amount is a
+    /// round weight instead of a household portion (owner decision 2026-12-07).
+    /// </summary>
+    public double WeighedStepGrams { get; set; } = 28.35;
+    public int MaxWeighedSteps { get; set; } = 6;
 
     // ── Needs ───────────────────────────────────────────────────────────────────────────────────────
     /// <summary>A goal counts as a gap only when at least this share of its daily target is still missing.</summary>
@@ -56,6 +63,13 @@ public sealed class GapFillPolicy
     public double MicronutrientWeight { get; set; } = 0.5;
     /// <summary>Carbs and fat are shown but not chased by default (0): the gaps worth filling are protein, fiber and micronutrients.</summary>
     public double MacroWeight { get; set; } = 0;
+    /// <summary>With "Hit all three" (<see cref="MacroStrategy.AllMacros"/>), carbs and fat are goals of this weight (after protein and fiber).</summary>
+    public double AllMacrosWeight { get; set; } = 0.6;
+    /// <summary>
+    /// When carbs or fat are goals, an idea that adds more of one than is still needed loses this weight × the calories of the
+    /// excess ÷ the calories left. Ranking only: it never hides an idea.
+    /// </summary>
+    public double MacroOvershootWeight { get; set; } = 0.5;
     /// <summary>The score is the coverage of the few most important open needs, so many small gaps don't dilute it.</summary>
     public int ScoreNeedsConsidered { get; set; } = 3;
     /// <summary>A suggestion must cover at least this much of those needs (0–1+) to be shown at all.</summary>

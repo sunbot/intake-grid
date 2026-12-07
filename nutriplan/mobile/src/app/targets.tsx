@@ -5,6 +5,7 @@ import type { Targets } from '@/api/types';
 import { AppCard, AppText, EmptyState, FilterChip, PrimaryButton, Skeleton, useSnackbar } from '@/components/ds';
 import { CloudOff, Star } from '@/components/ds/icons';
 import { exampleText, rangeText } from '@/features/targets/budgetPreview';
+import { MACRO_STRATEGIES, explainMacroStrategy, macroStrategyOf } from '@/features/targets/macroStrategy';
 import { useDebounced } from '@/lib/useDebounced';
 import { useTheme } from '@/theme/ThemeProvider';
 
@@ -47,6 +48,7 @@ function TargetsForm({ t: targets }: { t: Targets }) {
   const update = useUpdateTargets();
   const [form, setForm] = useState({ calories: String(targets.calories), protein: String(targets.proteinGrams), carbs: String(targets.carbGrams), fat: String(targets.fatGrams) });
   const [mode, setMode] = useState<'Daily' | 'Weekly'>(targets.budgetMode);
+  const [macros, setMacros] = useState(() => macroStrategyOf(targets.macroStrategy));
   const [weekStart, setWeekStart] = useState(targets.weekStartsOn);
   const [adjust, setAdjust] = useState(targets.maxDailyAdjustment);
   const [micro, setMicro] = useState<Record<number, string>>({});
@@ -65,7 +67,7 @@ function TargetsForm({ t: targets }: { t: Targets }) {
     try {
       await update.mutateAsync({
         calories: Number(form.calories), proteinGrams: Number(form.protein), carbGrams: Number(form.carbs), fatGrams: Number(form.fat),
-        budgetMode: mode, weekStartsOn: weekStart, maxDailyAdjustment: adjust, nutrientOverrides: overrides, focusNutrients: [...focus],
+        budgetMode: mode, macroStrategy: macros, weekStartsOn: weekStart, maxDailyAdjustment: adjust, nutrientOverrides: overrides, focusNutrients: [...focus],
       });
       setMicro({});
       snackbar({ message: 'Targets saved' });
@@ -87,6 +89,13 @@ function TargetsForm({ t: targets }: { t: Targets }) {
         <AppText variant="secondary" tone={mismatch ? 'warning' : 'muted'} numeric>
           Macros add up to {Math.round(macroKcal)} kcal{mismatch ? ' — not matching your calorie target' : ''}.
         </AppText>
+        <View style={{ gap: t.space.xs }}>
+          <AppText variant="label" tone="secondary">Carbs and fat in Fill the Gaps</AppText>
+          <View style={{ flexDirection: 'row', gap: t.space.sm, flexWrap: 'wrap' }}>
+            {MACRO_STRATEGIES.map((m) => <FilterChip key={m.value} label={m.label} selected={macros === m.value} onPress={() => setMacros(m.value)} />)}
+          </View>
+          <AppText variant="caption" tone="muted" accessibilityLiveRegion="polite">{explainMacroStrategy(macros)}</AppText>
+        </View>
       </AppCard>
 
       <AppCard style={{ gap: t.space.md }}>

@@ -10,6 +10,17 @@ public enum BudgetMode
     Weekly,
 }
 
+/// <summary>How Fill the Gaps treats carbs and fat. Calories are always the budget and protein always a goal.</summary>
+public enum MacroStrategy
+{
+    /// <summary>Carbs and fat are shown but not chased: they mostly split the calories, so being under isn't a shortfall.</summary>
+    ProteinFirst,
+    /// <summary>Carbs and fat are goals too: ideas match the protein/carb/fat left, and adding to one already met counts against them.</summary>
+    AllMacros,
+    /// <summary>Carbs are a limit: an idea never pushes carbs past the target. Fat is shown but not chased.</summary>
+    LowCarb,
+}
+
 /// <summary>The user's daily goals. Single row for a personal app; add an owner id to go multi-user.</summary>
 public sealed class NutritionTargets : Users.IOwned
 {
@@ -22,6 +33,7 @@ public sealed class NutritionTargets : Users.IOwned
     public double FatGrams { get; set; } = 67;
     public BudgetMode BudgetMode { get; set; } = BudgetMode.Daily;
     public DayOfWeek WeekStartsOn { get; set; } = DayOfWeek.Monday;
+    public MacroStrategy MacroStrategy { get; set; } = MacroStrategy.ProteinFirst;
     /// <summary>In weekly mode, how far a single day may move from the base target (0.15 = ±15 %).</summary>
     public double MaxDailyAdjustment { get; set; } = 0.15;
     /// <summary>Overrides for micronutrient targets, by nutrient id. Unset nutrients use the catalog default.</summary>
@@ -48,7 +60,10 @@ public sealed class NutritionTargets : Users.IOwned
         _ => NutrientCatalog.Find(nutrientId)?.DefaultTarget,
     };
 
-    public TargetKind KindFor(int nutrientId) => NutrientCatalog.Find(nutrientId)?.TargetKind ?? TargetKind.Goal;
+    /// <summary>Low-carb makes the carb target a limit everywhere it's judged (Fill the Gaps, Week).</summary>
+    public TargetKind KindFor(int nutrientId) =>
+        nutrientId == NutrientIds.Carbohydrate && MacroStrategy == MacroStrategy.LowCarb ? TargetKind.Limit
+        : NutrientCatalog.Find(nutrientId)?.TargetKind ?? TargetKind.Goal;
 
     /// <summary>The daily targets as a profile (only nutrients that have a target).</summary>
     public NutrientProfile AsProfile(IEnumerable<int>? nutrientIds = null)

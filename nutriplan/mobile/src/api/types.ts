@@ -134,6 +134,9 @@ export type GapReport = {
   moreIdeas: number;
   /** Qualifying ideas skipped because they were already shown this session. */
   skippedIdeas: number;
+  /** When the protein (and carbs/fat, if chased) left need more calories than are left: which comes first. */
+  macroNote?: string | null;
+  macroStrategy?: MacroStrategy;
 };
 
 export type GroceryItem = { name: string; foodId?: string | null; totalGrams?: number | null; display: string; inPantry: boolean; usedIn: string[]; unconvertedAmounts: string[]; key: string };
@@ -234,12 +237,16 @@ export type HeatmapRow = {
 export type Heatmap = { from: string; to: string; rows: HeatmapRow[]; highlights: string[] };
 
 export type NutrientTarget = { nutrientId: number; name: string; unit: string; group: string; kind: string; target?: number | null; isCustom: boolean; isFocus: boolean };
+export type MacroStrategy = 'ProteinFirst' | 'AllMacros' | 'LowCarb';
+
 export type Targets = {
   calories: number;
   proteinGrams: number;
   carbGrams: number;
   fatGrams: number;
   budgetMode: 'Daily' | 'Weekly';
+  /** How Fill the Gaps treats carbs and fat (older APIs omit it: protein first). */
+  macroStrategy?: MacroStrategy;
   weekStartsOn: string;
   maxDailyAdjustment: number;
   nutrients: NutrientTarget[];

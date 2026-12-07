@@ -164,3 +164,39 @@ test('a food can be left out of a grouped idea: only the ticked ones are planned
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('the summary says which comes first when the macros left need more calories than are left (owner design)', async () => {
+  const ctx = await phone(b);
+  const p = await ctx.newPage();
+  const note = "108 kcal can't cover 22 g protein and 30 g carbohydrates (about 210 kcal), so ideas put protein first.";
+  const weighed = { ...ideas[2], category: 'Protein', items: [{ kind: 'Food', foodId: 'ck', recipeId: null, name: 'Chicken breast, roasted', amount: 56.7, unit: 'g', nutrition: N(94, 17.6), portion: '2 oz (57 g)' }] };
+  await mockApi(p, {
+    'GET /api/plan/gaps': () => ({ date: today(), remaining: N(108, 22, 30, 0.4), gaps: [], suggestions: [weighed], situation: 'Open', message: 'About 108 kcal left: room for a small snack.',
+      mode: 'BestMatch', availableModes: [{ mode: 'BestMatch', count: 1 }], emptyReason: null, emptyMessage: null, swaps: [], nextDay: [], dataNotes: [], moreIdeas: 0, skippedIdeas: 0,
+      macroNote: note, macroStrategy: 'AllMacros' }),
+  });
+  await p.goto(`${server.url}/gaps?date=${today()}`);
+  await p.getByText(note, { exact: true }).waitFor({ timeout: 15000 });
+  await p.getByText('2 oz (57 g)').first().waitFor();
+  await ctx.close();
+});
+
+test('carbs and fat are a saved choice on the targets screen, explained in words (owner design)', async () => {
+  const ctx = await phone(b);
+  const p = await ctx.newPage();
+  const targets = { calories: 2000, proteinGrams: 120, carbGrams: 200, fatGrams: 67, budgetMode: 'Daily', weekStartsOn: 'Monday', maxDailyAdjustment: 0.15, nutrients: [] };
+  const calls = await mockApi(p, {
+    'GET /api/targets': () => targets,
+    'PUT /api/targets': (c) => ({ ...targets, ...JSON.parse(c.body) }),
+  });
+  await p.goto(`${server.url}/targets`);
+  await p.getByText('Carbs and fat in Fill the Gaps').waitFor({ timeout: 15000 });
+  await p.getByText(/not chased/).waitFor();                                          // older server: protein first
+  await p.getByRole('button', { name: 'Low-carb' }).click();
+  await p.getByText(/carb target is a limit/).waitFor();
+  await p.getByRole('button', { name: /^Save/ }).click();
+  await p.getByText('Targets saved').waitFor();
+  const put = calls.find((c) => c.method === 'PUT' && c.path === '/api/targets');
+  assert.equal(JSON.parse(put.body).macroStrategy, 'LowCarb');
+  await ctx.close();
+});

@@ -188,6 +188,7 @@ Developed on branch `claude/nutrition-meal-planning-app-9e9qj9` (owner testing t
 - ✅ Avoid repeated suggestions where alternatives exist.
 - ✅ Never invent serving sizes or nutrition values.
 - ✅ Owner feedback 2026-12-07: a lean protein food alone (labelled Protein) when no meal fits; leave a food out of a grouped idea (checkboxes).
+- ✅ Owner design 2026-12-07: carbs and fat setting (Protein first / Hit all three / Low-carb); meat, fish, poultry and cheese offered by weight (whole ounces) when alone; a note when the macros left can't all fit in the calories left.
 
 ## Phase 5 — Ask Assistant Improvements · High · In Progress
 

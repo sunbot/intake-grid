@@ -21,7 +21,8 @@ combined, and a nutrient absent from the logged foods looked like a deficiency.
    worse) and familiar foods that are real sources of what ran short, to plan for tomorrow.
 2. **Needs.** Goals (protein, fiber, vitamins, minerals) that are still at least 10 % short; limits (sodium, saturated
    fat, added sugar) are constraints. A nutrient is judged only if it is listed for at least 80 % of the day's logged
-   calories; otherwise it is not called a gap, not ranked on and not claimed. Carbs and fat are shown but not chased.
+   calories; otherwise it is not called a gap, not ranked on and not claimed. Carbs and fat follow your setting (see
+   "Carbs and fat" below); by default they are shown but not chased.
 3. **Candidates**, each with a role (meal / main / side / snack / ingredient) and **real portions only**: saved
    recipes with full nutrition (one serving), pantry foods (never more than you have), foods you log (your usual
    amount) and a short list of everyday staples (always included, ranked below what you know, so every filter offers more
@@ -42,6 +43,11 @@ combined, and a nutrient absent from the logged foods looked like a deficiency.
    (under `MinMealKcal`), a main food whose protein supplies at least `LeanProteinKcalShare` (40 %) of its calories (chicken
    breast, canned tuna, salmon; not 80/20 ground beef) may be suggested alone, labelled **Protein**, in its real portions
    (e.g. ½ can of tuna, ~96 kcal and ~21 g protein). It uses the snack calorie window and isn't offered under "Quick snack".
+   **By weight** (owner decision 2026-12-07): foods people weigh (meat, fish, poultry, and cheese other than cottage, cream
+   cheese or ricotta; `GapRoles.IsWeighed`) offered on their own may also be sized in whole ounces, 1-6 oz
+   (`WeighedStepGrams`, `MaxWeighedSteps`), shown as "2 oz (57 g)". Nutrition is the food's own per-gram data; only the
+   amount is a round weight. Never in combinations, never more than the pantry holds, never for recipes or drinks. On the
+   owner's day (108 kcal left) half a chicken breast (~116 kcal) doesn't fit; 2 oz (~94 kcal, ~18 g protein) does.
 5. **Hard constraints:** inside the calorie window for its category (snack 80-300, side 40-300, meal 250-900 kcal,
    never more than 5 % over what's left); an exceeded limit is never pushed further (a food with an unknown value for
    a nearly used-up limit is skipped); every item covers at least 10 % of an open need (judged against the share of the
@@ -62,6 +68,26 @@ combined, and a nutrient absent from the logged foods looked like a deficiency.
    only modes that have results; an empty selected mode returns a reason (`NoPantry`, `NoRecipes`, `NoRoomForMeal`, ...).
 8. **Explanations** (`reasons`, `effects`) are generated from the calculated amounts ("Adds about 18 g protein (32 g
    still needed)"), only for nutrients the suggestion really contributes to.
+
+## Carbs and fat
+
+Calories, protein, carbs and fat are tied (4 kcal per g of protein or carbs, 9 per g of fat), so not every macro left can
+be filled at once: on a day with 108 kcal left, 22 g of protein alone is 88 kcal. The order is fixed, never ad hoc:
+calories are always the budget, protein always a goal, and carbs and fat follow a setting on the targets screen
+(`NutritionTargets.MacroStrategy`, saved per user):
+
+- **Protein first** (default): carbs and fat are shown but not chased (weight `MacroWeight`, 0). Being under them is just
+  how the calories split, not a shortfall.
+- **Hit all three:** carbs and fat are goals (weight `AllMacrosWeight`, 0.6: after protein 1.0 and fiber 0.8, before
+  starred vitamins and minerals 0.5). An idea that adds carbs or fat beyond what's still needed loses
+  `MacroOvershootWeight` × the excess calories ÷ the calories left (ranking only): on a day 3 g over on carbs, yogurt
+  ranks below tuna.
+- **Low-carb:** the carb target is a limit (`KindFor`), so the usual limit rule applies: an idea never pushes carbs past
+  it (at most 2 % of the target once over). The Week heatmap reads carbs as a limit too. Fat is not chased.
+
+When the protein left (and carbs and fat, if chased) needs more calories than are left, the summary says so and which
+comes first (`GapFillService.MacroNote`): "108 kcal can't cover 22 g protein and 30 g carbohydrates (about 210 kcal),
+so ideas put protein first."
 
 ## Show different ideas
 

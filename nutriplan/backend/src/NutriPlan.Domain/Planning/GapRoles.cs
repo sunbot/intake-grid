@@ -129,4 +129,9 @@ public static partial class GapRoles
     [GeneratedRegex(@"\b(salad|side|vegetable|slaw)\b")] private static partial Regex SideWords();
     [GeneratedRegex(@"\b(snack|appetizer|dip|dessert|cookie|treat|bar|smoothie|drink|beverage|breakfast bar|muffin)s?\b")] private static partial Regex SnackWords();
     [GeneratedRegex(@"\b(breakfast|lunch|dinner|main|entree|entrée|soup|stew|casserole|bowl|supper|pasta|curry|stir.?fry)s?\b")] private static partial Regex MealWords();
+
+    /// <summary>Foods people weigh rather than count: meat, fish, poultry, and cheese (not cottage cheese, which is spooned).</summary>
+    public static bool IsWeighed(FoodGroup group, string name) =>
+        group == FoodGroup.Protein && !Regex.IsMatch(name, @"\b(tofu|tempeh)\b", RegexOptions.IgnoreCase)
+        || group == FoodGroup.Dairy && Regex.IsMatch(name, @"\bcheese\b", RegexOptions.IgnoreCase) && !Regex.IsMatch(name, @"\b(cottage|cream cheese|ricotta)\b", RegexOptions.IgnoreCase);
 }

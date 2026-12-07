@@ -10,12 +10,12 @@ public sealed record NutrientTargetDto(int NutrientId, string Name, string Unit,
 public sealed record TargetsDto(
     double Calories, double ProteinGrams, double CarbGrams, double FatGrams,
     string BudgetMode, string WeekStartsOn, double MaxDailyAdjustment,
-    IReadOnlyList<NutrientTargetDto> Nutrients);
+    IReadOnlyList<NutrientTargetDto> Nutrients, string MacroStrategy = "ProteinFirst");
 
 public sealed record UpdateTargetsRequest(
     double? Calories, double? ProteinGrams, double? CarbGrams, double? FatGrams,
     BudgetMode? BudgetMode, DayOfWeek? WeekStartsOn, double? MaxDailyAdjustment,
-    Dictionary<int, double?>? NutrientOverrides, List<int>? FocusNutrients);
+    Dictionary<int, double?>? NutrientOverrides, List<int>? FocusNutrients, MacroStrategy? MacroStrategy = null);
 
 public sealed class TargetsService(ITargetsRepository repo, IUnitOfWork uow)
 {
@@ -30,6 +30,7 @@ public sealed class TargetsService(ITargetsRepository repo, IUnitOfWork uow)
         if (r.FatGrams is { } f) t.FatGrams = Positive(f, "Fat");
         if (r.BudgetMode is { } mode) t.BudgetMode = mode;
         if (r.WeekStartsOn is { } day) t.WeekStartsOn = day;
+        if (r.MacroStrategy is { } macros) t.MacroStrategy = Enum.IsDefined(macros) ? macros : throw new ValidationException("Unknown carbs and fat setting.");
         if (r.MaxDailyAdjustment is { } adj) t.MaxDailyAdjustment = Math.Clamp(adj, 0, 0.5);
         if (r.NutrientOverrides is not null)
         {
@@ -56,9 +57,9 @@ public sealed class TargetsService(ITargetsRepository repo, IUnitOfWork uow)
     {
         var focus = t.EffectiveFocusNutrients.ToHashSet();
         var nutrients = NutrientCatalog.All.OrderBy(n => n.DisplayOrder).Select(n => new NutrientTargetDto(
-            n.Id, n.Name, n.Unit, n.Group.ToString(), n.TargetKind.ToString(), t.TargetFor(n.Id),
+            n.Id, n.Name, n.Unit, n.Group.ToString(), t.KindFor(n.Id).ToString(), t.TargetFor(n.Id),
             t.NutrientOverrides.ContainsKey(n.Id), focus.Contains(n.Id))).ToList();
         return new TargetsDto(t.Calories, t.ProteinGrams, t.CarbGrams, t.FatGrams, t.BudgetMode.ToString(),
-            t.WeekStartsOn.ToString(), t.MaxDailyAdjustment, nutrients);
+            t.WeekStartsOn.ToString(), t.MaxDailyAdjustment, nutrients, t.MacroStrategy.ToString());
     }
 }

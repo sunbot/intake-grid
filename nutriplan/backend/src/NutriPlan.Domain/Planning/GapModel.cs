@@ -42,12 +42,14 @@ public sealed record GapCandidate(
     bool Countable = false,
     double MaxMultiple = double.MaxValue,
     int Familiarity = 0,
-    IReadOnlySet<MealSlot>? Slots = null)
+    IReadOnlySet<MealSlot>? Slots = null,
+    bool Weighable = false)
 {
     public bool IsRecipe => Kind == ItemKind.Recipe;
 }
 
-public sealed record GapSuggestionItem(GapCandidate Candidate, double Multiple)
+/// <param name="ByWeight">The amount is a round weight (2 oz), not a multiple of the food's portion.</param>
+public sealed record GapSuggestionItem(GapCandidate Candidate, double Multiple, bool ByWeight = false)
 {
     public double Amount => Multiple * Candidate.PortionAmount;
     public NutrientProfile Nutrients => Candidate.PerPortion.Scale(Multiple);

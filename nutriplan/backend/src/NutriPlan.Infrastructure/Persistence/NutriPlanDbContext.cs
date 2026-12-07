@@ -152,6 +152,7 @@ public sealed class NutriPlanDbContext(DbContextOptions<NutriPlanDbContext> opti
             e.HasQueryFilter(x => x.OwnerId == CurrentOwner);
             e.Property(x => x.BudgetMode).HasConversion<string>().HasMaxLength(16);
             e.Property(x => x.WeekStartsOn).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.MacroStrategy).HasConversion<string>().HasMaxLength(16);
             e.Property(x => x.NutrientOverrides).HasColumnType("jsonb")
                 .HasConversion(Json.Of<Dictionary<int, double>>(), Json.Comparer<Dictionary<int, double>>());
             e.Property(x => x.FocusNutrients).HasColumnType("jsonb")
