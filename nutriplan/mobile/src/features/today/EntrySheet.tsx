@@ -98,7 +98,9 @@ export function EntrySheet({ entry, draft, onDraft, onClose, onSave, onDelete, s
       title={shortName}
       // Opening the measure list scrolls inside the editor instead of pushing the header up (#52). Not re-measured when the
       // food's measures arrive: the closed picker is the same size either way, and the list may already be open by then.
-      steadyKey={`${e.id}:${showNutrition ? 'nutrition' : showIngredients ? `ingredients:${breakdown.data ? 'ready' : 'loading'}` : 'editor'}`}
+      // The nutrition view IS re-measured when its nutrient list arrives: first open measures "Loading nutrients…" (one line),
+      // which would otherwise lock the sheet short until it was closed and reopened.
+      steadyKey={`${e.id}:${showNutrition ? `nutrition:${catalog.data && !targets.isLoading ? 'ready' : 'loading'}` : showIngredients ? `ingredients:${breakdown.data ? 'ready' : 'loading'}` : 'editor'}`}
       footer={showNutrition ? <SecondaryButton label="Back to editor" onPress={() => setShowNutrition(false)} fullWidth /> : showIngredients ? <>
         {onSplit && breakdown.data && breakdown.data.lines.some((l) => l.counted) ? (
           <PrimaryButton label={confirmSplit ? 'Tap again to replace it' : 'Log as separate foods'} loading={splitting} disabled={splitting}

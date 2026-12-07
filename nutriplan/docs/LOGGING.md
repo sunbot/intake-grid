@@ -200,7 +200,8 @@ you pick one. Code: `AssistantService.EntryEditsAsync` / `MatchEntries`, `DiaryS
    light goes off. Use `chrome://inspect` → the page's console in a dev build to see the chosen camera's size and focus modes.
 4. Ask review: tap a row's checkbox to leave a food out (name struck through, totals and "Log N selected" update); TalkBack
    reads it as a checkbox "Include <food>".
-5. Recipes: search a recipe's name in Add food: it's listed under "Your recipes" with a "Your recipe" badge; log 1 serving
+5. Recipes: search a recipe's name in Add food: foods come first and a "Your recipes · N match" row sits below them (tap to open;
+   it opens by itself when nothing else matches); opened recipes carry a "Your recipe" badge; log 1 serving
    and, on a recipe with a finished volume, 1 cup; edit the logged entry between cups and servings. On a recipe, choose an
    ingredient → pick another recipe → Use as this ingredient; the line reads "Your recipe: …".
 6. Recipe editor (Phase 2): on a recipe, Ingredients → Add → search "oats" → pick cups → Add to recipe; tap the new line, change

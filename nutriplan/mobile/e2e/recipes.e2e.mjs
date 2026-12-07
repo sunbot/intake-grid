@@ -45,7 +45,7 @@ async function open(path, extra = {}) {
   return { ctx, p, calls, errors };
 }
 
-test('your recipes show first in search, marked as recipes, and log in their own measure (1 cup = half a serving)', async () => {
+test('with nothing else matching, your recipes open by themselves, marked as recipes, and log in their own measure (1 cup = half a serving)', async () => {
   const { ctx, p, calls, errors } = await open(`/food/search?date=${today()}&meal=Dinner&mode=log`, {
     'POST /api/diary/recipe': (c) => ({ id: 'd1', date: today(), meal: 'Dinner', item: { kind: 'Recipe', recipeId: 'chili', name: 'Turkey chili', quantity: 1, unit: 'cup', nutrition: N(200, 10, 15, 5) }, ...JSON.parse(c.body) }),
   });
@@ -66,6 +66,25 @@ test('your recipes show first in search, marked as recipes, and log in their own
   assert.ok(post, 'logged');
   const body = JSON.parse(post.body);
   assert.deepEqual({ recipeId: body.recipeId, amount: body.amount, unit: body.unit, servings: body.servings, meal: body.meal }, { recipeId: 'chili', amount: 1, unit: 'cup', servings: 0.5, meal: 'Dinner' });
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('foods and USDA come first; your recipes wait in one compact row below them until you open it (owner request)', async () => {
+  const sauce = { id: 'sauce', name: 'Chili sauce, red', source: 'UsdaSrLegacy', quality: 'Standard', per100g: N(80, 1.5, 17, 0.5), portions: [{ description: 'tbsp', grams: 17 }], baseUnit: 'g', measures: [] };
+  const { ctx, p, errors } = await open(`/food/search?date=${today()}&meal=Dinner&mode=log`, { 'GET /api/foods/search': () => [200, [sauce]] });
+  await p.getByRole('textbox', { name: 'Search foods and recipes' }).fill('chili');
+  const foodRow = p.getByRole('button', { name: /^Chili sauce, red/ });
+  await foodRow.waitFor({ timeout: 15000 });
+  const recipesRow = p.getByRole('button', { name: /^Your recipes · 2 match: Chili pasta bake, Turkey chili\. Show your recipes/ });
+  await recipesRow.waitFor();
+  // The recipes are not listed yet, and the row sits below the foods.
+  assert.equal(await p.getByRole('button', { name: /^Turkey chili\. per serving/ }).count(), 0);
+  assert.ok((await recipesRow.boundingBox()).y > (await foodRow.boundingBox()).y, 'recipes come after the foods');
+  await recipesRow.click();
+  await p.getByRole('button', { name: /^Turkey chili\. per serving · makes 4: 400 calories.*Your recipe/ }).waitFor();
+  await p.getByRole('button', { name: 'Your recipes. Tap to hide' }).click();
+  await p.getByRole('button', { name: /Show your recipes/ }).waitFor();
   assert.deepEqual(errors, []);
   await ctx.close();
 });

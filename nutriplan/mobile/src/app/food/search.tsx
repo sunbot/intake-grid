@@ -1,19 +1,20 @@
 import { useState } from 'react';
-import { ActivityIndicator, ScrollView, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { addBrandedFood, useBrandedSearch, useFoodSearch, useRecipes } from '@/api/hooks';
 import type { BrandedFood } from '@/api/types';
 import { AppText, EmptyState, NO_WEB_OUTLINE, SecondaryButton, Skeleton, TextButton } from '@/components/ds';
-import { PenLine, ScanBarcode, Search } from '@/components/ds/icons';
+import { ChefHat, ChevronDown, ChevronUp, PenLine, ScanBarcode, Search } from '@/components/ds/icons';
 import { VoiceButton } from '@/components/VoiceButton';
 import { FoodResultRow } from '@/features/foods/FoodResultRow';
-import { brandedNotice, brandedRow, localRow, packagedFirst, recipeMatches, recipeRow, withoutSaved } from '@/features/foods/foodRows';
+import { brandedNotice, brandedRow, localRow, packagedFirst, recipeMatches, recipeRow, recipeSection, withoutSaved } from '@/features/foods/foodRows';
 import { useDebounced } from '@/lib/useDebounced';
 import { useTheme } from '@/theme/ThemeProvider';
 
 /**
- * Type or speak a food or one of your recipes. Your recipes come first (marked "Your recipe"), then your foods and USDA's
- * generic foods, immediately; packaged products from USDA's branded
+ * Type or speak a food or one of your recipes. Your foods and USDA's generic foods come first, immediately; your recipes
+ * wait in one compact row below them ("Your recipes · 2 match", tap to open; open by themselves when nothing else matched);
+ * packaged products from USDA's branded
  * database load in their own section once you pause typing, so the list never reshuffles under your finger and a slow
  * or unavailable USDA never blocks your own foods.
  */
@@ -33,6 +34,7 @@ export default function FoodSearch() {
   // In a recipe's ingredient search the recipe itself isn't offered (the server refuses loops either way).
   const recipes = recipeMatches(recipeText.length >= 2 ? recipeSearch.data ?? [] : [], recipeText, forRecipe ? params.recipeId : undefined);
   const RECIPES_SHOWN = 5;
+  const [recipesOpen, setRecipesOpen] = useState(false); // you opened the recipes row (stays open while you refine the search)
   const [opening, setOpening] = useState<string | null>(null);
   // A short local list keeps the packaged-products section in view; the rest is one tap away.
   const [showAll, setShowAll] = useState<string | null>(null);
@@ -59,6 +61,33 @@ export default function FoodSearch() {
   const brandFirst = showBranded && packagedFirst(settled, localFoods, branded.data?.results ?? []);
   const waitingForPause = showBranded && text.trim().length >= 3 && text !== settled;
 
+  // Foods count as "found" once your foods or (when searched) packaged products match; settled once both have answered.
+  const othersFound = localFoods.length + (showBranded ? brandedFoods.length : 0);
+  const othersSettled = !!local.data && !local.isFetching && (!showBranded || text.trim().length < 3 || ((!!branded.data || branded.isError) && !branded.isFetching && !waitingForPause));
+  const section = recipeSection(recipes, { found: othersFound, settled: othersSettled }, recipesOpen);
+  const recipesBlock = section.state === 'none' ? null : section.state === 'collapsed' ? (
+    <Pressable onPress={() => setRecipesOpen(true)} accessibilityRole="button" accessibilityState={{ expanded: false }}
+      accessibilityLabel={`${section.title}: ${section.preview}. Show your recipes`}
+      style={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: t.space.md, paddingVertical: t.space.sm, paddingHorizontal: t.space.md, borderRadius: t.radii.card, borderWidth: 1, borderColor: t.colors.border, backgroundColor: t.colors.surface }}>
+      <ChefHat size={20} strokeWidth={1.8} color={t.colors.textMuted} />
+      <View style={{ flex: 1 }}>
+        <AppText variant="bodyStrong">{section.title}</AppText>
+        <AppText variant="caption" tone="muted" numberOfLines={1}>{section.preview}</AppText>
+      </View>
+      <ChevronDown size={20} strokeWidth={1.8} color={t.colors.textMuted} />
+    </Pressable>
+  ) : (
+    <View>
+      <Pressable onPress={() => setRecipesOpen(false)} accessibilityRole="button" accessibilityState={{ expanded: true }} accessibilityLabel="Your recipes. Tap to hide"
+        style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: t.space.sm }}>
+        <AppText variant="label" tone="secondary" accessibilityRole="header" style={{ flex: 1 }}>Your recipes</AppText>
+        {othersFound > 0 ? <ChevronUp size={20} strokeWidth={1.8} color={t.colors.textMuted} /> : null}
+      </Pressable>
+      {(showAll === `r:${text}` ? recipes : recipes.slice(0, RECIPES_SHOWN)).map((r) => <FoodResultRow key={r.id} row={recipeRow(r)} onPress={() => openRecipe(r.id)} />)}
+      {showAll !== `r:${text}` && recipes.length > RECIPES_SHOWN ? <TextButton label={`Show ${recipes.length - RECIPES_SHOWN} more recipes`} onPress={() => setShowAll(`r:${text}`)} /> : null}
+    </View>
+  );
+
   return (
     <View style={{ flex: 1, backgroundColor: t.colors.background }}>
       <View style={{ padding: t.screenPadding, paddingBottom: t.space.sm, gap: t.space.sm }}>
@@ -81,13 +110,6 @@ export default function FoodSearch() {
       </View>
 
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: t.screenPadding, paddingBottom: t.space.huge, gap: t.space.lg }}>
-        {recipes.length > 0 ? (
-          <View>
-            <AppText variant="label" tone="secondary" accessibilityRole="header" style={{ paddingVertical: t.space.sm }}>Your recipes</AppText>
-            {(showAll === `r:${text}` ? recipes : recipes.slice(0, RECIPES_SHOWN)).map((r) => <FoodResultRow key={r.id} row={recipeRow(r)} onPress={() => openRecipe(r.id)} />)}
-            {showAll !== `r:${text}` && recipes.length > RECIPES_SHOWN ? <TextButton label={`Show ${recipes.length - RECIPES_SHOWN} more recipes`} onPress={() => setShowAll(`r:${text}`)} /> : null}
-          </View>
-        ) : null}
         {/* Brand searches that your foods don't cover show packaged products first; everything else, your foods first. */}
         {brandFirst ? <>
         {showBranded && text.trim().length >= 3 ? (
@@ -116,6 +138,7 @@ export default function FoodSearch() {
             {!local.isFetching && local.data && localFoods.length === 0 ? <AppText variant="secondary" tone="muted" style={{ paddingVertical: t.space.sm }}>No matches in your foods.</AppText> : null}
           </View>
         )}
+        {recipesBlock}
 
         </> : <>
         {text.trim().length < 2 ? (
@@ -129,6 +152,7 @@ export default function FoodSearch() {
             {!local.isFetching && local.data && localFoods.length === 0 ? <AppText variant="secondary" tone="muted" style={{ paddingVertical: t.space.sm }}>No matches in your foods.</AppText> : null}
           </View>
         )}
+        {recipesBlock}
 
         {showBranded && text.trim().length >= 3 ? (
           <View>

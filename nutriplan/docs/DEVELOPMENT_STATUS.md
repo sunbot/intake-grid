@@ -113,3 +113,7 @@ stands right now.
   three; Low-carb, carbs as a limit). Additive migration `MacroStrategy` (new `targets.macro_strategy` column, default
   ProteinFirst; rollback drops the column). Meat, fish, poultry and cheese offered alone can be sized by weight (1-6 oz);
   the summary says when the macros left need more calories than are left.
+- 2026-12-07 — Owner reports: (1) the nutrition view on a logged food opened short the first time (the sheet locked the height
+  it had while "Loading nutrients…" showed); it now re-measures when the nutrient list arrives, with a regression test that
+  fails without the fix. (2) Search: foods and USDA first; your recipes in one compact "Your recipes · N match" row below,
+  opening on tap or by themselves when nothing else matches.

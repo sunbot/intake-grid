@@ -64,8 +64,11 @@ it), and a line that is another of your recipes is expanded into that recipe's o
 
 ## App
 
-- Search (`app/food/search.tsx`) lists **Your recipes** first, each marked "Your recipe" (chef-hat badge), then foods. In a
-  recipe's ingredient search the recipe itself isn't offered.
+- Search (`app/food/search.tsx`) lists your foods and USDA first. Your recipes wait in one compact row under them ("Your
+  recipes · 2 match", with the first names; tap to open, tap again to hide), each marked "Your recipe" (chef-hat badge) once
+  open. The row opens by itself when nothing else matched (once your foods and USDA have answered, so the list doesn't shift
+  under your finger). Owner request 2026-12-07; logic in `recipeSection` (`features/foods/foodRows.ts`). In a recipe's
+  ingredient search the recipe itself isn't offered.
 - `app/recipe/amount.tsx` picks how much of a recipe: log, plan, or "Use as this ingredient".
 - On a recipe, a nested line reads "Your recipe: Sauce · 2 servings (500 g)"; its sheet offers Change amount / Open this
   recipe; the recipe it's in is listed under "Used in".

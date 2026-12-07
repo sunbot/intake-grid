@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { BrandedFood, Food, Nutrition, RecipeSummary } from '../../api/types';
-import { brandedNotice, brandedRow, localRow, packagedFirst, recipeMatches, recipeRow, rowLabel, withoutSaved } from './foodRows.ts';
+import { brandedNotice, brandedRow, localRow, packagedFirst, recipeMatches, recipeRow, recipeSection, rowLabel, withoutSaved } from './foodRows.ts';
 
 const n = (calories: number, protein: number, carbs: number, fat: number, withKcal = true): Nutrition =>
   ({ calories, protein, carbs, fat, fiber: 0, nutrients: withKcal ? { '1008': calories, '1003': protein } : { '1003': protein } });
@@ -115,4 +115,19 @@ test('a recipe found through an ingredient says so, and name matches come first 
   const chili = { ...base, id: 'c', name: 'Smoky Chipotle Beef Chili', matchedOn: 'Ingredient' as const, matchedText: '1 tbsp apple cider vinegar' };
   const pie = { ...base, id: 'p', name: 'Grandma’s apple pie' };
   assert.deepEqual(recipeMatches([chili, pie], 'apple').map((r) => r.id), ['p', 'c']);
+});
+
+test('your recipes sit in one compact row under the foods, and open only when asked or when nothing else matched', () => {
+  const list = [recipe({ id: 'a', name: 'Turkey chili' }), recipe({ id: 'b', name: 'Turkey burgers' }), recipe({ id: 'c', name: 'Turkey soup' })];
+  assert.deepEqual(recipeSection([], { found: 0, settled: true }, false), { state: 'none' });
+  // Foods found: collapsed, naming the first two so you can see at a glance whether yours is there.
+  assert.deepEqual(recipeSection(list, { found: 5, settled: true }, false),
+    { state: 'collapsed', title: 'Your recipes · 3 match', preview: 'Turkey chili, Turkey burgers +1 more' });
+  assert.deepEqual(recipeSection(list.slice(0, 1), { found: 5, settled: true }, false),
+    { state: 'collapsed', title: 'Your recipes · 1 match', preview: 'Turkey chili' });
+  // Opened by you (stays open), or nothing else matched.
+  assert.deepEqual(recipeSection(list, { found: 5, settled: true }, true), { state: 'open' });
+  assert.deepEqual(recipeSection(list, { found: 0, settled: true }, false), { state: 'open' });
+  // Foods still loading: never jump open (and back) while you look.
+  assert.equal(recipeSection(list, { found: 0, settled: false }, false).state, 'collapsed');
 });

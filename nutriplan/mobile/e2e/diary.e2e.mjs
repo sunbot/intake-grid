@@ -15,6 +15,9 @@ const almonds = { id: 'f1', name: 'Nuts, almonds', source: 'UsdaSrLegacy', quali
   measures: [{ unit: 'almond', label: 'almond', plural: 'almonds', base: 1.2, kind: 'Count', source: 'almond', countable: true }, { unit: 'cup', label: 'cup', plural: 'cups', base: 143, kind: 'Volume', source: 'cup, whole', countable: false },
     { unit: 'g', label: 'g', plural: 'g', base: 1, kind: 'Mass', source: null, countable: false }, { unit: 'oz', label: 'oz', plural: 'oz', base: 28.349523, kind: 'Mass', source: null, countable: false }] };
 
+/** Milliseconds the nutrient list takes to arrive (0 = at once). */
+let catalogDelay = 0;
+
 async function openToday(totals, food = almonds, clear = () => [204], initialEntries = [almondsEntry, yogurtEntry], moveStatus = 200, deleteMany = () => [204]) {
   const ctx = await phone(b);
   const p = await ctx.newPage();
@@ -26,13 +29,13 @@ async function openToday(totals, food = almonds, clear = () => [204], initialEnt
     'GET /api/diary/': (c) => day(currentEntries.filter((e) => !e.date || c.path.endsWith(e.date)), totals),
     'GET /api/targets': () => ({ ...TARGETS, nutrients: [{ nutrientId: 1003, name: 'Protein', unit: 'g', group: 'Macronutrient', kind: 'Goal', target: 50, isCustom: false, isFocus: true }] }),
     'GET /api/foods/f1': () => food,
-    'GET /api/nutrients': () => [200, [
+    'GET /api/nutrients': async () => { if (catalogDelay) await new Promise((r) => setTimeout(r, catalogDelay)); return [200, [
       { id: 1008, name: 'Energy', unit: 'kcal', group: 'Energy', displayOrder: 0 },
       { id: 1003, name: 'Protein', unit: 'g', group: 'Macronutrient', displayOrder: 10 },
       { id: 1103, name: 'Selenium', unit: 'µg', group: 'Mineral', displayOrder: 68 },
       { id: 1162, name: 'Vitamin C', unit: 'mg', group: 'Vitamin', displayOrder: 71 },
       { id: 1114, name: 'Vitamin D', unit: 'µg', group: 'Vitamin', displayOrder: 72 },
-    ]],
+    ]]; },
     'PATCH /api/diary/e1': (c) => { const body = JSON.parse(c.body); return { ...almondsEntry, item: { ...almondsEntry.item, quantity: body.amount, unit: body.unit } }; },
     'POST /api/diary/move': (c) => {
       if (moveStatus !== 200) return [moveStatus, { title: 'Could not move entries' }];
@@ -114,6 +117,28 @@ test('nutrition view shows the saved snapshot, preserves a quantity draft and ne
   assert.equal(calls.filter((c) => c.method === 'PATCH').length, 0);
   assert.deepEqual(errors, []);
   await ctx.close();
+});
+
+test('the nutrition view fills the sheet on the very first open, even when the nutrient list is slow to arrive (owner report)', async () => {
+  catalogDelay = 1500;
+  try {
+    const { ctx, p, row, errors } = await openToday();
+    await row.tap();
+    await p.getByRole('textbox', { name: 'Amount' }).waitFor();
+    await p.getByRole('button', { name: 'View nutrition' }).click();
+    await p.getByText('Loading nutrients…').waitFor();
+    const sheet = p.getByTestId('bottom-sheet').first();
+    await p.waitForTimeout(400);
+    const loading = (await sheet.boundingBox()).height;
+    await p.getByText('Not reported').waitFor({ timeout: 10000 });
+    await p.waitForTimeout(300);
+    const box = await sheet.boundingBox();
+    assert.ok(box.height > loading + 60, `the sheet grows to its content (${Math.round(loading)} -> ${Math.round(box.height)} px) instead of staying at the loading height`);
+    const last = await p.getByText('Not reported').boundingBox();
+    assert.ok(last.y + last.height <= box.y + box.height + 1, 'the last nutrient row is inside the sheet, not cut off');
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  } finally { catalogDelay = 0; }
 });
 
 test('tapping a logged food opens the editor, and saving sends the new amount in the chosen measure', async () => {

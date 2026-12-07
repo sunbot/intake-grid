@@ -135,3 +135,27 @@ export function recipeMatches(recipes: RecipeSummary[], text: string, exceptId?:
     .sort((a, b) => Number(b.byName) - Number(a.byName) || Number(b.starts) - Number(a.starts) || a.i - b.i)
     .map((x) => x.r);
 }
+
+/**
+ * How "Your recipes" shows in search (owner request 2026-12-07: foods and USDA first, recipes only as needed).
+ * - none: no recipe matches.
+ * - collapsed: one compact row under the foods ("Your recipes · 2 match", with their names); tap to open it.
+ * - open: the recipes are listed. Chosen by you, or automatically when nothing else matched (so a recipe only you have is
+ *   never a tap away), but never while the foods are still loading, so the list doesn't reshuffle under your finger.
+ */
+export type RecipeSection =
+  | { state: 'none' }
+  | { state: 'collapsed'; title: string; preview: string }
+  | { state: 'open' };
+
+export function recipeSection(recipes: RecipeSummary[], others: { found: number; settled: boolean }, openedByYou: boolean): RecipeSection {
+  if (recipes.length === 0) return { state: 'none' };
+  if (openedByYou || (others.settled && others.found === 0)) return { state: 'open' };
+  const names = recipes.slice(0, 2).map((r) => r.name);
+  const more = recipes.length - names.length;
+  return {
+    state: 'collapsed',
+    title: `Your recipes · ${recipes.length} match`,
+    preview: more > 0 ? `${names.join(', ')} +${more} more` : names.join(', '),
+  };
+}
