@@ -105,3 +105,22 @@ test('data limitations collapse to one notice and a card shows its essentials, k
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('calories and macros left stay in view while scrolling the ideas (Phase 4)', async () => {
+  const { ctx, p, errors } = await openGaps();
+  const left = p.getByText('900 kcal left', { exact: true });
+  assert.equal(await left.count(), 1, 'at the top only the summary card shows it');
+  await p.mouse.move(200, 500);
+  await p.mouse.wheel(0, 900);
+  await p.waitForFunction(() => [...document.querySelectorAll('*')].filter((e) => e.children.length === 0 && e.textContent === '900 kcal left').length === 2, null, { timeout: 5000 });
+  const bar = await left.last().boundingBox();
+  assert.ok(bar && bar.y >= 0 && bar.y < 120, `bar at the top, under the header (y=${bar?.y})`);
+  await p.mouse.wheel(0, 400);
+  await p.waitForTimeout(300);
+  assert.equal((await left.last().boundingBox())?.y, bar.y, 'it stays put while the ideas scroll');
+  assert.equal(await visible(p.getByText('protein 50 g left').last()), true);
+  await p.mouse.wheel(0, -2000);
+  await p.waitForFunction(() => [...document.querySelectorAll('*')].filter((e) => e.children.length === 0 && e.textContent === '900 kcal left').length === 1, null, { timeout: 5000 });
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

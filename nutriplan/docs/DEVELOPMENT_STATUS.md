@@ -101,3 +101,5 @@ stands right now.
   never the only signal. Needs a new APK to see on Android.
 - 2026-12-06 — `NutriPlan folate backfill` workflow (manual only; dry run unless "apply" is ticked) so the approved folate
   backfill can run against production from GitHub Actions; needs the repository secret `NUTRIPLAN_DATABASE_URL`.
+- 2026-12-07 — Phase 4: Fill the Gaps keeps calories and macros left in view (compact bar pinned under the header once the
+  summary card scrolls away; `showTargetsBar`, unit + browser tests).

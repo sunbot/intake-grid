@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { calorieHeadline, effectLine, emptyCopy, fmtAmount, fmtInt, macroText, modeChips, planPayload, shortOn, suggestionId } from './gapView.ts';
+import { calorieHeadline, effectLine, emptyCopy, fmtAmount, fmtInt, macroText, modeChips, planPayload, shortOn, showTargetsBar, suggestionId } from './gapView.ts';
 
 test('an overage is stated with its amount, never shown as zero left', () => {
   assert.deepEqual(calorieHeadline(-1214, 'Over'), { text: '1,214 kcal over', over: true });
@@ -107,4 +107,11 @@ test('a collapsed card shows two gap improvements and never hides a caution (#87
   assert.deepEqual(compactReasons([r('gap', 'fiber'), r('pacing', 'Uses 80% of your remaining calories but only 10% of the 115 g protein still needed')], false).shown.map((x) => x.code),
     ['gap', 'pacing'], 'the protein trade-off is always explained');
   assert.equal(compactReasons([r('protein', 'Adds 30 g protein')], true).more, true, 'nutrient effects are details');
+});
+
+test('the targets bar appears only after the summary card has scrolled away', () => {
+  assert.equal(showTargetsBar(0, 320), false);
+  assert.equal(showTargetsBar(319, 320), false);
+  assert.equal(showTargetsBar(320, 320), true);
+  assert.equal(showTargetsBar(900, 0), false);
 });

@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { ScrollView, View, type ScrollViewInstance } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useGaps, useLogFoods, useLogRecipe, usePlanMutations } from '@/api/hooks';
-import type { GapItem, GapMode, GapSuggestion, GapSwap, GapTip, GapTipItem } from '@/api/types';
+import type { GapItem, GapMode, GapReport, GapSuggestion, GapSwap, GapTip, GapTipItem } from '@/api/types';
 import { AppCard, AppText, Badge, EmptyState, FilterChip, PrimaryButton, SecondaryButton, Skeleton, TextButton, useSnackbar } from '@/components/ds';
 import { ArrowLeftRight, CalendarClock, CalendarPlus, Check, CircleAlert, CircleCheck, CloudOff, Info, RefreshCw, Sparkles } from '@/components/ds/icons';
-import { calorieHeadline, compactReasons, effectLine, isCaution, emptyCopy, fmtAmount, MODE_LABEL, macroText, modeChips, originBadges, planPayload, rotationState, shortOn, skipShown, skippedFor, suggestionId, withSkipped, type SkippedByMode } from '@/features/gaps/gapView';
+import { calorieHeadline, compactReasons, effectLine, isCaution, emptyCopy, fmtAmount, MODE_LABEL, macroText, modeChips, originBadges, planPayload, rotationState, shortOn, showTargetsBar, skipShown, skippedFor, suggestionId, withSkipped, type SkippedByMode } from '@/features/gaps/gapView';
 import { friendlyFoodName } from '@/lib/foodName';
 import { addDays, dayLabel, mealForNow, meals, type Meal, today } from '@/lib/format';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -42,6 +42,9 @@ export default function GapsScreen() {
   const scrolledTo = useRef<string | null>(null);
   const scroll = useRef<ScrollViewInstance>(null);
   const ideasY = useRef(0);
+  // The summary card's bottom edge: past it, a compact bar keeps calories and macros left in view.
+  const [summaryBottom, setSummaryBottom] = useState(0);
+  const [barShown, setBarShown] = useState(false);
   const gaps = useGaps(date, mode, meal, skipped);
   const stale = gaps.isPlaceholderData;
   const plan = usePlanMutations();
@@ -119,7 +122,10 @@ export default function GapsScreen() {
   const emptyIcon = g.emptyReason === 'Over' || g.emptyReason === 'AtTarget' || g.emptyReason === 'NeedsMet' ? CircleCheck : Sparkles;
 
   return (
-    <ScrollView ref={scroll} style={[shell, stale ? { opacity: 0.7 } : null]} contentContainerStyle={page}>
+    <View style={shell}>
+    <ScrollView ref={scroll} style={[shell, stale ? { opacity: 0.7 } : null]} contentContainerStyle={page} scrollEventThrottle={32}
+      onScroll={(e) => { const show = showTargetsBar(e.nativeEvent.contentOffset.y, summaryBottom); if (show !== barShown) setBarShown(show); }}>
+      <View onLayout={(e) => { const { y, height } = e.nativeEvent.layout; setSummaryBottom(y + height); }}>
       <AppCard sheen style={{ gap: t.space.sm }}>
         <AppText variant="label" tone="muted">{(date === today() ? 'TODAY' : dayLabel(date)).toUpperCase()}</AppText>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.space.sm }}>
@@ -140,6 +146,7 @@ export default function GapsScreen() {
           </View>
         ) : null}
       </AppCard>
+      </View>
 
       {gaps.isFetching && gaps.isPlaceholderData ? <AppText variant="caption" tone="muted" accessibilityLiveRegion="polite">Updating…</AppText> : null}
 
@@ -231,6 +238,25 @@ export default function GapsScreen() {
         </View>
       ) : null}
     </ScrollView>
+    {barShown ? <TargetsBar remaining={g.remaining} situation={g.situation} /> : null}
+    </View>
+  );
+}
+
+/** Calories and macros left, pinned to the top while the ideas scroll by (the summary card has the full story). */
+function TargetsBar({ remaining, situation }: { remaining: GapReport['remaining']; situation: GapReport['situation'] }) {
+  const t = useTheme();
+  const kcal = calorieHeadline(remaining.calories, situation);
+  return (
+    <View accessibilityRole="summary" accessibilityLiveRegion="polite"
+      style={{ position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: t.screenPadding, paddingVertical: t.space.sm, gap: 2,
+        backgroundColor: t.colors.surface, borderBottomWidth: 1, borderBottomColor: t.colors.border }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.space.xs }}>
+        {kcal.over ? <Info size={16} color={t.colors.warningText} strokeWidth={2} /> : null}
+        <AppText variant="bodyStrong" numeric style={kcal.over ? { color: t.colors.warningText } : undefined}>{kcal.text}</AppText>
+      </View>
+      <Macros n={remaining} />
+    </View>
   );
 }
 

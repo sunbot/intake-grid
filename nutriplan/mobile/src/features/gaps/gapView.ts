@@ -140,3 +140,11 @@ export function compactReasons<R extends { code: string; text: string }>(reasons
   const rest = reasons.filter((r) => !shown.includes(r) && !ORIGIN_CODES.includes(r.code));
   return { shown, more: hasEffects || rest.length > 0 };
 }
+
+/**
+ * Whether the compact "what's left" bar shows: only once the summary card (whose bottom edge is at `summaryBottom` in the
+ * scroll content) has scrolled out of view, so the same numbers are never on screen twice. Unknown layout (0) never shows it.
+ */
+export function showTargetsBar(scrollY: number, summaryBottom: number): boolean {
+  return summaryBottom > 0 && scrollY >= summaryBottom;
+}
