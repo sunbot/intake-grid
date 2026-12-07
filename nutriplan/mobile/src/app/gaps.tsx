@@ -4,8 +4,8 @@ import { useLocalSearchParams } from 'expo-router';
 import { useGaps, useLogFoods, useLogRecipe, usePlanMutations } from '@/api/hooks';
 import type { GapItem, GapMode, GapReport, GapSuggestion, GapSwap, GapTip, GapTipItem } from '@/api/types';
 import { AppCard, AppText, Badge, EmptyState, FilterChip, PrimaryButton, SecondaryButton, Skeleton, TextButton, useSnackbar } from '@/components/ds';
-import { ArrowLeftRight, CalendarClock, CalendarPlus, Check, CircleAlert, CircleCheck, CloudOff, Info, RefreshCw, Sparkles } from '@/components/ds/icons';
-import { calorieHeadline, compactReasons, effectLine, isCaution, emptyCopy, fmtAmount, MODE_LABEL, macroText, modeChips, originBadges, planPayload, rotationState, shortOn, showTargetsBar, skipShown, skippedFor, suggestionId, withSkipped, type SkippedByMode } from '@/features/gaps/gapView';
+import { ArrowLeftRight, CalendarClock, CalendarPlus, Check, CircleAlert, CircleCheck, CircleDashed, CloudOff, Info, RefreshCw, Sparkles } from '@/components/ds/icons';
+import { calorieHeadline, compactReasons, effectLine, isCaution, emptyCopy, fmtAmount, MODE_LABEL, macroText, modeChips, originBadges, planPayload, listShort, rotationState, shortOn, unsureOn, showTargetsBar, skipShown, skippedFor, suggestionId, withSkipped, type SkippedByMode } from '@/features/gaps/gapView';
 import { friendlyFoodName } from '@/lib/foodName';
 import { addDays, dayLabel, mealForNow, meals, type Meal, today } from '@/lib/format';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -70,6 +70,7 @@ export default function GapsScreen() {
   const g = gaps.data;
   const kcalHeadline = calorieHeadline(g.remaining.calories, g.situation);
   const short = shortOn(g.gaps);
+  const unsure = unsureOn(g.gaps);
   const chips = modeChips(g.availableModes, mode);
   const showMeal = g.suggestions.length > 0 || g.nextDay.length > 0;
   const tomorrow = addDays(date, 1);
@@ -134,7 +135,15 @@ export default function GapsScreen() {
         </View>
         <AppText variant="body" tone="secondary" accessibilityLiveRegion="polite">{g.message}</AppText>
         <Macros n={g.remaining} />
-        {short.length && g.situation !== 'Over' ? <AppText variant="caption" tone="muted">Short on {short.slice(0, 4).join(', ')}{short.length > 4 ? ` and ${short.length - 4} more` : ''}.</AppText> : null}
+        {short.length && g.situation !== 'Over' ? <AppText variant="caption" tone="muted">Short on {listShort(short)}.</AppText> : null}
+        {unsure.length && g.situation !== 'Over' ? (
+          <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: t.space.xs }}>
+            <CircleDashed size={14} color={t.colors.textMuted} strokeWidth={2} style={{ marginTop: 1 }} />
+            <AppText variant="caption" tone="muted" style={{ flexShrink: 1 }}>
+              Can’t tell yet: {listShort(unsure)}. Some foods logged today don’t list {unsure.length === 1 ? 'it' : 'them'}, so {unsure.length === 1 ? 'it may already be met' : 'they may already be met'}.
+            </AppText>
+          </View>
+        ) : null}
         {g.dataNotes.length > 0 ? (
           <View style={{ gap: t.space.xs }}>
             <TextButton

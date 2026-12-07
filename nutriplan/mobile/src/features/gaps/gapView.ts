@@ -72,9 +72,25 @@ export function originBadges(reasons: { code: string }[]): string[] {
 }
 
 /** Nutrients to call out as "short on": real goals whose data is complete (never ones the day's data can't support). */
+const shownAbove = new Set([1008, 1005, 1004]); // calories, carbs, fat are shown in the summary's numbers
+
 export function shortOn(gaps: GapReport['gaps']): string[] {
-  const hidden = new Set([1008, 1005, 1004]); // calories, carbs, fat are shown above
-  return gaps.filter((g) => g.kind === 'Goal' && g.dataComplete && !hidden.has(g.nutrientId)).map((g) => g.name.toLowerCase());
+  return gaps.filter((g) => g.kind === 'Goal' && g.dataComplete && !shownAbove.has(g.nutrientId)).map((g) => g.name.toLowerCase());
+}
+
+/**
+ * Goals that look short only because some foods logged today don't list them: their total is a minimum, so they may well
+ * be met. Named apart from real shortfalls ("Can't tell yet"), never as a deficiency.
+ */
+export function unsureOn(gaps: GapReport['gaps']): string[] {
+  return gaps.filter((g) => g.kind === 'Goal' && !g.dataComplete && !shownAbove.has(g.nutrientId)).map((g) => g.name.toLowerCase());
+}
+
+/** "a, b and 2 more" for a short line. */
+export function listShort(names: string[], max = 4): string {
+  const shown = names.slice(0, max);
+  const more = names.length - shown.length;
+  return more > 0 ? `${shown.join(', ')} and ${more} more` : shown.length > 1 ? `${shown.slice(0, -1).join(', ')} and ${shown.at(-1)}` : shown.join('');
 }
 
 /** Copy for the empty state, by why there is nothing to show. */

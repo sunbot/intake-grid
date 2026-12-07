@@ -124,3 +124,21 @@ test('calories and macros left stay in view while scrolling the ideas (Phase 4)'
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('a goal the logged foods do not list reads "can\'t tell yet", not as a shortfall (Phase 4)', async () => {
+  const ctx = await phone(b);
+  const p = await ctx.newPage();
+  const errors = [];
+  p.on('pageerror', (e) => errors.push(e.message));
+  const gap = (nutrientId, name, dataComplete) => ({ nutrientId, name, unit: 'g', remaining: 10, target: 28, kind: 'Goal', dataComplete });
+  await mockApi(p, {
+    'GET /api/plan/gaps': () => ({ date: today(), remaining: N(900, 50, 100, 30), gaps: [gap(1003, 'Protein', true), gap(1079, 'Fiber', false), gap(1190, 'Folate', false)],
+      suggestions: [ideas[0]], situation: 'Open', message: 'About 900 kcal left today.', mode: 'BestMatch', availableModes: [{ mode: 'BestMatch', count: 1 }],
+      emptyReason: null, emptyMessage: null, swaps: [], nextDay: [], dataNotes: ['Some foods logged today don\'t list fiber, so it isn\'t counted as a gap or used to rank ideas.'], moreIdeas: 0, skippedIdeas: 0 }),
+  });
+  await p.goto(`${server.url}/gaps?date=${today()}`);
+  await p.getByText('Short on protein.', { exact: true }).waitFor({ timeout: 15000 });
+  await p.getByText('Can’t tell yet: fiber and folate. Some foods logged today don’t list them, so they may already be met.').waitFor();
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

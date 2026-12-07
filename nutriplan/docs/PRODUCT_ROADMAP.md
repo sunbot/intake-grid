@@ -179,7 +179,7 @@ Developed on branch `claude/nutrition-meal-planning-app-9e9qj9` (owner testing t
 - ✅ Concise suggestion cards; full rationale on demand (#90).
 - ✅ Expandable details about incomplete nutrient information (#89).
 - ✅ Protein pacing in the ranking, with the trade-off stated on the card (#87, `6d3ddd5`).
-- 🟡 Distinguish missing data from confirmed deficiencies (`missingFrom`, minimum "≥" totals exist; UI to clarify).
+- ✅ Distinguish missing data from confirmed deficiencies: "Short on …" lists only goals the logged foods report; the rest read "Can't tell yet … they may already be met" (`unsureOn`).
 - ✅ Keep calorie and macro targets visible while browsing (a compact bar pins calories and macros left once the summary scrolls away).
 - 🟡 Recommend individual foods and custom recipes (both supported; nested recipes now included via cached nutrition).
 - ✅ Breakfast, lunch, dinner, and snack filtering.

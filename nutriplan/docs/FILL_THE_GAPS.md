@@ -85,6 +85,9 @@ Once the summary card scrolls out of view, a compact bar pinned under the header
 (`showTargetsBar` in `features/gaps/gapView.ts`); it disappears again when the card is back on screen, so the numbers are
 never shown twice.
 
+The summary separates real shortfalls from unknowns: "Short on …" lists goals today's foods report (`shortOn`); goals some
+logged foods don't list read "Can't tell yet: … they may already be met" (`unsureOn`), since their totals are minimums.
+
 ## Tuning
 
 Every threshold is a property of `GapFillPolicy` and can be set with environment variables (`GapFill__MinSnackKcal`,

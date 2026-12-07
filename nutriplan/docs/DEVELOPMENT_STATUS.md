@@ -103,3 +103,5 @@ stands right now.
   backfill can run against production from GitHub Actions; needs the repository secret `NUTRIPLAN_DATABASE_URL`.
 - 2026-12-07 — Phase 4: Fill the Gaps keeps calories and macros left in view (compact bar pinned under the header once the
   summary card scrolls away; `showTargetsBar`, unit + browser tests).
+- 2026-12-07 — Phase 4: Fill the Gaps names goals it can't judge ("Can't tell yet: fiber and folate … may already be met")
+  apart from real shortfalls ("Short on protein"), instead of only in the collapsed data notice.

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { calorieHeadline, effectLine, emptyCopy, fmtAmount, fmtInt, macroText, modeChips, planPayload, shortOn, showTargetsBar, suggestionId } from './gapView.ts';
+import { calorieHeadline, effectLine, emptyCopy, fmtAmount, fmtInt, macroText, modeChips, listShort, planPayload, shortOn, unsureOn, showTargetsBar, suggestionId } from './gapView.ts';
 
 test('an overage is stated with its amount, never shown as zero left', () => {
   assert.deepEqual(calorieHeadline(-1214, 'Over'), { text: '1,214 kcal over', over: true });
@@ -114,4 +114,18 @@ test('the targets bar appears only after the summary card has scrolled away', ()
   assert.equal(showTargetsBar(319, 320), false);
   assert.equal(showTargetsBar(320, 320), true);
   assert.equal(showTargetsBar(900, 0), false);
+});
+
+test('goals the logged foods do not list are "can\'t tell yet", never a shortfall', () => {
+  const g = (nutrientId: number, name: string, dataComplete = true, kind = 'Goal') => ({ nutrientId, name, unit: 'mg', remaining: 10, target: 20, kind, dataComplete });
+  const gaps = [g(1003, 'Protein'), g(1079, 'Fiber', false), g(1190, 'Folate', false), g(1093, 'Sodium', false, 'Limit'), g(1004, 'Fat', false)];
+  assert.deepEqual(shortOn(gaps), ['protein']);
+  assert.deepEqual(unsureOn(gaps), ['fiber', 'folate']);
+});
+
+test('short lists read naturally', () => {
+  assert.equal(listShort(['fiber']), 'fiber');
+  assert.equal(listShort(['fiber', 'folate']), 'fiber and folate');
+  assert.equal(listShort(['a', 'b', 'c']), 'a, b and c');
+  assert.equal(listShort(['a', 'b', 'c', 'd', 'e', 'f']), 'a, b, c, d and 2 more');
 });
