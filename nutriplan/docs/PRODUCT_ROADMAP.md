@@ -307,3 +307,8 @@ Reviewed at the end of Phases 2 and 2.5 (2026-11-23, and again 2026-11-24), test
 | Tag | Commit | Confirmed by owner |
 |---|---|---|
 | _(none yet)_ | | |
+
+## Before opening up or charging
+
+Not scheduled. The checklist, licence findings (notably Open Food Facts share-alike and attribution), cost, privacy and
+distribution items, and the open owner decisions are in `docs/COMMERCIALIZATION.md`. Read it before any launch work.

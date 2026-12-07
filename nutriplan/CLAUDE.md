@@ -2,6 +2,12 @@
 
 Applies to `nutriplan/` in `sunbot/sandbox`. Before changes, inspect `README.md`, `docs/ARCHITECTURE.md`, relevant source and tests, and `mobile/AGENTS.md` for mobile work. Keep these instructions consistent with the actual code.
 
+## Before opening the app up or charging for it
+
+Read `docs/COMMERCIALIZATION.md` first (data licences, running costs, privacy, distribution, open owner decisions, and the
+ready-to-open checklist), whenever the owner mentions launching, pricing, publishing, or inviting people beyond the current
+group. Keep it current as items are resolved. Status today: **not cleared**.
+
 ## Product principles
 
 Build a trustworthy, fast, intuitive nutrition and recipe-planning experience. Prioritize nutrition correctness, user data integrity, privacy, accessibility, and responsive Android UX. Preserve the current dark visual design unless asked to change it. Prefer small, coherent improvements over broad rewrites.
@@ -130,6 +136,7 @@ Current providers:
 - Ask quantity/state limits: a unitless amount of a food whose only USDA portion is a size ("a coffee" → "1 medium", 480 g) is
   labelled Given; "Understood by" in Ask and `/api/status` show whether Claude or the built-in rules handled a request.
   `IdempotencyStore` is in-memory (single instance, keys per user); the unique index on `diary_entries.plan_entry_id` is the durable guard.
+- Open Food Facts (ODbL): scanned products are saved in the foods table and no attribution or licence notice is shown in the app; fine for a personal app, to be resolved before opening up (`docs/COMMERCIALIZATION.md`).
 - Sign-in: Android Google sign-in needs the APK signing key's SHA-1 registered in Firebase (currently the template debug key).
 - USDA measures: 66 Foundation foods linked to SR Legacy are left without household measures because equivalence can't be shown by name (e.g. "Cabbage, green, raw" vs "Cabbage, raw"). The 49 that qualify were enriched in production on 2026-11-22 (`enrich-usda-portions`, run by the owner after a dry run; two odd USDA portions came along unchanged: ground turkey "serving (cooked from 4 oz)" and plain whole-milk yogurt "container (4 oz)").
 - Swipe-to-delete (swipe reveals Delete, tap deletes, with Undo) uses React Native's PanResponder/Pressable because taps inside the gesture-handler swipe component never arrived on one Android phone; confirmed on the owner's Android phone (tap opens the editor; swipe reveals Delete); a desktop mouse drag doesn't open it; Delete is also in the editor. Native camera focus/zoom behaviour varies by phone (`docs/LOGGING.md` lists the checks). The web scanner (1080p request, continuous focus where supported, `features/scan/ScanCamera.web.tsx`) is confirmed sharp in Chrome on the owner's Pixel; other phones/browsers are unverified.

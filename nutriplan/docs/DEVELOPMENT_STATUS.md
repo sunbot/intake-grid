@@ -117,3 +117,6 @@ stands right now.
   it had while "Loading nutrients…" showed); it now re-measures when the nutrient list arrives, with a regression test that
   fails without the fix. (2) Search: foods and USDA first; your recipes in one compact "Your recipes · N match" row below,
   opening on tap or by themselves when nothing else matches.
+- 2026-12-07 — Added `docs/COMMERCIALIZATION.md`: what must be settled before opening the app up or charging (Open Food Facts
+  ODbL share-alike/attribution, Claude cost per user, privacy and account deletion, signing key and store steps, market
+  notes, open owner decisions). Linked from `CLAUDE.md`. Not cleared to launch.
