@@ -722,4 +722,31 @@ public class GapRecommenderTests
         var big = Assert.Single(GapRecommender.Suggest(Needs(500, protein: 70, fiber: 20), [Recipe("Smoothie", GapRole.Meal, 520, 52, 11, 300)], GapMode.SavedRecipes, NoContext, P));
         Assert.Contains("20 kcal over", big.Reasons.Single(r => r.Code == "calories").Text);
     }
+
+    // Owner report 2026-12-07: 108 kcal and 22 g protein left, "Nothing fits well right now", though half a portion of
+    // chicken (~100 kcal, ~18 g protein) would have closed most of the gap. A lean protein food alone is a real option
+    // when there's no room for a meal; it is labelled Protein, not Snack.
+    [Fact]
+    public void With_no_room_for_a_meal_a_lean_protein_food_alone_fills_a_protein_gap()
+    {
+        var pool = new List<GapCandidate> { Chicken(), Broccoli(), Rice(), Coffee(), Almonds() };
+        var results = GapRecommender.Suggest(Needs(108, protein: 22, fiber: 18), pool, GapMode.BestMatch, NoContext, P);
+        var chicken = Assert.Single(results, s => s.Items.Any(i => i.Candidate.Name.StartsWith("Chicken")));
+        Assert.Single(chicken.Items);
+        Assert.Equal(GapCategory.Protein, chicken.Category);
+        Assert.Equal(0.5, chicken.Items[0].Multiple);                     // half the real 4 oz portion: 99 kcal, 18.5 g protein
+        Assert.True(chicken.Added.Calories <= 108 * (1 + P.CalorieSlackPct));
+        Assert.Equal(GapCategory.Protein, results[0].Category);           // the best fit for a protein gap
+        // Not offered as a "Quick snack" (it isn't one), and not when a whole meal fits.
+        Assert.DoesNotContain(GapRecommender.Suggest(Needs(108, protein: 22, fiber: 18), pool, GapMode.QuickSnack, NoContext, P), s => s.Category == GapCategory.Protein);
+        Assert.DoesNotContain(GapRecommender.Suggest(Needs(600, protein: 40, fiber: 18), pool, GapMode.BestMatch, NoContext, P), s => s.Category == GapCategory.Protein);
+    }
+
+    [Fact]
+    public void A_fatty_protein_food_is_not_offered_alone_as_a_protein_fill()
+    {
+        var beef = Food("Beef, ground, 80% lean, cooked", FoodGroup.Protein, 85, "3 oz (85 g)", 230, 22, 0, 70);   // 38% of kcal from protein
+        var results = GapRecommender.Suggest(Needs(240, protein: 22, fiber: 18), [beef, Coffee()], GapMode.BestMatch, NoContext, P);
+        Assert.DoesNotContain(results, s => s.Category == GapCategory.Protein);
+    }
 }

@@ -101,3 +101,5 @@ stands right now.
 - 2026-12-07 — Phase 5 started: Ask logs your own recipes ("my turkey chili and toast"): whole-name match (part of a name
   only after "my"), servings only from a serving count, foods and recipes saved in one request; another member's recipe is
   refused (API test).
+- 2026-12-07 — Fill the Gaps (owner report): with no room for a meal, a lean protein food alone is suggested ("Protein",
+  real portions, e.g. ½ can tuna); foods in a grouped idea can be unticked so only the rest is planned or logged.

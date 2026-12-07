@@ -164,3 +164,13 @@ export function compactReasons<R extends { code: string; text: string }>(reasons
 export function showTargetsBar(scrollY: number, summaryBottom: number): boolean {
   return summaryBottom > 0 && scrollY >= summaryBottom;
 }
+
+/** The items of an idea you kept ticked (all of them when `picked` doesn't say otherwise). */
+export function pickedItems<T>(items: T[], picked: boolean[]): T[] {
+  return items.filter((_, i) => picked[i] !== false);
+}
+
+/** Calories and protein of the ticked items, from each item's own nutrition (the server's numbers, just added up). */
+export function pickedTotals(items: Pick<GapItem, 'nutrition'>[], picked: boolean[]): { calories: number; protein: number } {
+  return pickedItems(items, picked).reduce((t, i) => ({ calories: t.calories + i.nutrition.calories, protein: t.protein + i.nutrition.protein }), { calories: 0, protein: 0 });
+}

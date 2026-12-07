@@ -13,7 +13,8 @@ public enum GapMode { BestMatch, Meal, QuickSnack, Pantry, SavedRecipes }
 public enum GapRole { Meal, Main, Side, Snack, Ingredient }
 
 /// <summary>The kind of thing a suggestion is, shown on its card.</summary>
-public enum GapCategory { Meal, Snack, Side }
+/// <summary>Protein = a lean protein food on its own (chicken breast, tuna), offered only when there's no room for a meal.</summary>
+public enum GapCategory { Meal, Snack, Side, Protein }
 
 /// <summary>Cereal = breakfast and snack grains (oatmeal, cereal, bread, crackers); Grain = meal bases (rice, pasta, potato); Mixed = a prepared dish (soup, pizza, sandwich) sized by its calories.</summary>
 public enum FoodGroup { Other, Dairy, Egg, Protein, Legume, NutsSeeds, Fruit, Vegetable, Grain, Cereal, Mixed }

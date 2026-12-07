@@ -142,3 +142,25 @@ test('a goal the logged foods do not list reads "can\'t tell yet", not as a shor
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('a food can be left out of a grouped idea: only the ticked ones are planned (owner request)', async () => {
+  const { ctx, p, errors } = await openGaps();
+  const planned = [];
+  await p.route('**/api/plan/foods', async (route) => { planned.push(JSON.parse(route.request().postData() ?? '{}')); await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }); });
+  await p.getByText('300 kcal · 20 g protein').first().waitFor();
+  await p.getByRole('checkbox', { name: /^Include Blueberries/ }).first().click();
+  await p.getByText('150 kcal · 0 g protein · 1 of 2 foods').waitFor();
+  await p.getByText(/Only the ticked foods are added/).waitFor();
+  await p.getByRole('button', { name: /^Plan for / }).first().click();
+  await p.waitForTimeout(500);
+  assert.equal(planned.length, 1);
+  assert.deepEqual(planned[0].items.map((i) => i.foodId), ['f00']);           // Greek yogurt only
+  await p.getByRole('button', { name: 'Planned' }).first().waitFor();
+  // The left-out food can still be planned on its own.
+  await p.getByRole('checkbox', { name: /^Include Blueberries/ }).first().click();
+  await p.getByRole('checkbox', { name: /^Include Greek yogurt/ }).first().click();
+  await p.getByText('150 kcal · 0 g protein · 1 of 2 foods').waitFor();
+  assert.equal(await p.getByRole('button', { name: /^Plan for / }).first().isEnabled(), true);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

@@ -13,6 +13,11 @@ public sealed class GapFillPolicy
     public double MaxSnackKcal { get; set; } = 300;
     /// <summary>At least this much room to suggest a meal; between the snack and meal minimums only snacks fit.</summary>
     public double MinMealKcal { get; set; } = 250;
+    /// <summary>
+    /// A main food (meat, fish, poultry) is offered alone, labelled Protein, when no meal fits and protein supplies at least
+    /// this share of its calories (chicken breast ~75 %, 80/20 ground beef ~38 %): a small protein gap, filled cleanly.
+    /// </summary>
+    public double LeanProteinKcalShare { get; set; } = 0.4;
     public double MaxMealKcal { get; set; } = 900;
     public double MinSideKcal { get; set; } = 40;
     public double MaxSideKcal { get; set; } = 300;

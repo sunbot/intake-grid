@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { ScrollView, View, type ScrollViewInstance } from 'react-native';
+import { Pressable, ScrollView, View, type ScrollViewInstance } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useGaps, useLogFoods, useLogRecipe, usePlanMutations } from '@/api/hooks';
 import type { GapItem, GapMode, GapReport, GapSuggestion, GapSwap, GapTip, GapTipItem } from '@/api/types';
 import { AppCard, AppText, Badge, EmptyState, FilterChip, PrimaryButton, SecondaryButton, Skeleton, TextButton, useSnackbar } from '@/components/ds';
-import { ArrowLeftRight, CalendarClock, CalendarPlus, Check, CircleAlert, CircleCheck, CircleDashed, CloudOff, Info, RefreshCw, Sparkles } from '@/components/ds/icons';
-import { calorieHeadline, compactReasons, effectLine, isCaution, emptyCopy, fmtAmount, MODE_LABEL, macroText, modeChips, originBadges, planPayload, listShort, rotationState, shortOn, unsureOn, showTargetsBar, skipShown, skippedFor, suggestionId, withSkipped, type SkippedByMode } from '@/features/gaps/gapView';
+import { ArrowLeftRight, CalendarClock, CalendarPlus, Check, CircleAlert, CircleCheck, CircleDashed, CloudOff, Info, RefreshCw, Sparkles, Square, SquareCheck } from '@/components/ds/icons';
+import { calorieHeadline, compactReasons, effectLine, isCaution, emptyCopy, fmtAmount, MODE_LABEL, macroText, modeChips, originBadges, planPayload, listShort, pickedItems, pickedTotals, rotationState, shortOn, unsureOn, showTargetsBar, skipShown, skippedFor, suggestionId, withSkipped, type SkippedByMode } from '@/features/gaps/gapView';
 import { friendlyFoodName } from '@/lib/foodName';
 import { addDays, dayLabel, mealForNow, meals, type Meal, today } from '@/lib/format';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -179,13 +179,15 @@ export default function GapsScreen() {
 
       <View onLayout={(e) => { ideasY.current = e.nativeEvent.layout.y; }} style={{ gap: t.space.lg }}>
       {g.suggestions.map((s) => {
-        const sid = suggestionId(s.items);
-        const addId = `add:${sid}:${meal}`;
-        const logId = `log:${sid}:${meal}`;
+        // Ids follow the items you kept ticked, so planning one part of an idea leaves the other part addable.
+        const addId = (items: GapItem[]) => `add:${suggestionId(items)}:${meal}`;
+        const logId = (items: GapItem[]) => `log:${suggestionId(items)}:${meal}`;
         return (
-          <SuggestionCard key={sid} s={s} meal={meal} added={done.has(addId)} adding={busy === addId} logged={done.has(logId)} logging={busy === logId}
-            onPlan={() => run(addId, () => planItems(s.items, date), planned(date))}
-            onLog={() => run(logId, () => logItems(s.items), `Logged for ${mealLabel(meal).toLowerCase()}.`)} />
+          <SuggestionCard key={suggestionId(s.items)} s={s} meal={meal}
+            added={(items) => done.has(addId(items))} adding={(items) => busy === addId(items)}
+            logged={(items) => done.has(logId(items))} logging={(items) => busy === logId(items)}
+            onPlan={(items) => run(addId(items), () => planItems(items, date), planned(date))}
+            onLog={(items) => run(logId(items), () => logItems(items), `Logged for ${mealLabel(meal).toLowerCase()}.`)} />
         );
       })}
 
@@ -310,13 +312,22 @@ function Reasons({ reasons }: { reasons: { code: string; text: string }[] }) {
 }
 
 function SuggestionCard({ s, meal, added, adding, logged, logging, onPlan, onLog }: {
-  s: GapSuggestion; meal: Meal; added: boolean; adding: boolean; logged: boolean; logging: boolean; onPlan: () => void; onLog: () => void;
+  s: GapSuggestion; meal: Meal;
+  added: (items: GapItem[]) => boolean; adding: (items: GapItem[]) => boolean; logged: (items: GapItem[]) => boolean; logging: (items: GapItem[]) => boolean;
+  onPlan: (items: GapItem[]) => void; onLog: (items: GapItem[]) => void;
 }) {
   const t = useTheme();
   const badges = originBadges(s.reasons);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  // Each food of a grouped idea can be left out; everything starts ticked.
+  const [picked, setPicked] = useState<boolean[]>(() => s.items.map(() => true));
   const isSingle = s.items.length === 1;
+  const items = pickedItems(s.items, picked);
+  const partial = items.length < s.items.length;
+  const totals = partial ? pickedTotals(s.items, picked) : { calories: s.adds.calories, protein: s.adds.protein };
   const compact = compactReasons(s.reasons, s.effects.length > 0);
+  const isAdded = items.length > 0 && added(items);
+  const isLogged = items.length > 0 && logged(items);
   return (
     <AppCard padded={false}>
       <View style={{ padding: t.space.lg, paddingBottom: t.space.sm, gap: t.space.xs }}>
@@ -325,39 +336,54 @@ function SuggestionCard({ s, meal, added, adding, logged, logging, onPlan, onLog
           {badges.map((b) => <Badge key={b} label={b} />)}
         </View>
         <AppText variant="cardTitle" numberOfLines={3}>{s.items.map(nice).join(' + ')}</AppText>
-        <AppText variant="secondary" tone="secondary" numeric>{Math.round(s.adds.calories)} kcal · {fmtAmount(s.adds.protein)} g protein</AppText>
+        <AppText variant="secondary" tone="secondary" numeric accessibilityLiveRegion="polite">
+          {Math.round(totals.calories)} kcal · {fmtAmount(totals.protein)} g protein{partial ? ` · ${items.length} of ${s.items.length} foods` : ''}
+        </AppText>
       </View>
-      {!isSingle ? s.items.map((it, j) => (
-        <View key={j} style={{ flexDirection: 'row', alignItems: 'center', gap: t.space.md, minHeight: 52, paddingHorizontal: t.space.lg, paddingVertical: t.space.xs, borderTopWidth: 1, borderTopColor: t.colors.border }}>
-          <View style={{ flex: 1, gap: 2 }}>
-            <AppText variant="body" numberOfLines={2}>{nice(it)}</AppText>
-            <AppText variant="caption" tone="muted">{it.portion}</AppText>
-          </View>
-          <AppText variant="bodyStrong" numeric>{Math.round(it.nutrition.calories)}</AppText>
-        </View>
-      )) : (
+      {!isSingle ? s.items.map((it, j) => {
+        const on = picked[j] !== false;
+        return (
+          <Pressable key={j} onPress={() => setPicked((p) => p.map((v, i) => (i === j ? !on : v)))}
+            accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={`Include ${nice(it)}, ${it.portion}, ${Math.round(it.nutrition.calories)} calories`}
+            style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: t.space.md, minHeight: 52, paddingHorizontal: t.space.lg, paddingVertical: t.space.xs, borderTopWidth: 1, borderTopColor: t.colors.border },
+              pressed && { backgroundColor: t.colors.surfaceMuted }]}>
+            {on ? <SquareCheck size={22} strokeWidth={2} color={t.colors.primary} /> : <Square size={22} strokeWidth={2} color={t.colors.textMuted} />}
+            <View style={{ flex: 1, gap: 2 }}>
+              <AppText variant="body" tone={on ? 'default' : 'muted'} numberOfLines={2} style={on ? undefined : { textDecorationLine: 'line-through' }}>{nice(it)}</AppText>
+              <AppText variant="caption" tone="muted">{it.portion}</AppText>
+            </View>
+            <AppText variant="bodyStrong" tone={on ? 'default' : 'muted'} numeric>{Math.round(it.nutrition.calories)}</AppText>
+          </Pressable>
+        );
+      }) : (
         <AppText variant="caption" tone="muted" style={{ paddingHorizontal: t.space.lg, paddingBottom: t.space.sm }}>{s.items[0].portion}</AppText>
       )}
       <View style={{ padding: t.space.lg, paddingTop: t.space.md, gap: t.space.md, borderTopWidth: 1, borderTopColor: t.colors.border }}>
-        {detailsOpen ? null : <Reasons reasons={compact.shown} />}
-        {compact.more ? (
-          <TextButton label={detailsOpen ? 'Hide nutrition details' : 'View nutrition details'} icon={Info} onPress={() => setDetailsOpen((open) => !open)} />
-        ) : null}
-        {detailsOpen ? (
-          <View style={{ gap: t.space.sm }}>
-            <Reasons reasons={s.reasons} />
-            {s.effects.length > 0 ? (
-              <View style={{ gap: 2 }}>
-                <AppText variant="label" tone="muted">AFTER THIS</AppText>
-                {s.effects.map((e) => <AppText key={e.nutrientId} variant="caption" tone="secondary">{effectLine(e)}</AppText>)}
-              </View>
-            ) : null}
-          </View>
-        ) : null}
-        <PrimaryButton label={added ? 'Planned' : `Plan for ${mealLabel(meal).toLowerCase()}`} icon={added ? Check : CalendarClock}
-          disabled={added} loading={adding} onPress={onPlan} fullWidth />
+        {partial ? (
+          // The reasons and "after this" numbers were worked out for the whole idea, so they aren't shown for part of it.
+          <AppText variant="caption" tone="muted">Only the ticked foods are added. How this idea helps is worked out for all of it, so it’s hidden while some are left out.</AppText>
+        ) : <>
+          {detailsOpen ? null : <Reasons reasons={compact.shown} />}
+          {compact.more ? (
+            <TextButton label={detailsOpen ? 'Hide nutrition details' : 'View nutrition details'} icon={Info} onPress={() => setDetailsOpen((open) => !open)} />
+          ) : null}
+          {detailsOpen ? (
+            <View style={{ gap: t.space.sm }}>
+              <Reasons reasons={s.reasons} />
+              {s.effects.length > 0 ? (
+                <View style={{ gap: 2 }}>
+                  <AppText variant="label" tone="muted">AFTER THIS</AppText>
+                  {s.effects.map((e) => <AppText key={e.nutrientId} variant="caption" tone="secondary">{effectLine(e)}</AppText>)}
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+        </>}
+        <PrimaryButton label={isAdded ? 'Planned' : `Plan for ${mealLabel(meal).toLowerCase()}`} icon={isAdded ? Check : CalendarClock}
+          disabled={isAdded || items.length === 0} loading={items.length > 0 && adding(items)} onPress={() => onPlan(items)} fullWidth />
         <View style={{ alignItems: 'center' }}>
-          <TextButton label={logged ? 'Logged' : 'Log now'} icon={logged ? Check : undefined} onPress={() => { if (!logged && !logging) onLog(); }} />
+          <TextButton label={isLogged ? 'Logged' : 'Log now'} icon={isLogged ? Check : undefined}
+            onPress={() => { if (items.length > 0 && !isLogged && !logging(items)) onLog(items); }} />
         </View>
       </View>
     </AppCard>

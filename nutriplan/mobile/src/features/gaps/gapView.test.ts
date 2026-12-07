@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { calorieHeadline, effectLine, emptyCopy, fmtAmount, fmtInt, macroText, modeChips, listShort, planPayload, shortOn, unsureOn, showTargetsBar, suggestionId } from './gapView.ts';
+import { calorieHeadline, effectLine, emptyCopy, fmtAmount, fmtInt, macroText, modeChips, listShort, pickedItems, pickedTotals, planPayload, shortOn, unsureOn, showTargetsBar, suggestionId } from './gapView.ts';
 
 test('an overage is stated with its amount, never shown as zero left', () => {
   assert.deepEqual(calorieHeadline(-1214, 'Over'), { text: '1,214 kcal over', over: true });
@@ -128,4 +128,12 @@ test('short lists read naturally', () => {
   assert.equal(listShort(['fiber', 'folate']), 'fiber and folate');
   assert.equal(listShort(['a', 'b', 'c']), 'a, b and c');
   assert.equal(listShort(['a', 'b', 'c', 'd', 'e', 'f']), 'a, b, c, d and 2 more');
+});
+
+test('untick a food in a grouped idea: only the rest is added and the totals follow', () => {
+  const items = [{ name: 'Greek yogurt', nutrition: { calories: 100, protein: 17 } }, { name: 'Blueberries', nutrition: { calories: 42, protein: 0.5 } }];
+  assert.deepEqual(pickedItems(items, [true, false]).map((i) => i.name), ['Greek yogurt']);
+  assert.deepEqual(pickedItems(items, []).map((i) => i.name), ['Greek yogurt', 'Blueberries']);
+  assert.deepEqual(pickedTotals(items as never, [false, true]), { calories: 42, protein: 0.5 });
+  assert.deepEqual(pickedTotals(items as never, [false, false]), { calories: 0, protein: 0 });
 });

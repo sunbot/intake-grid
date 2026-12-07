@@ -38,6 +38,10 @@ combined, and a nutrient absent from the logged foods looked like a deficiency.
    meal category, or built around meat, fish or tofu (at least a fifth of its weight), is a meal, or a main to have with
    sides when one serving is too small for a meal: never a snack just because a serving is small (galbi, 2026-12-06).
    Outside "Saved recipes", a full page that would be all saved recipes gives its last slot to the best other idea.
+   **Protein on its own** (owner report 2026-12-07: 108 kcal and 22 g protein left gave "Nothing fits"): when no meal fits
+   (under `MinMealKcal`), a main food whose protein supplies at least `LeanProteinKcalShare` (40 %) of its calories (chicken
+   breast, canned tuna, salmon; not 80/20 ground beef) may be suggested alone, labelled **Protein**, in its real portions
+   (e.g. ½ can of tuna, ~96 kcal and ~21 g protein). It uses the snack calorie window and isn't offered under "Quick snack".
 5. **Hard constraints:** inside the calorie window for its category (snack 80-300, side 40-300, meal 250-900 kcal,
    never more than 5 % over what's left); an exceeded limit is never pushed further (a food with an unknown value for
    a nearly used-up limit is skipped); every item covers at least 10 % of an open need (judged against the share of the
@@ -87,6 +91,12 @@ never shown twice.
 
 The summary separates real shortfalls from unknowns: "Short on …" lists goals today's foods report (`shortOn`); goals some
 logged foods don't list read "Can't tell yet: … they may already be met" (`unsureOn`), since their totals are minimums.
+
+## Leaving a food out of an idea
+
+Each food in a grouped idea has a checkbox; all start ticked. Unticking one updates the card's calories and protein (the
+items' own numbers added up) and Plan/Log adds only the ticked foods. The reasons and "after this" lines were calculated
+for the whole idea, so they are hidden (with a note) while part of it is left out.
 
 ## Tuning
 

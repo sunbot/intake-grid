@@ -187,6 +187,7 @@ Developed on branch `claude/nutrition-meal-planning-app-9e9qj9` (owner testing t
 - ✅ Deterministic recommendation logic.
 - ✅ Avoid repeated suggestions where alternatives exist.
 - ✅ Never invent serving sizes or nutrition values.
+- ✅ Owner feedback 2026-12-07: a lean protein food alone (labelled Protein) when no meal fits; leave a food out of a grouped idea (checkboxes).
 
 ## Phase 5 — Ask Assistant Improvements · High · In Progress
 

@@ -100,6 +100,12 @@ public static class GapRecommender
         {
             // A side food (oatmeal, carrots, rice) is part of a meal, never a suggestion by itself; a saved side-dish recipe is fine.
             if (c.Role == GapRole.Side && !c.IsRecipe) continue;
+            // No room for a meal: a lean protein food on its own (½ a chicken breast portion) instead of "nothing fits".
+            if (c.Role == GapRole.Main && !c.IsRecipe && kcalLeft < p.MinMealKcal && IsLeanProtein(c, p) && Allowed(mode, GapCategory.Protein))
+            {
+                foreach (var m in Multiples(c, p)) Try([new(c, m)], GapCategory.Protein);
+                continue;
+            }
             if (CategoryOf(c.Role) is not { } category || !Allowed(mode, category)) continue;
             foreach (var m in Multiples(c, p)) Try([new(c, m)], category);
         }
@@ -239,6 +245,9 @@ public static class GapRecommender
         _ => null, // a main is only suggested with a side; ingredients never
     };
 
+    private static bool IsLeanProtein(GapCandidate c, GapFillPolicy p) =>
+        c.PerPortion.Calories > 0 && c.PerPortion.Get(NutrientIds.Protein) is { } protein && protein * 4 / c.PerPortion.Calories >= p.LeanProteinKcalShare;
+
     private static bool Allowed(GapMode mode, GapCategory category) => mode switch
     {
         GapMode.Meal => category == GapCategory.Meal,
@@ -251,7 +260,7 @@ public static class GapRecommender
         var cap = kcalLeft * (1 + p.CalorieSlackPct);
         return category switch
         {
-            GapCategory.Snack => (p.MinSnackKcal, Math.Min(cap, p.MaxSnackKcal)),
+            GapCategory.Snack or GapCategory.Protein => (p.MinSnackKcal, Math.Min(cap, p.MaxSnackKcal)),
             GapCategory.Side => (p.MinSideKcal, Math.Min(cap, p.MaxSideKcal)),
             _ => (p.MinMealKcal, Math.Min(cap, p.MaxMealKcal)),
         };
