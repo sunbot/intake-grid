@@ -173,7 +173,7 @@ Developed on branch `claude/nutrition-meal-planning-app-9e9qj9` (owner testing t
 - ✅ Investigate on-device OCR to avoid recurring AI API costs (ML Kit on Android, Tesseract.js on web; both free).
 - ✅ Maintain manual food creation as a fallback.
 
-## Phase 4 — Fill the Gaps Improvements · High · In Progress (remaining items Not Started)
+## Phase 4 — Fill the Gaps Improvements · High · Complete (2026-12-07; awaiting the owner's Android check)
 
 - ✅ Consolidate repeated missing-nutrient warnings (one collapsible notice, #89).
 - ✅ Concise suggestion cards; full rationale on demand (#90).
@@ -181,7 +181,7 @@ Developed on branch `claude/nutrition-meal-planning-app-9e9qj9` (owner testing t
 - ✅ Protein pacing in the ranking, with the trade-off stated on the card (#87, `6d3ddd5`).
 - ✅ Distinguish missing data from confirmed deficiencies: "Short on …" lists only goals the logged foods report; the rest read "Can't tell yet … they may already be met" (`unsureOn`).
 - ✅ Keep calorie and macro targets visible while browsing (a compact bar pins calories and macros left once the summary scrolls away).
-- 🟡 Recommend individual foods and custom recipes (both supported; nested recipes now included via cached nutrition).
+- ✅ Recommend individual foods and custom recipes (both suggested; nested recipes via cached nutrition; outside "Saved recipes" a full page is never all saved recipes, `b60c920`). Owner to confirm the mix on real data.
 - ✅ Breakfast, lunch, dinner, and snack filtering.
 - ✅ Request different suggestions ("Show different ideas").
 - ✅ Deterministic recommendation logic.

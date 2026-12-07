@@ -5,26 +5,17 @@ stands right now.
 
 ## Now
 
-- **Phase 3 (label photos): Complete**, merged to master 2026-12-06 after testing on the owner's phone (builds 30–31).
-  Render deploys from master again (it had been left on the Phase 2.6 branch, which is why master stopped deploying after
-  2026-11-27; found with the Render API on 2026-12-06).
-- **Owner-approved data tasks (2026-12-06):** re-match existing recipes (the owner runs "Update ingredient matches" in the
-  app: it previews first); Foundation folate backfill (`backfill-foundation-folate`, to be run by the owner with the
-  production `DATABASE_URL`: this environment can't reach the database). `.env.local` removed from the sandbox.
-- **Current phase:** Phase 2 — Recipe Editor and Usability: Implemented, **Awaiting Device Verification**.
-- **Phase 2.5** (audit and restaurant strategy): Implemented; awaiting owner review of the findings.
-- **Owner testing:** the 2026-11-24 Copilot PR round is on master (and the next APK). Phase 2.6 is developed on branch
-  `claude/nutrition-meal-planning-app-9e9qj9` so master stays testable.
-- **Phase 2.6 (in progress, branch `claude/nutrition-meal-planning-app-9e9qj9`):** matcher fixes, folate import, and
-  coverage/confidence/completeness shown separately are done (see roadmap). Pending owner decisions: re-match existing recipes
-  and backfill Foundation folate (data changes).
-- **Next action (earlier plan):** Phase 2.6, starting with fixes the audit demonstrated (coconut milk variants; recipe matching preferring
-  "as purchased" foods over FNDDS cooked dishes; separate coverage, confidence and completeness), each with a regression
-  test, and no data migration. Re-matching existing recipes or adding a restaurant provider needs owner approval.
-- **Waiting on the owner:** Android checks for Phase 1 (`docs/LOGGING.md` item 5) and Phase 2 (item 6). Phase 2 isn't in an
-  APK yet: build 23 predates it, and APKs are rebuilt only on request. Decisions on `stable-recipes-v1` and a Phase 2 tag.
-- **Blockers:** none. (Live-site checks: this environment can't reach the Render host, so deploys are verified through
-  CI plus the owner.)
+- **Phase 4 (Fill the Gaps improvements): Complete** on master 2026-12-07: calories and macros left stay in view while
+  browsing; unknowns read "Can't tell yet" apart from real shortfalls. **Awaiting the owner's Android check** (not in an APK
+  yet; APKs are rebuilt only on request). Latest APK: 2026-12-06 21:49 UTC (nutrition snapshot rounding and highlights).
+- **Phase 3 (label photos): Complete**, merged 2026-12-06. Render deploys from master.
+- **Owner-approved data tasks (2026-12-06):** "Update ingredient matches" run by the owner (2026-12-07). Foundation folate
+  backfill: workflow "NutriPlan folate backfill" is ready; waiting for the repository secret `NUTRIPLAN_DATABASE_URL`, then
+  a dry run, then apply.
+- **Waiting on the owner:** the `stable-phase3` tag at `429462b` (confirmed by the owner; tag pushes from cloud sessions are
+  cut off, so the owner creates it); the folate secret; the Phase 4 Android check.
+- **Next:** Phase 5 (Ask assistant) or issue #91 (visible build number), as the owner chooses.
+- **Blockers:** none.
 
 ## Phase log
 
@@ -105,3 +96,5 @@ stands right now.
   summary card scrolls away; `showTargetsBar`, unit + browser tests).
 - 2026-12-07 — Phase 4: Fill the Gaps names goals it can't judge ("Can't tell yet: fiber and folate … may already be met")
   apart from real shortfalls ("Short on protein"), instead of only in the collapsed data notice.
+- 2026-12-07 — Phase 4 complete on master (`99128ea`, `938bf90`); no open Copilot PRs to review (open PRs are Dependabot and
+  the owner's own). Stopped for the owner's Android check.
