@@ -88,6 +88,30 @@ public sealed class FoodService(
         ["eggs"] = "egg whole",
     };
 
+    /// <summary>
+    /// Spellings USDA doesn't use → how it spells them, replaced word by word anywhere in a query ("glazed donuts" →
+    /// "glazed doughnuts"). Whole-query synonyms above still win. Only true spelling variants of the same food.
+    /// </summary>
+    private static readonly Dictionary<string, string> SpellingVariants = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["donut"] = "doughnut", ["donuts"] = "doughnuts",
+        ["yoghurt"] = "yogurt", ["yoghurts"] = "yogurts",
+        ["omelette"] = "omelet", ["omelettes"] = "omelets",
+        ["courgette"] = "zucchini", ["courgettes"] = "zucchini",
+        ["aubergine"] = "eggplant", ["aubergines"] = "eggplant",
+        ["chilli"] = "chili", ["chillies"] = "chilies",
+    };
+
+    private static readonly System.Text.RegularExpressions.Regex Words = new(@"[A-Za-z]+", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>A search phrase as USDA spells it: a whole-query synonym, else word-level spelling variants.</summary>
+    public static string AsUsdaSpells(string query)
+    {
+        var trimmed = query.Trim();
+        if (Synonyms.TryGetValue(trimmed, out var synonym)) return synonym;
+        return Words.Replace(trimmed, m => SpellingVariants.TryGetValue(m.Value, out var v) ? v : m.Value);
+    }
+
     public async Task<IReadOnlyList<FoodSummaryDto>> SearchAsync(string query, int limit = DefaultSearchLimit, CancellationToken ct = default)
     {
         var ranked = await SearchRankedAsync(query, limit, ct);
@@ -100,7 +124,7 @@ public sealed class FoodService(
     {
         if (string.IsNullOrWhiteSpace(query)) return [];
         // Everyday words USDA names differently ("toast" → toasted bread), same as Ask.
-        if (Synonyms.TryGetValue(query.Trim(), out var synonym)) query = synonym;
+        query = AsUsdaSpells(query);
         var rows = await foods.SearchAsync(query.Trim(), Math.Max(limit * 12, 300), ct);
         if (!dedupe) return FoodRanker.Rank(query, rows, useHistory, assumeCookedStaples, recipeIngredient).Take(limit).ToList();
         // Several entries can share a name (Foundation samples, SR Legacy, Survey). Keep one per name, preferring
@@ -249,7 +273,7 @@ public sealed class FoodService(
     public async Task<FoodMatchGroupDto> MatchAsync(
         string originalText, string foodQuery, double? amount, string? unit, string? cookedState, int limit, CancellationToken ct)
     {
-        var query = Synonyms.TryGetValue(foodQuery.Trim(), out var synonym) ? synonym : foodQuery;
+        var query = AsUsdaSpells(foodQuery);
         // Ice is frozen water: calorie-free, never "ice cream" ("1 cup ice" in Ask once picked 298 kcal of it). Only here,
         // where a match is picked for you; in Add food search "ice" still lists ice cream for you to choose.
         if (Recipes.IngredientQuery.IsCalorieFree(foodQuery)) query = "water tap";

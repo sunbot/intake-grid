@@ -12,7 +12,7 @@ import { dayLabel, mealForNow, meals, today, type Meal } from '@/lib/format';
 import { haptic } from '@/lib/haptics';
 import { useTheme } from '@/theme/ThemeProvider';
 import {
-  addFood, blockers, chooseRecipe, clearAmount, draftFrom, isRecipe, otherPreparationIndex, preview, recipesToLog, replaceItem, selectMatch, selectedMatch, setAmount, setIncluded,
+  addFood, blockers, chooseRecipe, clearAmount, commitLabel, draftFrom, isRecipe, otherPreparationIndex, preview, recipesToLog, replaceItem, selectMatch, selectedMatch, setAmount, setIncluded,
   setRecipeServings, toRequest, totals, withPickedFood,
   type DraftItem,
 } from './draft';
@@ -147,7 +147,7 @@ export function ReviewCard({ response }: { response: AssistantResponse }) {
         ) : null}
         {error ? <AppText variant="secondary" tone="error" accessibilityLiveRegion="polite">{error}</AppText> : null}
         <PrimaryButton
-          label={`${planning ? 'Plan' : 'Log'} ${included.length} selected`}
+          label={commitLabel(items, planning)}
           icon={planning ? CalendarClock : Check}
           disabled={included.length === 0 || blocked.length > 0}
           loading={busy}
@@ -217,6 +217,7 @@ function ReviewRow({ item, onPress, onToggleIncluded, onSwitchPreparation }: { i
             <AppText variant="body" tone={item.included ? 'default' : 'muted'} style={!item.included ? { textDecorationLine: 'line-through' } : undefined} numberOfLines={2}>{name}</AppText>
             <AppText variant="secondary" tone="secondary" numberOfLines={1}>
               {recipe ? servingsText(recipe.servings)
+                : !m ? 'No food found. Tap to search.'
                 : <>{item.amountLabel ?? 'Choose amount'}{item.grams != null && !/\bg$/.test(item.amountLabel ?? '') ? ` · ${r0(item.grams)} g` : ''}</>}
             </AppText>
             {recipe ? (

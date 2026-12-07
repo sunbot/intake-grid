@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { FoodMatch, FoodMatchGroup, RecipeSummary } from '../../api/types';
-import { addFood, amountOptions, blockers, chooseRecipe, draftFrom, isRecipe, recipesToLog, setRecipeServings, needsLook, otherPreparationIndex, preview, replaceItem, selectMatch, setAmount, setIncluded, toRequest, totals, withPickedFood } from './draft.ts';
+import { addFood, amountOptions, blockers, chooseRecipe, commitLabel, draftFrom, isRecipe, recipesToLog, setRecipeServings, needsLook, otherPreparationIndex, preview, replaceItem, selectMatch, setAmount, setIncluded, toRequest, totals, withPickedFood } from './draft.ts';
 
 const per100 = (calories: number, protein = 0, carbs = 0, fat = 0) => ({ calories, protein, carbs, fat, fiber: 0, nutrients: {} });
 
@@ -250,4 +250,17 @@ test('servings said are trusted; no count said means 1 serving, flagged for a lo
 test('an excluded recipe is not logged', () => {
   const items = draftFrom([chili]).map((i) => setIncluded(i, false));
   assert.deepEqual(recipesToLog(items), []);
+});
+
+test('the main button says what to do when something blocks it, and only promises to log what can be logged', () => {
+  const unmatched = (q: string): FoodMatchGroup => ({ text: q, amount: null, unit: null, foodQuery: q, matches: [] });
+  const none = draftFrom([unmatched('donut')]);
+  assert.equal(commitLabel(none, false), 'Choose a food to log');
+  assert.equal(commitLabel(none, true), 'Choose a food to plan');
+  const two = draftFrom([unmatched('donut'), unmatched('mystery')]);
+  assert.equal(commitLabel(two, false), 'Fix 2 foods to log');
+  const ok = draftFrom([eggs]);
+  assert.equal(commitLabel(ok, false), 'Log 1 selected');
+  assert.equal(commitLabel(ok, true), 'Plan 1 selected');
+  assert.equal(commitLabel([setIncluded(none[0], false)], false), 'Log 0 selected');
 });

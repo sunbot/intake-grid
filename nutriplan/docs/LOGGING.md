@@ -182,6 +182,15 @@ tapping **Change to …** saves the new amount and offers Undo, which puts the o
 you pick one. Code: `AssistantService.EntryEditsAsync` / `MatchEntries`, `DiaryService.PreviewAmountAsync`, app
 `features/ask/EntryEditsCard.tsx`.
 
+## When Ask can't find a food
+
+Nothing is logged until you tap the button. A food with no database match shows "No food found. Tap to search." and the
+button reads "Choose a food to log" (disabled), or "Choose an amount to log" / "Fix N foods to log" for other blockers.
+Search words are respelled the way USDA spells them first (`FoodService.AsUsdaSpells`: donut → doughnut, yoghurt → yogurt,
+omelette → omelet, courgette → zucchini, aubergine → eggplant, chilli → chili). The model's own sentence is checked
+(`AssistantService.TruthfulReply`): a reply that says something "was logged/added/saved" or promises "I'll update it" is
+dropped, because Ask never changes anything itself; the app's wording is shown instead.
+
 ## Needs checking on a physical Android phone (not verifiable in CI)
 
 1. Tap a logged food on Today and Week: the editor opens; Save and Delete there work. Swipe left on a logged food: Delete appears;

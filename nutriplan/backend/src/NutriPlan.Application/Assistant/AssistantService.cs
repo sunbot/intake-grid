@@ -180,15 +180,37 @@ public sealed class AssistantService(
                     return Response(interpreted, ownRecipes == groups.Count
                         ? $"Found your recipe{(ownRecipes == 1 ? "" : "s")}. Check the servings, then log {(ownRecipes == 1 ? "it" : "them")}."
                         : $"Found {groups.Count} items, including {ownRecipes} of your recipes. Check them, then log them all at once.", info, meal, date, foods: groups);
-                var reply = interpreted.Reply ?? (groups.Count switch
+                var reply = TruthfulReply(interpreted.Reply) ?? (groups.Count switch
                 {
                     0 => "I didn't catch a food. Try something like \"2 eggs and toast\".",
-                    1 => groups[0].Matches.Count == 0 ? $"No match for \"{groups[0].FoodQuery}\"." : "Here's what I found. Check it, then log it.",
-                    _ => $"Found {groups.Count} foods. Check them, then log them all at once.",
+                    1 => groups[0].Matches.Count == 0 ? $"I couldn't find \"{groups[0].FoodQuery}\" in the food database. Search for it below, or leave it out. Nothing has been logged." : "Here's what I found. Check it, then log it.",
+                    _ => $"Found {groups.Count} foods. Check them, then log them all at once.{UnmatchedNote(groups)}",
                 });
                 return Response(interpreted, reply, info, meal, date, foods: groups);
             }
         }
+    }
+
+    /// <summary>
+    /// A sentence the language model wrote, or null when it can't be shown. Nothing is logged, planned, changed or removed
+    /// until you confirm, so a sentence that says it already was ("I logged a donut without a quantity") is false and is
+    /// dropped in favour of the app's own wording. Assumptions and questions pass through.
+    /// </summary>
+    public static string? TruthfulReply(string? reply)
+    {
+        if (string.IsNullOrWhiteSpace(reply)) return null;
+        return ClaimsAnAction.IsMatch(reply) ? null : reply.Trim();
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex ClaimsAnAction = new(
+        @"\b(i|i've|i have|i'?ll|i will|we|we've)\s+(?:just\s+|already\s+|have\s+)?(logged|saved|added|recorded|entered|removed|deleted|changed|updated|planned|put)\b|\b(i'?ll|i will|let me)\s+(log|save|add|record|enter|remove|delete|change|update|plan)\b|\b(has|have|was|were|been)\s+(logged|saved|added|recorded|removed|deleted|updated)\b",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>" I couldn't find “x” or “y”." for foods with no match, so a list of foods never hides one that needs a look.</summary>
+    private static string UnmatchedNote(IReadOnlyList<FoodMatchGroupDto> groups)
+    {
+        var none = groups.Where(g => g.Matches.Count == 0 && g.Recipe is null).Select(g => $"\u201c{g.FoodQuery}\u201d").ToList();
+        return none.Count == 0 ? "" : $" I couldn't find {string.Join(" or ", none)}: search for {(none.Count == 1 ? "it" : "them")} or leave {(none.Count == 1 ? "it" : "them")} out.";
     }
 
     /// <summary>

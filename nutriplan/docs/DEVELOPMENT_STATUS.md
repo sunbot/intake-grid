@@ -53,6 +53,7 @@ stands right now.
 
 ## Increment log
 
+- 2026-12-07 — Ask, unmatched food: "log some donuts" found nothing (USDA says "doughnut") yet the model's sentence claimed a donut was logged and the button read "Log 1 selected". Fixed: spelling variants before search, model sentences claiming/promising an action are dropped, plain "couldn't find it, nothing logged" message, row says "No food found. Tap to search.", button says "Choose a food to log".
 - 2026-11-23 — Roadmap reconciled: phase statuses, Phases 2.5 and 2.6 added, this file created (`0dce1a2`).
 - 2026-11-23 — Phase 2 API: add/remove/scale (`ed5dd9a`). Note: this push ran while local Postgres was down (DB tests failed
   to connect); re-run with Postgres up: all passed. Pushes now require every suite to pass.

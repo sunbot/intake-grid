@@ -49,6 +49,8 @@ public sealed class ClaudeInterpreter(ClaudeJsonClient claude, IOptions<ClaudeOp
         date: ISO date (YYYY-MM-DD) if they said yesterday/tomorrow/a weekday, relative to today's date given below, else null.
         recipe_query / recipe_count: for find_recipes only (e.g. "christmas cookies", 5).
         reply: one short friendly sentence only when something needs saying (an assumption you made), else null.
+          You never log, save, plan, change or remove anything: the user reviews what you found and confirms it. So never
+          write that you did ("I logged…", "I added…", "I'll update it"); only state an assumption or ask a question.
         """;
 
     private static readonly IReadOnlyDictionary<string, JsonElement> Schema = JsonSchema.Parse("""

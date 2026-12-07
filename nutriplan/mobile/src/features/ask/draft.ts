@@ -175,6 +175,19 @@ export function blockers(items: DraftItem[]): DraftItem[] {
 }
 
 /**
+ * What the main button says. When something blocks it, it says what to do instead of promising to log foods that can't be
+ * logged yet: "Choose a food to log", "Choose an amount to log", "Fix 2 foods to log".
+ */
+export function commitLabel(items: DraftItem[], planning: boolean): string {
+  const verb = planning ? 'plan' : 'log';
+  const blocked = blockers(items);
+  if (blocked.length === 1) return `Choose ${!selectedMatch(blocked[0]) ? 'a food' : 'an amount'} to ${verb}`;
+  if (blocked.length > 1) return `Fix ${blocked.length} foods to ${verb}`;
+  const n = active(items).length;
+  return `${planning ? 'Plan' : 'Log'} ${n} selected`;
+}
+
+/**
  * The request body for /diary/foods or /plan/foods. An amount chosen in one of the food's measures is sent as that
  * measure (the server converts it the same way); otherwise grams. The server computes the nutrition snapshot either way.
  */

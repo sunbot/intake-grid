@@ -63,11 +63,12 @@ test('exclude an unmatched row, add a searched food with a measure, and log only
   const amount = p.getByRole('textbox', { name: 'Amount' });
   await amount.waitFor();
   await p.getByRole('button', { name: 'Measure: cups' }).waitFor();
-  const save = p.getByRole('button', { name: 'Log 3 selected' });
-  await save.waitFor();
-  assert.equal(await save.isEnabled(), false, 'unresolved added foods cannot be logged');
+  const blocked = p.getByRole('button', { name: 'Choose an amount to log' });
+  await blocked.waitFor();
+  assert.equal(await blocked.isEnabled(), false, 'unresolved added foods cannot be logged');
   await amount.fill('1');
   await p.getByRole('button', { name: 'Done' }).click();
+  const save = p.getByRole('button', { name: 'Log 3 selected' });
   await save.waitFor();
   assert.equal(await save.isEnabled(), true, 'choosing a supported amount clears the blocker');
   await save.click();
@@ -160,6 +161,28 @@ test('asking to log your recipe offers it first and logs it with the foods in on
   assert.deepEqual(payload.recipes, [{ recipeId: 'r-chili', servings: 1.5 }]);
   assert.equal(payload.meal, 'Lunch');
   assert.equal(calls.filter((c) => c.method === 'POST' && c.path.startsWith('/api/diary')).length, 1, 'one request: all or nothing');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('a food with no match says so, and the button never offers to log it', async () => {
+  const ctx = await phone(b);
+  const p = await ctx.newPage();
+  const errors = [];
+  p.on('pageerror', (e) => errors.push(e.message));
+  const calls = await mockApi(p, {
+    'POST /api/assistant': () => ({ ...response, reply: 'I couldn\u2019t find "zzfood" in the food database. Search for it below, or leave it out. Nothing has been logged.',
+      foodMatches: [{ text: 'zzfood', amount: null, unit: null, foodQuery: 'zzfood', matches: [] }] }),
+  });
+  await p.goto(`${server.url}/assistant`);
+  await p.getByRole('textbox', { name: 'Describe what you ate or ask a question' }).fill('log some zzfood');
+  await p.getByRole('button', { name: 'Send' }).click();
+  await p.getByText('No food found. Tap to search.').waitFor({ timeout: 15000 });
+  const blocked = p.getByRole('button', { name: 'Choose a food to log' });
+  await blocked.waitFor();
+  assert.equal(await blocked.isEnabled(), false);
+  assert.equal(await p.getByText(/I logged/).count(), 0);
+  assert.equal(calls.filter((c) => c.path.startsWith('/api/diary')).length, 0, 'nothing is logged');
   assert.deepEqual(errors, []);
   await ctx.close();
 });

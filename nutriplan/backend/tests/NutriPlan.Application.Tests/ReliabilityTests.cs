@@ -310,6 +310,58 @@ public class ReliabilityTests
         Assert.Equal(100, r.FoodMatches[0].Matches[0].Quantity.Grams!.Value, 0);
     }
 
+    [Theory]
+    [InlineData("No amount was given, so I logged a donut without a quantity; tell me how many you had and I'll update it.", false)]
+    [InlineData("I've added the eggs to breakfast.", false)]
+    [InlineData("I'll update it once you tell me how many.", false)]
+    [InlineData("Your toast was logged.", false)]
+    [InlineData("I assumed a handful of almonds is about 1 oz.", true)]
+    [InlineData("How many donuts did you have?", true)]
+    [InlineData("Assumed a medium banana.", true)]
+    public void A_sentence_that_says_something_was_already_logged_is_never_shown(string reply, bool shown) =>
+        Assert.Equal(shown ? reply : null, AssistantService.TruthfulReply(reply));
+
+    [Fact]
+    public void No_reply_stays_no_reply() { Assert.Null(AssistantService.TruthfulReply(null)); Assert.Null(AssistantService.TruthfulReply("  ")); }
+
+    [Theory]
+    [InlineData("donut", "doughnut")]
+    [InlineData("Glazed donuts", "Glazed doughnuts")]
+    [InlineData("greek yoghurt", "greek yogurt")]
+    [InlineData("omelette", "omelet")]
+    [InlineData("egg", "egg whole")]                      // whole-query synonyms still win
+    [InlineData("donutella", "donutella")]                // whole words only
+    [InlineData("chicken breast", "chicken breast")]
+    public void Queries_are_spelled_the_way_USDA_spells_them(string query, string expected) =>
+        Assert.Equal(expected, FoodService.AsUsdaSpells(query));
+
+    [Fact]
+    public async Task Log_some_donuts_finds_USDAs_doughnuts_and_a_false_claim_from_the_model_is_dropped()
+    {
+        _store.AddFood("Doughnuts, yeast-leavened, glazed, enriched (includes honey buns)", 403, 6.2, 51, 21, portions: new FoodPortion("medium", 60));
+        var claude = new FakeClaude(new InterpretedRequest(AssistantIntent.LogFood, [new InterpretedItem("donut", null, null, null, null, null)], null, null, null, null,
+            "No amount was given, so I logged a donut without a quantity; tell me how many you had and I'll update it."));
+        var saves = _store.Saves;
+        var r = await Assistant(claude).HandleAsync(new AssistantRequest("Log some donuts", Sat));
+        Assert.StartsWith("Doughnuts", Assert.Single(r.FoodMatches).Matches[0].Food.Name);
+        Assert.DoesNotContain("I logged", r.Reply);
+        Assert.Equal("Here's what I found. Check it, then log it.", r.Reply);
+        Assert.Equal(saves, _store.Saves);                                  // asking saved nothing
+    }
+
+    [Fact]
+    public async Task A_food_with_no_match_says_so_plainly_and_that_nothing_was_logged()
+    {
+        var r = await Assistant(null).HandleAsync(new AssistantRequest("log a florbinzap", Sat));
+        Assert.Empty(Assert.Single(r.FoodMatches).Matches);
+        Assert.Contains("couldn't find", r.Reply);
+        Assert.Contains("Nothing has been logged", r.Reply);
+
+        _store.AddFood("Egg, whole, raw", 143, 12.6, 0.7, 9.5, portions: new FoodPortion("large", 50));
+        var several = await Assistant(null).HandleAsync(new AssistantRequest("2 eggs and a florbinzap", Sat));
+        Assert.Contains("I couldn't find \u201cflorbinzap\u201d", several.Reply);          // a list never hides the one that needs a look
+    }
+
     private sealed class OneIdea(RecipeIdea idea) : IRecipeIdeaGenerator
     {
         public bool IsAvailable => true;
