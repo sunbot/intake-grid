@@ -166,13 +166,16 @@ is met by the safety tag plus rename reversibility.
 - CI on master `818b134`: backend, app checks and browser tests all pass.
 - APK workflow run **#37** on master `818b134` succeeded at 01:39 UTC. `android-latest` is now "build 37" (`IntakeGrid.apk`, 57,431,668 bytes).
 
-### Open after the merge
-- **Render didn't auto-deploy `818b134`.** The service deploys only when *all* checks pass (`autoDeployTrigger: checksPass`). The merge push also triggered two
-  Dependabot security-update jobs for `nutriplan/mobile` (`@grpc/grpc-js`, `minimatch`). Both failed with `security_update_not_possible`
-  (no compatible fixed version for those indirect dependencies), and they show up as failed checks on the commit. Earlier master commits had no such runs and deployed
-  normally. Workaround: Manual Deploy → latest commit (owner). Lasting fix: resolve those two transitive vulnerabilities in `nutriplan/mobile`
-  (e.g. npm `overrides`) so Dependabot stops failing, rather than loosening Render's check gate.
-- Phone checks after the deploy: web sign-in, and installing the build-37 APK over build 36.
+### After the merge (resolved 2026-12-09)
+- **Render didn't auto-deploy `818b134`.** The service deploys only when *all* checks pass (`autoDeployTrigger: checksPass`), and the merge push
+  also triggered two Dependabot security-update jobs for `nutriplan/mobile` (`@grpc/grpc-js`, `minimatch`). Both failed with
+  `security_update_not_possible`, and they show up as failed checks on the commit.
+- **Fixed by PR #100** (rebase-merged as `39b89c8`): npm `overrides` for `@grpc/grpc-js` and the two `minimatch` copies, plus `npm audit fix`
+  (0 vulnerabilities). Every check on `39b89c8` passed, including Dependabot, and **Render auto-deployed `39b89c8` (live 03:01 UTC)**. Render's
+  check gate was not loosened.
+- Dependabot PRs #94, #95 and #97 were closed by the owner's request (superseded).
+- Issue #91 (Android build numbering and build provenance) → PR #101 (open, CI running).
+- Still open: phone checks (web sign-in; installing build 37, or the PR #101 test build, over build 36).
 
 ### Refused by this session's GitHub access (nothing was changed)
 Pushing a tag, deleting a branch (over git and the API), and renaming the repository ("Repository settings writes are not
