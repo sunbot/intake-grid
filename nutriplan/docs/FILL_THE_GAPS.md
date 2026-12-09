@@ -29,6 +29,8 @@ combined, and a nutrient absent from the logged foods looked like a deficiency.
    than your saved recipes). A portion is your usual amount, a labelled/NLEA serving, the food's
    natural item ("1 medium") or a cup USDA measured for that food. No usable portion = not suggested (nothing is
    invented). Quantities are ½, 1, 1½ or 2 portions (whole numbers for countable items such as eggs), at least 15 g.
+   **A saved recipe is at most 1 serving (½ or 1)**: fill the gaps a step at a time, and once it is added the gaps are
+   recalculated (`GapFill__MaxRecipeServings`, default 1).
 4. **Coherence.** A suggestion is a saved recipe (a meal, snack or side dish), a main with a vegetable, grain or legume
    (or a vegetable plus a grain/legume), or a compatible snack pair (yogurt + fruit, or a pair you have eaten together
    at least twice). A side food (carrots, rice, lentils) is never suggested alone, breakfast cereals aren't paired with

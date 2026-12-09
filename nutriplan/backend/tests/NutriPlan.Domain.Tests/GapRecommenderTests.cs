@@ -240,13 +240,23 @@ public class GapRecommenderTests
     {
         Assert.Equal([1.0, 2.0], GapRecommender.Multiples(Egg(), P)); // whole eggs only
         Assert.Equal([0.5, 1.0, 1.5, 2.0], GapRecommender.Multiples(Broccoli(), P));
-        Assert.Equal([0.5, 1.0, 1.5, 2.0], GapRecommender.Multiples(Recipe("Soup", GapRole.Meal, 300, 15, 8), P));
+        // A saved recipe is never offered as more than one serving: add it, and the gaps are recalculated.
+        Assert.Equal([0.5, 1.0], GapRecommender.Multiples(Recipe("Soup", GapRole.Meal, 300, 15, 8), P));
         // A 20 g portion can't be halved to 10 g (under the minimum amount), and 2x stays within limits.
         var small = Food("Cheese stick", FoodGroup.Dairy, 20, "1 stick (20 g)", 70, 5, 0);
         Assert.Equal([1.0, 1.5, 2.0], GapRecommender.Multiples(small, P));
         // A pantry item with only 1.2 portions left can't be suggested at 1.5 or 2.
         var limited = Broccoli(GapOrigin.Pantry) with { MaxMultiple = 1.2 };
         Assert.Equal([0.5, 1.0], GapRecommender.Multiples(limited, P));
+    }
+
+    [Fact]
+    public void A_recipe_is_never_suggested_as_two_servings_even_when_two_would_close_more_of_the_gap()
+    {
+        var chili = Recipe("Chili", GapRole.Meal, 400, 30, 12);
+        var all = GapRecommender.Suggest(Needs(900, protein: 100, fiber: 30), [chili], GapMode.BestMatch, NoContext, P);
+        Assert.NotEmpty(all);
+        Assert.All(all.SelectMany(s => s.Items), i => Assert.True(i.Multiple <= 1));
     }
 
     [Fact]

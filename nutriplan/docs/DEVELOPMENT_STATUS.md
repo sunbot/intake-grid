@@ -53,6 +53,7 @@ stands right now.
 
 ## Increment log
 
+- 2026-12-09 — Fill the Gaps: a saved recipe is now suggested as ½ or 1 serving, never 2 (`GapFillPolicy.MaxRecipeServings`, owner decision). Fill the gaps a step at a time; once it's added the gaps are recalculated. Foods are unchanged (a food may still be 1½ or 2 portions, or a weighed amount). Domain tests 249; full gate to run before push.
 - 2026-12-07 — Ask, unmatched food: "log some donuts" found nothing (USDA says "doughnut") yet the model's sentence claimed a donut was logged and the button read "Log 1 selected". Fixed: spelling variants before search, model sentences claiming/promising an action are dropped, plain "couldn't find it, nothing logged" message, row says "No food found. Tap to search.", button says "Choose a food to log".
 - 2026-11-23 — Roadmap reconciled: phase statuses, Phases 2.5 and 2.6 added, this file created (`0dce1a2`).
 - 2026-11-23 — Phase 2 API: add/remove/scale (`ed5dd9a`). Note: this push ran while local Postgres was down (DB tests failed

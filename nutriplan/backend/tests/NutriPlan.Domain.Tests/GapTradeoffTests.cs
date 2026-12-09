@@ -47,7 +47,8 @@ public class GapTradeoffTests
     public void A_low_protein_dish_using_most_of_the_calories_ranks_below_protein_rich_meals_and_says_why()
     {
         var s = GapRecommender.Suggest(ScreenshotDay(), [Salad(), ChickenBowl(), SalmonQuinoa()], GapMode.BestMatch, new GapContext(), P);
-        Assert.Equal(["Chicken, rice and broccoli bowl", "Salmon, quinoa and spinach", "Greek salad"], s.Select(x => x.Items[0].Candidate.Name));
+        // Recipes are offered at one serving at most, so the two protein-rich meals compete at 600 and 650 kcal; the salad is last.
+        Assert.Equal(["Salmon, quinoa and spinach", "Chicken, rice and broccoli bowl", "Greek salad"], s.Select(x => x.Items[0].Candidate.Name));
         var salad = s.Single(x => x.Items[0].Candidate.Name == "Greek salad");
         var why = Assert.Single(salad.Reasons, r => r.Code == "pacing");
         Assert.Equal("Uses 80% of your remaining calories but only 10% of the 115 g protein still needed", why.Text);

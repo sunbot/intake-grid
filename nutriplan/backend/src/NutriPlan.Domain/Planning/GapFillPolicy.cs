@@ -30,6 +30,11 @@ public sealed class GapFillPolicy
     /// <summary>Amounts are multiples of a real portion; never below this fraction of one.</summary>
     public double MinPortionFraction { get; set; } = 0.5;
     public double MaxPortionMultiple { get; set; } = 2;
+    /// <summary>
+    /// A saved recipe is suggested as at most this many servings (owner decision 2026-12-09): fill the gaps a step at a time,
+    /// and once it is added the gaps are recalculated, so "2 servings" is never needed to close a gap in one go.
+    /// </summary>
+    public double MaxRecipeServings { get; set; } = 1;
     /// <summary>A food portion lighter than this isn't a serving (a teaspoon of something), so the food can't be suggested.</summary>
     public double MinPortionGrams { get; set; } = 15;
     public double MaxPortionGrams { get; set; } = 400;

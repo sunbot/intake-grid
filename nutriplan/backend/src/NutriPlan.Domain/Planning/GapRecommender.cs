@@ -230,6 +230,7 @@ public static class GapRecommender
         foreach (var m in c.Countable ? new[] { 1.0, 2.0 } : new[] { 0.5, 1.0, 1.5, 2.0 })
         {
             if (m < p.MinPortionFraction - 1e-9 || m > p.MaxPortionMultiple + 1e-9 || m > c.MaxMultiple + 1e-9) continue;
+            if (c.IsRecipe && m > p.MaxRecipeServings + 1e-9) continue;
             if (!c.IsRecipe)
             {
                 var amount = m * c.PortionAmount;
