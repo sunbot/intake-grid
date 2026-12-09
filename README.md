@@ -10,4 +10,4 @@ Android and the web. The app lives in [`nutriplan/`](nutriplan/) (the code keeps
 - Instructions for coding agents: [`nutriplan/CLAUDE.md`](nutriplan/CLAUDE.md)
 
 This repository was renamed from `sunbot/sandbox`; old links redirect. Its history before 2026-11 also contains two
-unrelated experiments that were removed in December 2026 (see tag `pre-migration-2026-12`).
+unrelated experiments that were removed in December 2026 (see branch `pre-migration-2026-12`).
