@@ -30,7 +30,9 @@ It doesn't belong to Intake Grid long-term. Once you approve, it moves to its ow
 - [x] Step 1: state recorded (Render, live SHA, APK hash)
 - [x] Step 2: PR #98 closed. Branch SHAs recorded
 - [x] Step 5 prepared: commit `b042d5e` (removes calculator-flexbox and creature-garden, updates docs)
-- [ ] **You:** push the safety tag, delete branches, rename, fast-forward master. Commands are in [02 → progress log](02-intake-grid-migration-plan.md#progress-log). This session's GitHub access refuses these writes
+- [x] **You:** safety branch, rename to `sunbot/intake-grid`, merged PR #99 (`818b134`). CI on master is green. APK run #37 started
+- [ ] Render deploy of `818b134`: blocked by failing Dependabot checks (see 02 → "Open after the merge"). Manual deploy needed
+- [ ] Delete the 20 old branches (later, from a computer)
 - [ ] Steps 4 and 6: verify Render, CI, redirects (agent) and sign-in + APK upgrade on the phone (you)
 - [ ] Step 7: close out
 

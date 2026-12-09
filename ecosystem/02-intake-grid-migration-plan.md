@@ -158,6 +158,22 @@ is met by the safety tag plus rename reversibility.
   stale `main`/feature-branch/workflow/APK names. App code, workflows, identifiers and the dated status report are untouched.
   Tests weren't rerun for it: it changes no code, and the baseline above ran on its parent.
 
+### Done by the owner from the phone, and verified (2026-12-09)
+- Branches `pre-migration-2026-12` (= `680228b`) and `migration-housekeeping` (= `9aad432`) created. These stand in for the tag, since tags can't be made from the phone.
+- **Repo renamed to `sunbot/intake-grid`** (public). Verified: the API answers on the new name, the old release URL 301-redirects to the new one, and Render's
+  service shows `repo = https://github.com/sunbot/intake-grid` with no change needed.
+- PR #99 (housekeeping) passed CI and was merged as `818b134` (a merge commit, not a rebase; the content is identical). Dependabot closed #93 and #96.
+- CI on master `818b134`: backend, app checks and browser tests all pass.
+- APK workflow run **#37** started on master `818b134` (versionCode 37 > installed 36).
+
+### Open after the merge
+- **Render didn't auto-deploy `818b134`.** The service deploys only when *all* checks pass (`autoDeployTrigger: checksPass`). The merge push also triggered two
+  Dependabot security-update jobs for `nutriplan/mobile` (`@grpc/grpc-js`, `minimatch`). Both failed with `security_update_not_possible`
+  (no compatible fixed version for those indirect dependencies), and they show up as failed checks on the commit. Earlier master commits had no such runs and deployed
+  normally. Workaround: Manual Deploy → latest commit (owner). Lasting fix: resolve those two transitive vulnerabilities in `nutriplan/mobile`
+  (e.g. npm `overrides`) so Dependabot stops failing, rather than loosening Render's check gate.
+- Phone checks after the deploy: web sign-in, and installing the build-37 APK over build 36.
+
 ### Refused by this session's GitHub access (nothing was changed)
 Pushing a tag, deleting a branch (over git and the API), and renaming the repository ("Repository settings writes are not
 permitted through this proxy"). Only pushes to the session's working branch and PR or issue comments are allowed.
