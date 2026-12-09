@@ -23,10 +23,10 @@ URL format directly in `DATABASE_URL`.
 
 ## 2. Deploy the app (Render, using the Dockerfile)
 
-The code must be in a GitHub repo Render can see. This project lives in the `nutriplan/` folder of `sunbot/sandbox`.
+The code must be in a GitHub repo Render can see. This project lives in the `nutriplan/` folder of `sunbot/intake-grid`.
 
 1. Sign up at **render.com** with GitHub and allow access to the repo.
-2. **New → Web Service** → pick the repo → branch `claude/nutrition-meal-planning-app-9e9qj9` (or `main` after you merge).
+2. **New → Web Service** → pick the repo → branch `master` (the default branch).
 3. Settings:
    - **Root Directory:** `nutriplan`
    - **Runtime / Language:** Docker (it finds `nutriplan/Dockerfile`)
@@ -93,7 +93,7 @@ Neon keeps point-in-time history on its free tier. For your own copy:
 
 1. **Backend:** build, then all tests against a real Postgres, then a check that the database model matches the migrations.
 2. **App:** type-check, lint, and the web export the Docker image uses.
-3. **Deploy (only on `main`, only if both pass):** calls a Render deploy hook, if you add the secret below.
+3. **Deploy (only on the default branch `master`, only if both pass):** calls a Render deploy hook, if you add the secret below.
 
 Render already redeploys on every push to the connected branch by default. To make it deploy only after the checks pass:
 in Render, turn off auto-deploy for the service (Settings → Build & Deploy); copy its **Deploy Hook** URL; in GitHub
@@ -109,9 +109,9 @@ Copilot: with a Copilot plan, ask it for a review on a pull request, or use the 
 
 1. (Optional) Repo → Settings → Secrets and variables → Actions → **Variables** → add `NUTRIPLAN_API_URL` = your Render address,
    so the app already knows its server. Or skip it and type the address in the app under More → Settings.
-2. Repo → **Actions** → "NutriPlan Android APK" → **Run workflow** (it can also take the address as an input).
+2. Repo → **Actions** → "Intake Grid Android APK" → **Run workflow** (it can also take the address as an input).
    The workflow file has to be on the repo's default branch for the Run button to appear; it also runs by itself when the file changes.
-3. When it finishes (about 10–20 minutes), open the Release page **on your phone**, tap `NutriPlan.apk`, and install
+3. When it finishes (about 10–20 minutes), open the Release page **on your phone**, tap `IntakeGrid.apk`, and install
    (allow "install unknown apps" for your browser when asked). Then enter your API key under More → Settings.
 
 Each build gets a higher version number, so a new APK installs over the old one and keeps your settings.

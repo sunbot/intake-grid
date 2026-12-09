@@ -1,6 +1,6 @@
 # Intake Grid — Claude Code Project Instructions
 
-Applies to `nutriplan/` in `sunbot/sandbox`. Before changes, inspect `README.md`, `docs/ARCHITECTURE.md`, relevant source and tests, and `mobile/AGENTS.md` for mobile work. Keep these instructions consistent with the actual code.
+Applies to `nutriplan/` in `sunbot/intake-grid` (renamed from `sunbot/sandbox` in December 2026; old URLs redirect). Before changes, inspect `README.md`, `docs/ARCHITECTURE.md`, relevant source and tests, and `mobile/AGENTS.md` for mobile work. Keep these instructions consistent with the actual code.
 
 ## Before opening the app up or charging for it
 
