@@ -1,0 +1,11 @@
+[
+  {"name": "needs-refinement",   "color": "fbca04", "description": "Not clear enough to implement yet"},
+  {"name": "agent-ready",        "color": "0e8a16", "description": "Owner-approved for autonomous implementation"},
+  {"name": "agent-in-progress",  "color": "1d76db", "description": "Claimed by an agent run"},
+  {"name": "needs-human-review", "color": "d93f0b", "description": "PR open or agent stopped with a question"},
+  {"name": "blocked",            "color": "b60205", "description": "Waiting on a decision, credential or another issue"},
+  {"name": "bug",                "color": "d73a4a", "description": "Something is not working"},
+  {"name": "enhancement",        "color": "a2eeef", "description": "New feature or improvement"},
+  {"name": "security",           "color": "5319e7", "description": "Security or privacy related"},
+  {"name": "technical-debt",     "color": "c5def5", "description": "Cleanup, refactor or maintenance"}
+]

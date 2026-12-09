@@ -1,0 +1,34 @@
+name: Bug report
+description: Something behaves wrongly.
+labels: ["bug", "needs-refinement"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. …
+        2. …
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: Build / version / commit
+      description: App version, build number, or commit SHA; platform (web, Android, iOS) and device.
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Screenshots, logs
+      description: Remove any personal data, tokens or real user records first.
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Filled in during refinement. Must include the regression test that would have caught this.
