@@ -115,5 +115,31 @@ Copilot: with a Copilot plan, ask it for a review on a pull request, or use the 
    (allow "install unknown apps" for your browser when asked). Then enter your API key under More → Settings.
 
 Each build gets a higher version number, so a new APK installs over the old one and keeps your settings.
+
+### Which build do I have?
+
+The phone: **More → Settings → About** shows e.g. `Version 1.0.0 · build 38 · 818b134`: the app version, the Android
+build number (its `versionCode`) and the first 7 characters of the commit it was built from. **Copy build details** puts
+the full commit and CI run on the clipboard for a bug report. The web app shows the version and commit but no build number
+(there is no APK behind it); its commit comes from Render's `RENDER_GIT_COMMIT` and reads "commit not recorded" if Render
+didn't pass it to the Docker build.
+
+The matching APK: the Release title says `Intake Grid for Android (build 38)`, and its notes give the full commit and a link
+to the CI run that built it. `android-latest` holds the newest build from master and `android-phase3` the newest test build
+from any other branch; older builds are not kept as releases, but each CI run keeps its APK as the `IntakeGrid-apk` artifact
+(Actions → the run → Artifacts, while GitHub retains it). A build from a feature branch says so in its title (`· test build
+from <branch>`).
+
+Will it install as an update? Android installs an APK over the app only if its build number is **equal or higher** and it
+was signed with the same key; otherwise it refuses ("App not installed"), and the only way round is uninstalling, which
+deletes the app's local settings (your diary lives on the server and is not affected). The build number is the workflow's run
+number, which keeps rising, plus the repository variable `ANDROID_VERSION_CODE_OFFSET` (normally unset). Before building,
+CI compares it with every published release's `build N` and **fails** rather than publish a lower one; that happens if the
+workflow file is renamed or the app moves repository (run numbers restart). The failure message says what to set
+`ANDROID_VERSION_CODE_OFFSET` to. After building, CI checks that the APK's manifest has package `com.nutriplan.app` and that
+build number, and that the app's code contains the commit, before publishing.
+
+A build installed from Android Studio or `npx expo run:android` has build number 1 (from `app.json`) and says its commit
+wasn't recorded; install a release APK over it only after uninstalling it if Android refuses.
 The APK is signed with the standard Expo template key, which is fine for a personal sideloaded app but not for publishing
 to the Play Store. For Play, create your own upload key.

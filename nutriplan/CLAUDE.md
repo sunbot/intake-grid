@@ -132,7 +132,7 @@ Current providers:
 ## Known gaps against these rules (keep this list current)
 
 - Pull requests from the Copilot agent don't get CI until someone approves their workflow runs (GitHub shows `action_required`); check that CI actually ran before merging them, or run the suite locally.
-- The APK workflow doesn't wait for CI, overwrites the mutable `android-latest` release, and signs with the Expo template debug key. Moving to a protected key forces a one-time reinstall.
+- The APK workflow doesn't wait for CI, overwrites the mutable `android-latest` release, and signs with the Expo template debug key. Moving to a protected key forces a one-time reinstall. Its build number (versionCode = run number + `ANDROID_VERSION_CODE_OFFSET`) is checked against published releases before building, and the APK's package, versionCode and embedded commit are checked after (`docs/DEPLOY.md`, "Which build do I have?"; shown in Settings → About).
 - Daily nutrient totals still add known values only; entries missing a nutrient are counted per nutrient (`missingFrom`) and the app marks those totals as minimums (≥). The weekly heatmap now flags this per cell and per row (`missingFrom`, `incompleteDays`), and its averages cover finished days only.
 - Restaurants: no restaurant data provider. You enter restaurant items yourself from the restaurant's own page (Phase 3.5 R1: per item, `NutrientBasis.Serving`, never weighed, not usable in recipes or gap fill); USDA's own restaurant entries aren't labelled by chain or age yet (R2).
 - Branded search: Ask doesn't search USDA Branded (only saved foods); USDA's own search order is weak, so

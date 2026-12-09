@@ -17,7 +17,7 @@ on:
         type: string
   push:
     branches: ["**"]
-    paths: [".github/workflows/nutriplan-android.yml"]
+    paths: [".github/workflows/nutriplan-android.yml", "nutriplan/mobile/scripts/android-version-code.mjs"]
 
 concurrency:
   group: nutriplan-android-${{ github.ref }}
@@ -69,9 +69,26 @@ jobs:
 
       - run: npm ci --no-audit --no-fund
 
-      - name: Version code = run number (so each build installs over the previous one)
+      - name: Choose the version code and record where this build came from
+        # versionCode = run number (+ repo variable ANDROID_VERSION_CODE_OFFSET, normally unset), checked against the
+        # builds already published so a phone never gets a build it would refuse as a downgrade (DEPLOY.md, "Which build
+        # do I have?"). The EXPO_PUBLIC_* values are baked into the app and shown in Settings → About; none is a secret.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ANDROID_VERSION_CODE_OFFSET: ${{ vars.ANDROID_VERSION_CODE_OFFSET }}
         run: |
-          node -e "const f='app.json';const a=require('./'+f);a.expo.android.versionCode=Number(process.env.GITHUB_RUN_NUMBER);require('fs').writeFileSync(f,JSON.stringify(a,null,2))"
+          set -euo pipefail
+          VERSION_CODE=$(gh release list --limit 100 --json name --jq '.[].name' \
+            | node --experimental-strip-types --no-warnings scripts/android-version-code.mjs)
+          node -e "const f='app.json';const a=require('./'+f);a.expo.android.versionCode=Number(process.argv[1]);require('fs').writeFileSync(f,JSON.stringify(a,null,2))" "$VERSION_CODE"
+          {
+            echo "VERSION_CODE=$VERSION_CODE"
+            echo "EXPO_PUBLIC_BUILD_NUMBER=$VERSION_CODE"
+            echo "EXPO_PUBLIC_GIT_SHA=$GITHUB_SHA"
+            echo "EXPO_PUBLIC_BUILD_ID=$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT"
+            echo "EXPO_PUBLIC_BUILD_REF=$GITHUB_REF_NAME"
+          } >> "$GITHUB_ENV"
+          echo "Building versionCode $VERSION_CODE from $GITHUB_SHA"
 
       - name: Generate the native Android project
         run: npx expo prebuild --platform android --no-install
@@ -85,6 +102,19 @@ jobs:
           mkdir -p dist-apk
           cp android/app/build/outputs/apk/release/app-release.apk dist-apk/IntakeGrid.apk
           ls -la dist-apk
+
+      - name: Check the APK says what it should (package, versionCode, source commit)
+        run: |
+          set -euo pipefail
+          AAPT2=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2
+          BADGING=$("$AAPT2" dump badging dist-apk/IntakeGrid.apk | sed -n 1p)
+          echo "$BADGING"
+          echo "$BADGING" | grep -q "name='com.nutriplan.app'" || { echo "::error::APK package is not com.nutriplan.app"; exit 1; }
+          echo "$BADGING" | grep -q "versionCode='$VERSION_CODE'" || { echo "::error::APK versionCode is not $VERSION_CODE"; exit 1; }
+          # grep -c reads the whole stream (grep -q would close the pipe early and trip pipefail)
+          SHA_HITS=$(unzip -p dist-apk/IntakeGrid.apk assets/index.android.bundle | grep -acF "$GITHUB_SHA" || true)
+          [ "${SHA_HITS:-0}" -gt 0 ] || { echo "::error::The app bundle does not contain commit $GITHUB_SHA, so Settings → About would not show it"; exit 1; }
+          echo "OK: com.nutriplan.app, versionCode $VERSION_CODE, commit $GITHUB_SHA"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -100,5 +130,5 @@ jobs:
           gh release delete "$RELEASE_TAG" --yes --cleanup-tag 2>/dev/null || true
           gh release create "$RELEASE_TAG" dist-apk/IntakeGrid.apk \
             --target "$GITHUB_SHA" --prerelease \
-            --title "Intake Grid for Android (build ${GITHUB_RUN_NUMBER}${SUFFIX})" \
-            --notes "Open this page on your phone, tap IntakeGrid.apk, install (it updates the app you have) (allow 'install unknown apps' for your browser if asked). Built from ${GITHUB_SHA::7}. Server: ${EXPO_PUBLIC_API_URL:-set in the app under More → Settings}."
+            --title "Intake Grid for Android (build ${VERSION_CODE}${SUFFIX})" \
+            --notes "Open this page on your phone, tap IntakeGrid.apk, install (it updates the app you have) (allow 'install unknown apps' for your browser if asked). Build ${VERSION_CODE}, commit ${GITHUB_SHA} (Settings → About on the phone should show build ${VERSION_CODE} · ${GITHUB_SHA::7}). CI run ${GITHUB_RUN_ID}.${GITHUB_RUN_ATTEMPT}: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}. Server: ${EXPO_PUBLIC_API_URL:-set in the app under More → Settings}."

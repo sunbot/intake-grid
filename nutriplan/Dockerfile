@@ -20,6 +20,10 @@ ENV EXPO_PUBLIC_FIREBASE_API_KEY=$EXPO_PUBLIC_FIREBASE_API_KEY \
     EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN=$EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN \
     EXPO_PUBLIC_FIREBASE_PROJECT_ID=$EXPO_PUBLIC_FIREBASE_PROJECT_ID \
     EXPO_PUBLIC_FIREBASE_APP_ID=$EXPO_PUBLIC_FIREBASE_APP_ID
+# Source commit for Settings → About. Render sets RENDER_GIT_COMMIT; if it isn't passed to the build, About says
+# "commit not recorded" (docker build --build-arg RENDER_GIT_COMMIT=$(git rev-parse HEAD) to set it by hand).
+ARG RENDER_GIT_COMMIT=""
+ENV EXPO_PUBLIC_GIT_SHA=$RENDER_GIT_COMMIT
 RUN npx expo export --platform web
 
 # ── 2. API ───────────────────────────────────────────────────────────────────

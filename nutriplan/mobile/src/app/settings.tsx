@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Constants from 'expo-constants';
+import * as Clipboard from 'expo-clipboard';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { del, get, post } from '@/api/client';
 import type { Account, Invitation } from '@/api/types';
@@ -7,8 +9,10 @@ import { useAuth } from '@/auth/AuthProvider';
 import { Button, Card, Field } from '@/components/ui';
 import { loadSettings, saveSettings } from '@/lib/settings';
 import { colors, font, spacing } from '@/lib/theme';
-import { useSnackbar } from '@/components/ds';
-import { LogOut, Trash2, UserPlus } from '@/components/ds/icons';
+import { SecondaryButton, useSnackbar } from '@/components/ds';
+import { Copy, LogOut, Trash2, UserPlus } from '@/components/ds/icons';
+import { buildInfo } from '@/features/about/buildInfo';
+import { buildEnv } from '@/lib/buildEnv';
 
 /** Your account, where Intake Grid finds its server, and (for the owner) who may use it. */
 export default function SettingsScreen() {
@@ -53,6 +57,7 @@ export default function SettingsScreen() {
         <Field label="Server URL" value={apiUrl} onChangeText={setApiUrl} autoCapitalize="none" keyboardType="url" placeholder="http://192.168.1.20:5154" />
         <Button title="Save & test" onPress={save} loading={testing} />
       </Card>
+      <About />
       <Text style={font.small}>
         Android emulator: http://10.0.2.2:5154 · Phone on the same Wi-Fi: http://&lt;your PC’s IP&gt;:5154 · Hosted: your https URL.
       </Text>
@@ -106,6 +111,38 @@ function People({ me }: { me: Account }) {
         </View>
       ))}
       {invitations.error || users.error ? <Text style={[font.small, { color: colors.danger }]}>Couldn’t load people. {((invitations.error ?? users.error) as Error).message}</Text> : null}
+    </Card>
+  );
+}
+
+/** Which build this is, to match against the APK's release page or a bug report (docs: DEPLOY.md, "Which build do I have?"). */
+function About() {
+  const snackbar = useSnackbar();
+  const info = useMemo(
+    () =>
+      buildInfo({
+        platform: Platform.OS,
+        appVersion: Constants.expoConfig?.version,
+        androidVersionCode: Constants.expoConfig?.android?.versionCode,
+        env: buildEnv,
+      }),
+    [],
+  );
+  const copy = async () => {
+    try {
+      await Clipboard.setStringAsync(info.details);
+      snackbar({ message: 'Build details copied' });
+    } catch (e) {
+      snackbar({ message: `Couldn't copy: ${e instanceof Error ? e.message : String(e)}` });
+    }
+  };
+  return (
+    <Card style={{ gap: spacing.md }}>
+      <Text style={font.heading}>About</Text>
+      <Text style={font.body} testID="build-summary">{info.summary}</Text>
+      {info.isDevelopment ? <Text style={font.small}>This build didn’t record its source commit (usually a local or development build).</Text> : null}
+      {info.mismatch ? <Text style={[font.small, { color: colors.danger }]}>Warning: {info.mismatch}. Reinstall the APK from the release page.</Text> : null}
+      <SecondaryButton label="Copy build details" icon={Copy} onPress={() => void copy()} fullWidth />
     </Card>
   );
 }
