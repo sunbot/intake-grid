@@ -51,5 +51,14 @@
     "e2e:build": "bash e2e/build-web.sh",
     "e2e": "node --test --test-concurrency=1 \"e2e/*.e2e.mjs\""
   },
-  "private": true
+  "private": true,
+  "overrides": {
+    "@grpc/grpc-js": "^1.14.7",
+    "@expo/fingerprint": {
+      "minimatch": "^11.0.12"
+    },
+    "@typescript-eslint/typescript-estree": {
+      "minimatch": "^11.0.12"
+    }
+  }
 }
