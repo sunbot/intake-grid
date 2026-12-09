@@ -1,0 +1,58 @@
+name: Task (feature or change)
+description: A change to build. Written so a person or an agent can implement it without guessing.
+labels: ["needs-refinement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Agents only pick up issues labelled **agent-ready**. Only the owner applies that label, after refinement.
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Outcome
+      description: What should be true for the user when this is done? Why does it matter?
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Checkable statements. Each should be verifiable by a test or a clear manual check.
+      placeholder: |
+        - [ ] Given …, when …, then …
+        - [ ] Existing behaviour X is unchanged
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope boundaries
+      description: What is explicitly out of scope? Which files/areas must not change?
+      placeholder: |
+        In scope: …
+        Out of scope: …
+        Do not touch: …
+    validations:
+      required: true
+  - type: textarea
+    id: testing
+    attributes:
+      label: Testing expectations
+      description: Which tests to add or update; which suites must pass; anything that needs a device or manual check.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Context and pointers
+      description: Relevant files, docs, screenshots, prior issues/PRs, constraints (data, licences, cost).
+  - type: dropdown
+    id: risk
+    attributes:
+      label: Risk
+      options:
+        - Low (UI/docs, easily reverted)
+        - Medium (logic, API contract)
+        - High (data, auth, migrations, payments, production)
+    validations:
+      required: true
