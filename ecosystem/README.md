@@ -26,8 +26,15 @@ It doesn't belong to Intake Grid long-term. Once you approve, it moves to its ow
 - [x] Mac mini `bootstrap.sh` (idempotent, modular, `--check` mode), Neon backup script, and launchd plist. They pass `bash -n`, `shellcheck`, and plist parsing.
 - [x] Cost and backup documentation. Agent Hub proposal.
 
-### Pending (after your approval)
-- [ ] Migration steps 1–7 (safety tag → tidy → rename → verify Render → housekeeping commit → validate → close out).
+### Migration (D1, D2, D3 = public, D4 approved 2026-12-09)
+- [x] Step 1: state recorded (Render, live SHA, APK hash)
+- [x] Step 2: PR #98 closed. Branch SHAs recorded
+- [x] Step 5 prepared: commit `b042d5e` (removes calculator-flexbox and creature-garden, updates docs)
+- [ ] **You:** push the safety tag, delete branches, rename, fast-forward master. Commands are in [02 → progress log](02-intake-grid-migration-plan.md#progress-log). This session's GitHub access refuses these writes
+- [ ] Steps 4 and 6: verify Render, CI, redirects (agent) and sign-in + APK upgrade on the phone (you)
+- [ ] Step 7: close out
+
+### Pending
 - [ ] Apply the standards to `intake-grid` (migration step 5) and then to `life-assistant`.
 - [ ] Apply labels (`scripts/apply-labels.sh sunbot/intake-grid sunbot/life-assistant`).
 - [ ] Run the bootstrap on the Mac mini (`--check` first) and install the backup job.
@@ -43,10 +50,10 @@ It doesn't belong to Intake Grid long-term. Once you approve, it moves to its ow
 ## Decisions needed from you
 | # | Decision | Recommendation |
 |---|---|---|
-| D1 | Rename `sunbot/sandbox` → `sunbot/intake-grid` | **Approve** (plan in doc 02) |
-| D2 | Fate of `calculator-flexbox/` and `creature-garden/` | Delete from intake-grid. Move creature-garden to a private `playground` repo only if you want it |
-| D3 | Keep `intake-grid` public, or make it private | Public for now. Revisit at commercialization |
-| D4 | Close #98. Delete the 17 merged branches plus the superseded ones (SHAs recorded first) | Approve |
+| D1 | Rename `sunbot/sandbox` → `sunbot/intake-grid` | ✅ approved 2026-12-09 |
+| D2 | Fate of `calculator-flexbox/` and `creature-garden/` | ✅ delete both (approved 2026-12-09) |
+| D3 | Keep `intake-grid` public, or make it private | ✅ public (2026-12-09) |
+| D4 | Close #98. Delete the 16 merged branches plus the superseded ones (SHAs recorded first) | ✅ approved. #98 closed. Branch deletion is waiting on you (see above) |
 | D5 | Move `NUTRIPLAN_DATABASE_URL` into a `production` Environment and add a branch ruleset for agents | **Approve before any autonomous agent runs** |
 | D6 | Remove the retired `Api__Key` from Render | Approve (AUTH.md already planned it) |
 | D7 | Turn on secret scanning, push protection, and Dependabot alerts | Approve (free) |
