@@ -33,12 +33,14 @@ It doesn't belong to Intake Grid long-term. Once you approve, it moves to its ow
 - [x] **You:** safety branch, rename to `sunbot/intake-grid`, merged PR #99 (`818b134`). CI on master is green. APK run #37 started
 - [x] Render deploy: unblocked by PR #100 (`39b89c8`); every check passed and Render auto-deployed it (live 2026-12-09 03:01 UTC)
 - [x] Dependabot PRs #94, #95, #97 closed. Issue #91 → PR #101
+- [x] PR #102 (restaurant items) merged as `f6b41b9`; PR #101 (build provenance, closes #91) merged as `2bdd6dc`. CI #272 green; APK build 39 published to `android-latest` (2026-12-09)
 - [ ] Delete the 20 old branches (later, from a computer)
 - [x] Steps 4 and 6 (agent): Render repo link, CI, redirects, live deploy SHA
-- [ ] Step 6 (you): web sign-in and APK upgrade on the phone
+- [ ] Step 6 (you): web sign-in, and install build 39 over the old APK (Settings → About should show build 39 · `2bdd6dc`)
 - [ ] Step 7: close out
 
 ### Pending
+- [ ] Architecture review (hardware, costs, roadmap): https://claude.ai/artifact/L9ZdxPVRePfLQHsePTG8HS. Decide on the Mac before running the bootstrap.
 - [ ] Apply the standards to `intake-grid` (migration step 5) and then to `life-assistant`.
 - [ ] Apply labels (`scripts/apply-labels.sh sunbot/intake-grid sunbot/life-assistant`).
 - [ ] Run the bootstrap on the Mac mini (`--check` first) and install the backup job.
