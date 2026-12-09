@@ -41,10 +41,11 @@ export function localRow(f: Food): FoodRow {
   return {
     title: f.name,
     brand: f.brand ?? null,
-    basis: portion ? `${portion.description} (${fmt(portion.grams)} ${unit})` : `per 100 ${unit}`,
+    // A restaurant item is one item as served: "1 burger", never a weight.
+    basis: portion ? (f.baseUnit === 'serving' ? `1 ${portion.description}` : `${portion.description} (${fmt(portion.grams)} ${unit})`) : `per 100 ${unit}`,
     calories: known ? r0(n.calories) : null,
     macros: macroText(n),
-    source: sourceLabel(f.source),
+    source: f.baseUnit === 'serving' ? 'Yours · restaurant' : sourceLabel(f.source),
     note: known ? (f.qualityNote?.startsWith('Calories calculated') ? 'Calories calculated from macros' : null) : 'Calories not on the label',
   };
 }

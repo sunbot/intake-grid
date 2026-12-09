@@ -61,7 +61,7 @@ public static partial class FoodMeasures
         // 2) Household volumes: exact for a drink; for a solid food only through a volume USDA measured for it.
         foreach (var unit in new[] { Units.Cup, Units.Tablespoon, Units.Teaspoon, Units.FluidOunce })
         {
-            if (!food.IsVolume && unit == Units.FluidOunce) continue; // "fl oz of almonds" is never how anyone measures a solid
+            if (food.HasMass && unit == Units.FluidOunce) continue; // "fl oz of almonds" is never how anyone measures a solid
             var r = QuantityResolver.Resolve(food, 1, unit.Name);
             if (r.Grams is not { } g || g <= 0) continue;
             var via = r.Method == ResolutionMethod.VolumeViaPortion ? r.Portion : null;
@@ -69,9 +69,11 @@ public static partial class FoodMeasures
                 via?.Description, false, via?.Origin));
         }
         if (food.IsVolume) Add(new FoodMeasure("ml", "ml", "ml", 1, MeasureKind.Volume, null, false));
+        // A restaurant item is counted in its own serving name; "serving" only when that didn't give a measure.
+        if (food.IsServing && list.Count == 0) Add(new FoodMeasure("serving", "serving", "servings", 1, MeasureKind.Count, null, true));
 
-        // 3) Exact weights (never for a drink measured per 100 ml: that would need its density).
-        if (!food.IsVolume)
+        // 3) Exact weights (never for a drink measured per 100 ml, or a restaurant item per serving: no weight is known).
+        if (food.HasMass)
         {
             Add(new FoodMeasure("g", "g", "g", 1, MeasureKind.Mass, null, false));
             Add(new FoodMeasure("oz", "oz", "oz", Math.Round(Units.Ounce.ToBase, 6), MeasureKind.Mass, null, false));

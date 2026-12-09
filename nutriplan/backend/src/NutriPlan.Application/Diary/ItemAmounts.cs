@@ -1,6 +1,7 @@
 using NutriPlan.Application.Abstractions;
 using NutriPlan.Application.Common;
 using NutriPlan.Domain.Diary;
+using NutriPlan.Domain.Foods;
 using NutriPlan.Domain.Recipes;
 using NutriPlan.Domain.Units;
 
@@ -75,8 +76,9 @@ public static class ItemAmounts
         if (item.Quantity > 0 && (string.IsNullOrWhiteSpace(unit) || SameUnit(unit, item.QuantityUnit, measures)))
         {
             var f = amount / item.Quantity;
-            var ml = food is { IsVolume: true } ? QuantityResolver.Resolve(food, amount, item.QuantityUnit).Grams : null; // a drink's size, when its unit converts
-            return Bounded(item.WithAmount(f, amount, item.QuantityUnit, item.Grams is { } g0 ? g0 * f : null), food?.IsVolume ?? false, ml);
+            // A drink's size in ml, or a restaurant item's servings, when its unit converts (checked against their own limits).
+            var other = food is { HasMass: false } ? QuantityResolver.Resolve(food, amount, item.QuantityUnit).Grams : null;
+            return Bounded(item.WithAmount(f, amount, item.QuantityUnit, item.Grams is { } g0 ? g0 * f : null), food?.Basis ?? NutrientBasis.Mass, other);
         }
         if (food is null)
             throw new ValidationException("This food is no longer available, so only its amount in the same unit can change.");
@@ -85,17 +87,17 @@ public static class ItemAmounts
         var resolved = QuantityResolver.Resolve(food, amount, unitText);
         double newBase;
         if (resolved.Grams is { } r && r > 0) newBase = r;
-        else if (grams is > 0 && !food.IsVolume && item.Grams is > 0) newBase = grams.Value; // Undo back to an older entry's own unit
+        else if (grams is > 0 && food.HasMass && item.Grams is > 0) newBase = grams.Value; // Undo back to an older entry's own unit
         else throw new ValidationException(resolved.Explanation);
         if (newBase < MinBase) throw new ValidationException("That amount is too small to log.");
 
         // Different unit: scale by the ratio of weights (grams, or ml for a drink). The entry's previous weight is its
         // recorded one, else its own amount converted the same way.
-        var oldBase = !food.IsVolume && item.Grams is > 0 ? item.Grams.Value : QuantityResolver.Resolve(food, item.Quantity, item.QuantityUnit).Grams;
+        var oldBase = food.HasMass && item.Grams is > 0 ? item.Grams.Value : QuantityResolver.Resolve(food, item.Quantity, item.QuantityUnit).Grams;
         if (oldBase is not > 0) throw new ValidationException("This entry's original amount can't be converted, so change it in its own unit.");
         var factor = newBase / oldBase.Value;
         var canonical = resolved.Grams is > 0 ? FoodMeasures.Match(measures, unitText)?.Unit ?? unitText : unitText;
-        return Bounded(item.WithAmount(factor, amount, canonical, food.IsVolume ? null : newBase), food.IsVolume, food.IsVolume ? newBase : null);
+        return Bounded(item.WithAmount(factor, amount, canonical, food.HasMass ? newBase : null), food.Basis, food.HasMass ? null : newBase);
     }
 
     /// <summary>A new recipe item: <paramref name="amount"/> servings, or <paramref name="amount"/> in one of the recipe's measures.</summary>
@@ -120,16 +122,21 @@ public static class ItemAmounts
             ? (servings, servings == 1 ? "serving" : "servings")
             : (amount, Units.Find(unit)?.Name ?? unit.Trim());
 
-    /// <summary>Refuses an amount over the typo limit: 5 kg, or 5 litres for a drink measured by volume.</summary>
-    public static void CheckBase(double baseAmount, bool isVolume)
+    /// <summary>Refuses an amount over the typo limit: 5 kg, 5 litres for a drink measured by volume, 50 servings of a restaurant item.</summary>
+    public static void CheckBase(double baseAmount, NutrientBasis basis)
     {
-        if (baseAmount > MaxGrams) throw new ValidationException(isVolume ? $"That's more than {MaxGrams / 1000:0} litres. Check the amount." : $"That's more than {MaxGrams / 1000:0} kg. Check the amount.");
+        if (basis == NutrientBasis.Serving)
+        {
+            if (baseAmount > MaxServings) throw new ValidationException($"That's more than {MaxServings} servings. Check the amount.");
+            return;
+        }
+        if (baseAmount > MaxGrams) throw new ValidationException(basis == NutrientBasis.Volume ? $"That's more than {MaxGrams / 1000:0} litres. Check the amount." : $"That's more than {MaxGrams / 1000:0} kg. Check the amount.");
     }
 
-    private static ItemSnapshot Bounded(ItemSnapshot item, bool isVolume, double? ml)
+    private static ItemSnapshot Bounded(ItemSnapshot item, NutrientBasis basis, double? other)
     {
-        if (item.Grams is { } g) CheckBase(g, false);
-        if (ml is { } v) CheckBase(v, true);
+        if (item.Grams is { } g) CheckBase(g, NutrientBasis.Mass);
+        if (other is { } v) CheckBase(v, basis);
         if (item.Grams is < MinBase) throw new ValidationException("That amount is too small to log.");
         return item;
     }

@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { addBrandedFood, useBrandedSearch, useFoodSearch, useRecipes } from '@/api/hooks';
 import type { BrandedFood } from '@/api/types';
 import { AppText, EmptyState, NO_WEB_OUTLINE, SecondaryButton, Skeleton, TextButton } from '@/components/ds';
-import { ChefHat, ChevronDown, ChevronUp, PenLine, ScanBarcode, Search } from '@/components/ds/icons';
+import { ChefHat, ChevronDown, ChevronUp, PenLine, ScanBarcode, Search, Utensils } from '@/components/ds/icons';
 import { VoiceButton } from '@/components/VoiceButton';
 import { FoodResultRow } from '@/features/foods/FoodResultRow';
 import { brandedNotice, brandedRow, localRow, packagedFirst, recipeMatches, recipeRow, recipeSection, withoutSaved } from '@/features/foods/foodRows';
@@ -107,6 +107,8 @@ export default function FoodSearch() {
           <SecondaryButton label="Scan barcode" icon={ScanBarcode} onPress={() => router.replace({ pathname: '/scan', params })} style={{ flex: 1 }} />
           <SecondaryButton label="From label" icon={PenLine} onPress={() => router.push({ pathname: '/custom-food', params })} style={{ flex: 1 }} />
         </View>
+        {/* Restaurant items are counted per item with no weight, so they're for logging and planning, never recipes. */}
+        {!forRecipe ? <TextButton label="Ate out? Add a restaurant item" icon={Utensils} tone="secondary" onPress={() => router.push({ pathname: '/custom-food', params: { ...params, kind: 'restaurant' } })} /> : null}
       </View>
 
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: t.screenPadding, paddingBottom: t.space.huge, gap: t.space.lg }}>

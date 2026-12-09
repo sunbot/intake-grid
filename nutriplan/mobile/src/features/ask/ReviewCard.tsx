@@ -11,6 +11,7 @@ import { friendlyFoodName } from '@/lib/foodName';
 import { dayLabel, mealForNow, meals, today, type Meal } from '@/lib/format';
 import { haptic } from '@/lib/haptics';
 import { useTheme } from '@/theme/ThemeProvider';
+import { caloriesText } from '@/features/foods/basis';
 import {
   addFood, blockers, chooseRecipe, clearAmount, commitLabel, draftFrom, isRecipe, otherPreparationIndex, preview, recipesToLog, replaceItem, selectMatch, selectedMatch, setAmount, setIncluded,
   setRecipeServings, toRequest, totals, withPickedFood,
@@ -295,13 +296,13 @@ function FoodEditSheet({ item, onChange, onClose }: { item: DraftItem | null; on
             const selected = !recipe && i === it.matchIndex;
             return (
               <Pressable key={`${match.food.id}-${i}`} onPress={() => { haptic.select(); onChange(selectMatch(it, i)); }}
-                accessibilityRole="radio" accessibilityState={{ selected }} accessibilityLabel={`${match.food.name}, ${r0(match.food.per100g.calories)} calories per 100 grams`}
+                accessibilityRole="radio" accessibilityState={{ selected }} accessibilityLabel={`${match.food.name}, ${caloriesText(match.food)}`}
                 style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: t.space.md, minHeight: 52, paddingHorizontal: t.space.md, paddingVertical: t.space.sm, borderRadius: t.radii.button, borderWidth: 1, borderColor: selected ? t.colors.primary : t.colors.border },
                   selected && { backgroundColor: t.colors.primaryLight }, pressed && { backgroundColor: t.colors.surfaceMuted }]}>
                 <View style={{ flex: 1, gap: 2 }}>
                   <AppText variant="body" numberOfLines={2} style={selected ? { color: t.colors.text } : undefined}>{match.food.name}{match.food.brand ? ` · ${match.food.brand}` : ''}</AppText>
                   <AppText variant="caption" tone="muted" numeric>
-                    {r0(match.food.per100g.calories)} kcal / 100 g{match.food.quality === 'Verified' ? ' · USDA verified' : ''}{match.confidence < 0.5 ? ' · weak match' : ''}
+                    {caloriesText(match.food)}{match.food.quality === 'Verified' ? ' · USDA verified' : ''}{match.confidence < 0.5 ? ' · weak match' : ''}
                   </AppText>
                 </View>
                 {selected ? <Check size={20} strokeWidth={2.2} color={t.colors.primary} /> : null}
@@ -330,7 +331,7 @@ function OtherFoodSearch({ initial, onPick }: { initial: string; onPick: (f: Foo
         <Pressable key={f.id} onPress={() => { onPick(f); setOpen(false); }} accessibilityRole="button" accessibilityLabel={`Replace with ${f.name}`}
           style={({ pressed }) => [{ minHeight: 48, justifyContent: 'center', paddingHorizontal: t.space.md, paddingVertical: t.space.xs, borderRadius: t.radii.button }, pressed && { backgroundColor: t.colors.surfaceMuted }]}>
           <AppText variant="body" numberOfLines={2}>{f.name}{f.brand ? ` · ${f.brand}` : ''}</AppText>
-          <AppText variant="caption" tone="muted" numeric>{Math.round(f.per100g.calories)} kcal / 100 g</AppText>
+          <AppText variant="caption" tone="muted" numeric>{caloriesText(f)}</AppText>
         </Pressable>
       ))}
     </View>
@@ -352,7 +353,7 @@ function AddFoodSearch({ onPick }: { onPick: (f: Food) => void }) {
         <Pressable key={f.id} onPress={() => { onPick(f); setText(''); setOpen(false); }} accessibilityRole="button" accessibilityLabel={`Add ${f.name}`}
           style={({ pressed }) => [{ minHeight: 48, justifyContent: 'center', paddingHorizontal: t.space.md, paddingVertical: t.space.xs, borderRadius: t.radii.button }, pressed && { backgroundColor: t.colors.surfaceMuted }]}>
           <AppText variant="body" numberOfLines={2}>{f.name}{f.brand ? ` · ${f.brand}` : ''}</AppText>
-          <AppText variant="caption" tone="muted" numeric>{Math.round(f.per100g.calories)} kcal / 100 g</AppText>
+          <AppText variant="caption" tone="muted" numeric>{caloriesText(f)}</AppText>
         </Pressable>
       ))}
       <TextButton label="Cancel adding food" tone="secondary" onPress={() => { setOpen(false); setText(''); }} />

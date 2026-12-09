@@ -258,7 +258,7 @@ public sealed partial class GapFillService(
         var pantryByFood = pantryItems.GroupBy(i => i.FoodId!.Value).ToDictionary(g => g.Key, g => g.ToList());
         var foodMap = await foods.GetManyAsync(usualGrams.Keys.Concat(pantryByFood.Keys).Distinct().ToList(), ct);
 
-        foreach (var food in foodMap.Values.Where(f => !f.IsVolume && !f.IsArchived))
+        foreach (var food in foodMap.Values.Where(f => f.HasMass && !f.IsArchived))
         {
             usualGrams.TryGetValue(food.Id, out var uses);
             pantryByFood.TryGetValue(food.Id, out var stocked);
@@ -272,7 +272,7 @@ public sealed partial class GapFillService(
         if (candidates.Values.Count(c => c.Role != GapRole.Ingredient) < p.StarterThreshold)
         {
             foreach (var food in await StarterFoodsAsync(ct))
-                if (!food.IsVolume && FoodCandidate(food, null, GapOrigin.Starter, 0, null, null) is { } c) Merge(c);
+                if (food.HasMass && FoodCandidate(food, null, GapOrigin.Starter, 0, null, null) is { } c) Merge(c);
         }
 
         return (candidates.Values.Where(c => c.PerPortion.Calories > 0).ToList(), await CoEatenPairsAsync(date, ct));
@@ -348,7 +348,7 @@ public sealed partial class GapFillService(
         }
         return new GapCandidate($"f:{food.Id}", ItemKind.Food, food.Id, null, food.DisplayName, role, group, origin, food.NutrientsFor(portion.Grams),
             portion.Grams, food.BaseUnit, portion.Label, portion.Countable, maxMultiple, familiarity, slots,
-            Weighable: !food.IsVolume && GapRoles.IsWeighed(group, food.Name));
+            Weighable: food.HasMass && GapRoles.IsWeighed(group, food.Name));
     }
 
     public sealed record ChosenPortion(double Grams, string Label, bool Countable);

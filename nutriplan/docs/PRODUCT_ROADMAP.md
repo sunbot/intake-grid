@@ -13,7 +13,7 @@ Only the owner moves a phase to Verified Stable. Current state and next action: 
 
 **Requirement status:** ✅ done · 🟡 partly done · ⬜ not started. Requirements stay listed until done, even when not being worked on.
 
-**Execution order:** 1 → 2 → 2.5 → 2.6 → 3 → 4 → 5 → 6 → 7 → 8. The roadmap lead (Claude) works through it autonomously,
+**Execution order:** 1 → 2 → 2.5 → 2.6 → 3 → 3.5 → 4 → 5 → 6 → 7 → 8. The roadmap lead (Claude) works through it autonomously,
 pushing tested increments to `master`, and stops for the owner at the end of each phase that needs Android testing or a
 product decision.
 
@@ -23,7 +23,8 @@ product decision.
 | 2 Recipe Editor and Usability | Awaiting Device Verification |
 | 2.5 Food Data Quality Audit and Restaurant Strategy | Implemented (awaiting owner review of findings and strategy) |
 | 2.6 Ingredient Verification and Critical Data Corrections | In Progress (branch `claude/nutrition-meal-planning-app-9e9qj9`) |
-| 3 Food Creation and Nutrition Facts OCR | Not Started |
+| 3 Food Creation and Nutrition Facts OCR | Complete (merged 2026-12-06) |
+| 3.5 Restaurant Food | In Progress (R1 implemented, awaiting owner check) |
 | 4 Fill the Gaps Improvements | In Progress (earlier work shipped; remaining items not started) |
 | 5 Ask Assistant Improvements | In Progress (earlier work shipped; remaining items not started) |
 | 6 UX Improvements and Bug Fixes | In Progress (ongoing) |
@@ -172,6 +173,27 @@ Developed on branch `claude/nutrition-meal-planning-app-9e9qj9` (owner testing t
 - ✅ Preserve nutrition provenance (3d).
 - ✅ Investigate on-device OCR to avoid recurring AI API costs (ML Kit on Android, Tesseract.js on web; both free).
 - ✅ Maintain manual food creation as a fallback.
+
+## Phase 3.5 — Restaurant Food · High · In Progress (owner approved R1, 2026-12-09)
+
+Why: the owner ate at Five Guys and couldn't log it. USDA has no Five Guys data (its few chain items are frozen as of 2018),
+so search alone can't fix it. Plan: `docs/RESTAURANT_NUTRITION_STRATEGY.md` (Tier 2 = R1, Tier 1 = R2; Tier 3, a paid
+licence, stays out without approval). Restaurant items are for logging and planning only, never recipes (owner, 2026-12-09).
+
+- ✅ R1: "Restaurant item" foods you enter from the restaurant's own nutrition page or app.
+  - Per item with no weight (`NutrientBasis.Serving`, no schema change: the basis column is text). Logged as a count
+    ("2 burgers"), snapshots record no grams, weights/volumes refused, 50-serving typo limit.
+  - Form: Add food → "Ate out? Add a restaurant item" (also a switch on the From label screen). Restaurant, item, how
+    it's counted, optional page address (only the site is kept, e.g. fiveguys.com), values per item; photo/paste reading works.
+  - Found by restaurant name ("five guys") in search and Ask; shown "615 kcal / burger", "Per burger", with where and when it
+    was entered. Private to you, like your other foods.
+  - Not a recipe ingredient (refused by the server; not offered when picking ingredients) or a gap-fill suggestion.
+  - Ask fix found while testing: "2 five guys burgers" was read as 7, and "five guys burger" as 5 × "guys burger". A number
+    right after a written number no longer adds, and a leading count word is read as part of a name when a food you have is
+    named with it.
+  - ⬜ Owner check on the phone: add a Five Guys item, log it, edit the amount.
+- ⬜ R2: chain-name search and freshness labels for the USDA restaurant items already in the database ("USDA chain item,
+  2018 or earlier: menu may have changed"; FNDDS generic fast food as "USDA estimate").
 
 ## Phase 4 — Fill the Gaps Improvements · High · Complete (2026-12-07; awaiting the owner's Android check)
 

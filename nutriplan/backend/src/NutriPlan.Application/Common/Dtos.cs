@@ -42,9 +42,16 @@ public sealed record FoodSummaryDto(
     IReadOnlyList<PortionDto> Portions,
     string BaseUnit = "g",
     IReadOnlyList<MeasureDto>? Measures = null,
-    string? EnteredFrom = null)
+    string? EnteredFrom = null,
+    string? SourceSite = null,
+    DateTimeOffset? EnteredAt = null)
 {
-    /// <remarks>When <c>BaseUnit</c> is "ml", <c>Per100g</c> is per 100 ml and portion "grams" are millilitres.</remarks>
+    /// <remarks>
+    /// When <c>BaseUnit</c> is "ml", <c>Per100g</c> is per 100 ml and portion "grams" are millilitres. When it is "serving"
+    /// (a restaurant item), <c>Per100g</c> is per 100 servings and portion "grams" are servings. <c>EnteredFrom</c>:
+    /// "photo"/"text" for a label food read from a label, "restaurant" for a restaurant item (with <c>SourceSite</c> when
+    /// given, and <c>EnteredAt</c>, the date it was entered).
+    /// </remarks>
     public static FoodSummaryDto From(Food f) => new(
         f.Id, f.Name, f.Brand, f.Source.ToString(), f.Quality.ToString(), f.QualityNote, f.Barcode,
         NutritionDto.From(f.NutrientsPer100g),
@@ -52,8 +59,12 @@ public sealed record FoodSummaryDto(
         f.BaseUnit,
         FoodMeasures.For(f).Select(m => new MeasureDto(m.Unit, m.Label, m.Plural, m.BasePerUnit, m.Kind.ToString(), m.Source, m.Countable, m.Origin)).ToList(),
         // Your own label foods: "photo" or "text" when the values were read from a label rather than typed.
-        f.Source == FoodSource.User && f.SourceId?.StartsWith(Foods.FoodService.LabelSourcePrefix, StringComparison.Ordinal) == true
-            ? f.SourceId[Foods.FoodService.LabelSourcePrefix.Length..] : null);
+        f.IsServing ? Foods.FoodService.RestaurantSourcePrefix
+        : f.Source == FoodSource.User && f.SourceId?.StartsWith(Foods.FoodService.LabelSourcePrefix, StringComparison.Ordinal) == true
+            ? f.SourceId[Foods.FoodService.LabelSourcePrefix.Length..] : null,
+        f.IsServing && f.SourceId?.StartsWith(Foods.FoodService.RestaurantSourcePrefix + ":", StringComparison.Ordinal) == true
+            ? f.SourceId[(Foods.FoodService.RestaurantSourcePrefix.Length + 1)..] : null,
+        f.IsServing ? f.CreatedAt : null);
 }
 
 public sealed record ItemDto(

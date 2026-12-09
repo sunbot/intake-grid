@@ -55,3 +55,28 @@ test('a drink labelled only in mL fills the serving in mL and is saved by volume
   const g = toRequest({ ...solid, values: { 1008: '9' } });
   assert.equal(g.ok && 'servingUnit' in g.request, false);
 });
+
+test('a restaurant item needs the item, the restaurant and calories, and sends no weight', () => {
+  const blank = emptyForm('restaurant');
+  assert.equal(blank.servingUnit, 'restaurant');
+  assert.deepEqual(toRequest(blank), { ok: false, error: 'Enter the item’s name.' });
+  const named = { ...blank, name: 'Little Cheeseburger' };
+  assert.deepEqual(toRequest(named), { ok: false, error: 'Enter the restaurant’s name.' });
+  const filled = { ...named, brand: 'Five Guys', servingText: 'burger', sourceUrl: ' fiveguys.com ', values: { 1008: '615', 1003: '27', 1079: '' } };
+  const r = toRequest(filled, '0123456789012', 'photo');
+  assert.ok(r.ok);
+  assert.deepEqual(r.request, {
+    name: 'Little Cheeseburger', brand: 'Five Guys', barcode: undefined, servingGrams: 1, servingDescription: 'burger',
+    nutrientsPerServing: { 1008: 615, 1003: 27 }, from: 'photo', servingUnit: 'restaurant', sourceUrl: 'fiveguys.com',
+  });
+  assert.deepEqual(toRequest({ ...filled, values: { 1003: '27' } }), { ok: false, error: 'Enter the calories.' });
+});
+
+test('reading a photo of a restaurant page fills the values but keeps it a restaurant item', () => {
+  const form = applyReading({ ...emptyForm('restaurant'), servingText: 'burger' }, reading);
+  assert.equal(form.servingUnit, 'restaurant');
+  assert.equal(form.serving, '');
+  assert.equal(form.servingText, 'burger');
+  assert.equal(form.values[1008], '230');
+  assert.ok(form.checks[1093]);
+});

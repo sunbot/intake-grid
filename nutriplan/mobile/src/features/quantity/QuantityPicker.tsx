@@ -30,7 +30,9 @@ export function QuantityPicker({ measures, value, onChange, baseUnit = 'g', erro
   const exact = useRef<ExactAmount>(null);
   const measure = matchMeasure(measures, value.unit) ?? measures[0];
   const qty = parseQuantity(value.text);
-  const equivalent = measure && qty !== null && qty > 0 && measure.base > 0 && measure.unit !== baseUnit
+  // "1 burger = 1 serving" says nothing: a restaurant item's own count is its serving.
+  const sameAsServing = baseUnit === 'serving' && measure?.kind === 'Count' && measure.base === 1;
+  const equivalent = measure && !sameAsServing && qty !== null && qty > 0 && measure.base > 0 && measure.unit !== baseUnit
     ? `= ${baseText(Math.round(qty * measure.base * (baseUnit === 'serving' ? 100 : 10)) / (baseUnit === 'serving' ? 100 : 10), baseUnit)}` : null;
   const note = volumeNote(measures, baseUnit);
 

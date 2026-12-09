@@ -52,8 +52,12 @@ public sealed record CreateFoodRequest(
     /// <summary>How the values were entered: "photo" (read from a label photo), "text" (pasted label text) or null (typed).</summary>
     string? From = null,
     /// <summary>"ml" when the label gives the serving only by volume (a drink): <c>ServingGrams</c> is then mL and the food is
-    /// stored per 100 mL. Anything else means grams. No density is ever assumed.</summary>
-    string? ServingUnit = null);
+    /// stored per 100 mL. "restaurant" for a restaurant item counted per serving (no weight): <c>Brand</c> is the
+    /// restaurant, <c>ServingDescription</c> how one is counted ("burger"), and <c>ServingGrams</c> is ignored. Anything else
+    /// means grams. No density or weight is ever assumed.</summary>
+    string? ServingUnit = null,
+    /// <summary>For a restaurant item: the page the numbers were copied from. Only its site (e.g. fiveguys.com) is kept.</summary>
+    string? SourceUrl = null);
 
 /// <summary>Text recognised from a Nutrition Facts photo (on the device; the photo never leaves it).</summary>
 public sealed record ReadLabelRequest(string Text);
@@ -180,6 +184,8 @@ public sealed class FoodService(
     /// <summary>Creates a food from a nutrition label (values per serving are converted to per 100 g).</summary>
     public async Task<FoodSummaryDto> CreateCustomAsync(CreateFoodRequest request, CancellationToken ct = default)
     {
+        if (string.Equals(request.ServingUnit?.Trim(), "restaurant", StringComparison.OrdinalIgnoreCase))
+            return await CreateRestaurantItemAsync(request, ct);
         var byVolume = string.Equals(request.ServingUnit?.Trim(), "ml", StringComparison.OrdinalIgnoreCase);
         if (request.ServingGrams <= 0) throw new ValidationException($"Serving size must be greater than 0 {(byVolume ? "mL" : "g")}.");
         if (!request.NutrientsPerServing.ContainsKey(NutrientIds.Energy)) throw new ValidationException("Calories are required.");
@@ -191,6 +197,40 @@ public sealed class FoodService(
         foods.Add(food);
         await uow.SaveChangesAsync(ct);
         return FoodSummaryDto.From(food);
+    }
+
+    /// <summary>
+    /// A restaurant item from the chain's own nutrition information, per serving. Saved privately like any food you enter;
+    /// its source is "restaurant" plus the site it came from, and the date is the food's creation date.
+    /// </summary>
+    private async Task<FoodSummaryDto> CreateRestaurantItemAsync(CreateFoodRequest request, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(request.Name)) throw new ValidationException("Enter the item's name.");
+        if (string.IsNullOrWhiteSpace(request.Brand)) throw new ValidationException("Enter the restaurant's name.");
+        if (!request.NutrientsPerServing.ContainsKey(NutrientIds.Energy)) throw new ValidationException("Calories are required.");
+        if (request.NutrientsPerServing.Values.Any(v => !double.IsFinite(v) || v < 0)) throw new ValidationException("Nutrition values can't be negative.");
+        var serving = request.ServingDescription?.Trim();
+        if (serving is { Length: > 40 }) throw new ValidationException("Keep the serving name short, like \"burger\" or \"order\".");
+        var food = Food.RestaurantItem(request.Name, request.Brand, new NutrientProfile(request.NutrientsPerServing), serving,
+            RestaurantSourceId(request.SourceUrl));
+        foods.Add(food);
+        await uow.SaveChangesAsync(ct);
+        return FoodSummaryDto.From(food);
+    }
+
+    /// <summary>"restaurant" or "restaurant:fiveguys.com": only the site is kept (a full address could hold anything).</summary>
+    public const string RestaurantSourcePrefix = "restaurant";
+    public static string RestaurantSourceId(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return RestaurantSourcePrefix;
+        var text = url.Trim();
+        if (!text.Contains("://", StringComparison.Ordinal)) text = "https://" + text;
+        if (!Uri.TryCreate(text, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https") || !uri.Host.Contains('.'))
+            throw new ValidationException("That website address doesn't look right. Leave it empty, or paste the restaurant's nutrition page address.");
+        var host = uri.Host.ToLowerInvariant();
+        if (host.StartsWith("www.", StringComparison.Ordinal)) host = host[4..];
+        if (host.Length > 50) host = host[..50];
+        return $"{RestaurantSourcePrefix}:{host}";
     }
 
     /// <summary>A label food's provenance, kept in <see cref="Food.SourceId"/> (no other source id applies to your own foods).</summary>
@@ -281,6 +321,15 @@ public sealed class FoodService(
             query = $"{query} {cookedState}";
 
         var ranked = await SearchRankedAsync(query, limit, ct);
+        // "five guys little cheeseburger" arrives as 5 × "guys little cheeseburger": when the best match is itself named with
+        // that number ("Little Cheeseburger (Five Guys)"), the number was part of the name, not an amount (none was said).
+        // "5 apples" is still five apples, and nothing else is searched for.
+        if (unit is null && amount is { } n && ranked.Count > 0 && QuantityTextParser.CountWordFor(n) is { } word
+            && !FoodRanker.Tokens(query).Contains(word, StringComparer.OrdinalIgnoreCase)
+            && FoodRanker.Tokens(ranked[0].Food.DisplayName).Contains(word, StringComparer.OrdinalIgnoreCase))
+        {
+            (foodQuery, amount) = ($"{word} {foodQuery}", null);
+        }
         var queryTokens = FoodRanker.Tokens(query).ToList();
         var requested = FoodPreparation.Requested(queryTokens);
         var cookedStaple = FoodPreparation.IsCookedStaple(queryTokens);

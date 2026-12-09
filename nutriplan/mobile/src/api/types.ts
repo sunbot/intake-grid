@@ -31,12 +31,20 @@ export type Food = {
   quality: 'Verified' | 'Standard' | 'Unverified' | 'Flagged';
   qualityNote?: string | null;
   barcode?: string | null;
-  /** Your own label foods: "photo" or "text" when the values were read from a label; older servers omit it. */
-  enteredFrom?: 'photo' | 'text' | null;
-  /** Nutrients per 100 g, or per 100 ml when baseUnit is "ml" (drinks labelled by volume); portion grams are then ml. */
+  /** Your own foods: "photo" or "text" when the values were read from a label, "restaurant" for a restaurant item; older servers omit it. */
+  enteredFrom?: 'photo' | 'text' | 'restaurant' | null;
+  /** A restaurant item's source site ("fiveguys.com"), when you gave its page. */
+  sourceSite?: string | null;
+  /** When a restaurant item was entered (ISO date-time). */
+  enteredAt?: string | null;
+  /**
+   * Nutrients per 100 g, or per 100 ml when baseUnit is "ml" (drinks labelled by volume; portion grams are then ml), or per
+   * 100 servings when baseUnit is "serving" (a restaurant item; portion grams are then servings). Use features/foods/basis.ts
+   * to show them.
+   */
   per100g: Nutrition;
   portions: Portion[];
-  baseUnit?: 'g' | 'ml';
+  baseUnit?: 'g' | 'ml' | 'serving';
   measures?: Measure[];
 };
 

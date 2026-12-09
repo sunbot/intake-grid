@@ -9,6 +9,7 @@ import { Button, Card, Chip, ErrorView, Loading, QualityBadge } from '@/componen
 import { dayLabel, mealForNow, meals, type Meal, today } from '@/lib/format';
 import { colors, font, spacing } from '@/lib/theme';
 import { useSnackbar } from '@/components/ds';
+import { enteredFromText, isRestaurantItem, referenceLabel, referenceNutrients } from '@/features/foods/basis';
 
 /** Pick an amount and a meal, then log it (or put it on the plan). */
 export default function FoodAmount() {
@@ -69,7 +70,7 @@ export default function FoodAmount() {
         <Text style={font.title}>{f.name}</Text>
         {f.brand ? <Text style={font.small}>{f.brand}</Text> : null}
         {f.source === 'UsdaBranded' ? <Text style={font.tiny}>Label data from USDA FoodData Central.</Text> : null}
-        {f.enteredFrom ? <Text style={font.tiny}>{f.enteredFrom === 'photo' ? 'Read from a label photo and checked by you.' : 'Read from pasted label text and checked by you.'}</Text> : null}
+        {enteredFromText(f) ? <Text style={font.tiny}>{enteredFromText(f)}</Text> : null}
         <View style={{ flexDirection: 'row', gap: spacing.sm, alignItems: 'center' }}>
           <QualityBadge quality={f.quality} source={f.source} />
           {f.qualityNote ? <Text style={[font.tiny, { flex: 1 }]}>{f.qualityNote}</Text> : null}
@@ -89,11 +90,14 @@ export default function FoodAmount() {
         </View>
       </View>}
 
-      <Button title={adding ? 'Add to recipe' : forIngredient ? 'Use for this ingredient' : planning ? 'Add to plan' : `Add · ${Math.round(preview.calories)} kcal`} onPress={save} loading={busy} disabled={!check.ok || busy} />
+      {forIngredient && isRestaurantItem(f) ? (
+        <Text style={[font.small, { color: colors.danger }]} accessibilityRole="alert">Restaurant items are counted per item, with no weight, so they can’t be recipe ingredients.</Text>
+      ) : null}
+      <Button title={adding ? 'Add to recipe' : forIngredient ? 'Use for this ingredient' : planning ? 'Add to plan' : `Add · ${Math.round(preview.calories)} kcal`} onPress={save} loading={busy} disabled={!check.ok || busy || (!!forIngredient && isRestaurantItem(f))} />
 
       <Card>
-        <Text style={[font.heading, { marginBottom: spacing.sm }]}>Per 100 {f.baseUnit ?? 'g'}</Text>
-        {Object.entries(f.per100g.nutrients).slice(0, 40).map(([id, v]) => (
+        <Text style={[font.heading, { marginBottom: spacing.sm }]}>{referenceLabel(f)}</Text>
+        {Object.entries(referenceNutrients(f)).slice(0, 40).map(([id, v]) => (
           <NutrientLine key={id} id={Number(id)} value={v} />
         ))}
       </Card>

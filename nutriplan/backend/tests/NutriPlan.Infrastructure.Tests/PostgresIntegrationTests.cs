@@ -261,6 +261,56 @@ public sealed class PostgresIntegrationTests : IAsyncLifetime
         }
     }
 
+    [PostgresFact]
+    public async Task A_restaurant_item_keeps_its_serving_basis_is_found_by_restaurant_name_and_stays_private()
+    {
+        var other = Guid.NewGuid(); // reading as someone else needs no user row: the owner filter alone decides
+        Guid id;
+        await using (var db = NewContext())
+        {
+            var dto = await new FoodService(new FoodRepository(db), [], db).CreateCustomAsync(new CreateFoodRequest(
+                "Little Cheeseburger", "Five Guys", null, 0, "burger",
+                new Dictionary<int, double> { [1008] = 615, [1003] = 27 }, null, "restaurant", "https://www.fiveguys.com/nutrition"));
+            id = dto.Id;
+        }
+        await using (var db = NewContext())
+        {
+            var food = await new FoodRepository(db).GetAsync(id);
+            Assert.Equal(NutrientBasis.Serving, food!.Basis);
+            Assert.Equal("restaurant:fiveguys.com", food.SourceId);
+            Assert.Equal(615, food.NutrientsFor(1).Calories, 3);
+            var hits = await new FoodRepository(db).SearchAsync("five guys", 10);
+            Assert.Contains(hits, h => h.Food.Id == id);
+        }
+        await using (var db = NewContext())
+        {
+            // Ask: what you'd say finds it, counted in burgers (servings), never weighed.
+            var svc = new FoodService(new FoodRepository(db), [], db);
+            foreach (var (said, servings) in new[] { ("2 five guys little cheeseburgers", 2.0), ("five guys little cheeseburger", 1.0), ("1 little cheeseburger", 1.0) })
+            {
+                var top = (await svc.MatchTextAsync(said)).Matches.FirstOrDefault();
+                Assert.True(top?.Food.Id == id, $"\"{said}\" matched {top?.Food.Name ?? "nothing"}");
+                Assert.Equal(servings, top!.Quantity.Grams);
+                Assert.Equal(615 * servings, top.Nutrition!.Calories, 0);
+            }
+        }
+        await using (var db = NewContext())
+        {
+            // A plain count stays a count: no saved name has "five" and "apple" in it.
+            db.Foods.Add(new Food("Apples, raw, with skin", FoodSource.UsdaSrLegacy,
+                new Domain.Nutrients.NutrientProfile(new Dictionary<int, double> { [1008] = 52 }), portions: [new FoodPortion("medium", 182)]));
+            await db.SaveChangesAsync();
+            var group = await new FoodService(new FoodRepository(db), [], db).MatchTextAsync("5 apples");
+            Assert.Equal(5, group.Amount);
+            Assert.Equal(5 * 182, group.Matches[0].Quantity.Grams!.Value, 1);
+        }
+        await using (var db = NewContext(other))
+        {
+            Assert.Null(await new FoodRepository(db).GetAsync(id));
+            Assert.DoesNotContain(await new FoodRepository(db).SearchAsync("five guys", 10), h => h.Food.Id == id);
+        }
+    }
+
     private sealed class FixedClock(DateOnly today) : Application.Abstractions.IClock
     {
         public DateOnly Today => today;

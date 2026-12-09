@@ -289,6 +289,7 @@ public sealed partial class RecipeService(
             if (r.Amount is { } aIn && (!double.IsFinite(aIn) || aIn <= 0)) throw new ValidationException("Enter an amount greater than zero.");
             var foodId = r.FoodId ?? ing.FoodId ?? throw new ValidationException("Choose a food for this ingredient.");
             var food = await foods.GetAsync(foodId, ct) ?? throw new NotFoundException($"Food {foodId} not found.");
+            if (food.IsServing) throw new ValidationException("Restaurant items are counted per serving, with no weight, so they can't be recipe ingredients. Log them in your diary instead.");
             double? grams = r.Grams;
             string? note = null;
             if (grams is null)
@@ -512,7 +513,7 @@ public sealed partial class RecipeService(
             if (!cache.TryGetValue(q, out var found))
             {
                 // Ingredients are weighed or measured into grams: drinks labelled per 100 ml can't be summed by weight.
-                found = (await foodService.SearchRankedAsync(q, 12, ct, dedupe: false, useHistory: false, assumeCookedStaples: false, recipeIngredient: true)).Where(r => !r.Food.IsVolume).ToList();
+                found = (await foodService.SearchRankedAsync(q, 12, ct, dedupe: false, useHistory: false, assumeCookedStaples: false, recipeIngredient: true)).Where(r => r.Food.HasMass).ToList();
                 cache[q] = found;
             }
             return found;
