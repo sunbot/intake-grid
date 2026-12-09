@@ -164,7 +164,7 @@ is met by the safety tag plus rename reversibility.
   service shows `repo = https://github.com/sunbot/intake-grid` with no change needed.
 - PR #99 (housekeeping) passed CI and was merged as `818b134` (a merge commit, not a rebase; the content is identical). Dependabot closed #93 and #96.
 - CI on master `818b134`: backend, app checks and browser tests all pass.
-- APK workflow run **#37** started on master `818b134` (versionCode 37 > installed 36).
+- APK workflow run **#37** on master `818b134` succeeded at 01:39 UTC. `android-latest` is now "build 37" (`IntakeGrid.apk`, 57,431,668 bytes).
 
 ### Open after the merge
 - **Render didn't auto-deploy `818b134`.** The service deploys only when *all* checks pass (`autoDeployTrigger: checksPass`). The merge push also triggered two
