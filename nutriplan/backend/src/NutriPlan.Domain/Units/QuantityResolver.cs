@@ -33,6 +33,7 @@ public static partial class QuantityResolver
     /// </summary>
     public static ResolvedQuantity Resolve(Food food, double amount, string? unitText)
     {
+        if (food.IsServing) return ResolveServings(food, amount, unitText);
         if (!food.IsVolume) return Resolve(food.Portions, amount, unitText, food.Name);
         if (amount < 0) throw new ArgumentOutOfRangeException(nameof(amount));
         var unit = Units.Find(unitText);
@@ -44,6 +45,26 @@ public static partial class QuantityResolver
         // Named or default portion: the portion's amount is in ml for a volume food.
         var r = Resolve(food.Portions, amount, unitText, food.Name);
         return r.Grams is null ? r : r with { Explanation = r.Explanation.Replace(" g each", " ml each").Replace(" g)", " ml)").Replace(" g", " ml") };
+    }
+
+    /// <summary>
+    /// A restaurant item counted per serving: the result's "grams" are servings. Its own serving name, "serving" and the
+    /// generic count words resolve; weights and volumes can't (no weight is known, and none is invented).
+    /// </summary>
+    private static ResolvedQuantity ResolveServings(Food food, double amount, string? unitText)
+    {
+        if (amount < 0) throw new ArgumentOutOfRangeException(nameof(amount));
+        var portion = food.Portions.FirstOrDefault() ?? new FoodPortion("serving", 1);
+        var unit = Units.Find(unitText);
+        if (unit is { Kind: UnitKind.Mass or UnitKind.Volume })
+            return new(null, ResolutionMethod.Unresolved,
+                $"This restaurant item's nutrition is per {portion.Description}, with no weight, so {amount:0.##} {unit.Name} can't be converted. Log it as a number of {FoodMeasures.PluralOf(portion.Description)}.");
+        var wanted = string.IsNullOrWhiteSpace(unitText) ? null : Singular(unitText.Trim().ToLowerInvariant());
+        if (wanted is not null && wanted != portion.Description && !Words(portion.Description).Contains(wanted) && wanted != "serving" && !GenericCountWords.Contains(wanted) && !SizeWords.Contains(wanted))
+            return new(null, ResolutionMethod.Unresolved, $"\"{unitText}\" isn't a measure for this item. Log it as a number of {FoodMeasures.PluralOf(portion.Description)}.");
+        var servings = amount * portion.GramsPerUnit;
+        return new(servings, wanted is null ? ResolutionMethod.DefaultPortion : ResolutionMethod.NamedPortion,
+            $"{amount:0.##} × {portion.Description} (restaurant nutrition per {portion.Description})", portion);
     }
 
     public static ResolvedQuantity Resolve(IReadOnlyList<FoodPortion> portions, double amount, string? unitText, string? foodName = null)

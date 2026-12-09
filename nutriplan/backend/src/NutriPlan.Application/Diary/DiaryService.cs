@@ -84,11 +84,17 @@ public sealed class DiaryService(
             grams = resolved.Grams ?? throw new ValidationException(resolved.Explanation);
         }
         if (grams <= 0) throw new ValidationException("Amount must be greater than zero.");
-        ItemAmounts.CheckBase(grams.Value, food.IsVolume);
-        // A volume food's base amount ("grams" in the request) is millilitres.
+        ItemAmounts.CheckBase(grams.Value, food.Basis);
+        // A volume food's base amount ("grams" in the request) is millilitres; a restaurant item's is servings.
         if (food.IsVolume)
             return ItemSnapshot.ForVolumeFood(food.Id, food.DisplayName, grams.Value, food.NutrientsFor(grams.Value),
                 amount ?? grams, amount is null ? "ml" : unit ?? "serving");
+        if (food.IsServing)
+        {
+            var own = food.Portions.FirstOrDefault()?.Description ?? "serving";
+            return ItemSnapshot.ForVolumeFood(food.Id, food.DisplayName, grams.Value, food.NutrientsFor(grams.Value),
+                amount ?? grams, amount is null || string.IsNullOrWhiteSpace(unit) ? own : unit);
+        }
         return ItemSnapshot.ForFood(food.Id, food.DisplayName, grams.Value, food.NutrientsFor(grams.Value),
             amount ?? grams, amount is null ? "g" : unit ?? "serving");
     }

@@ -164,7 +164,7 @@ export function volumeNote(measures: Measure[], baseUnit: 'g' | 'ml' | 'serving'
 }
 
 /** Where a new log starts: the grams it was opened with, else the food's natural item ("1 medium", "1 container"), else 100 g/ml. */
-export function startingSelection(measures: Measure[], baseUnit: 'g' | 'ml', grams?: number): { text: string; unit: string } {
+export function startingSelection(measures: Measure[], baseUnit: 'g' | 'ml' | 'serving', grams?: number): { text: string; unit: string } {
   if (grams && grams > 0) return { text: formatQuantity(grams), unit: baseUnit };
   const item = measures.find((m) => m.kind === 'Count');
   return item ? { text: '1', unit: item.unit } : { text: '100', unit: baseUnit };

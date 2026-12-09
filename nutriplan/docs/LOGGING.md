@@ -10,6 +10,11 @@
 | Volume | **solid food:** only through a volume USDA measured for that food (tbsp = its measured cup ÷ 16). **Drink per 100 ml:** exact ml conversions | cup, tbsp, tsp; for drinks also fl oz and ml |
 | Mass | exact unit conversion; **never** for a drink measured per 100 ml (that would need its density) | g, oz |
 
+A **restaurant item** (`NutrientBasis.Serving`, entered from the restaurant's own nutrition information) has one measure:
+its own count ("burger", or "serving" when none was named). It is stored per 100 servings so the same arithmetic applies; its
+diary snapshots record no gram weight, weights and volumes are refused (never guessed), the typo limit is 50 servings, and it
+can't be a recipe ingredient or a Fill the Gaps suggestion.
+
 Every measure is computed by the same `QuantityResolver` that converts a logged amount, so a measure the app offers always
 resolves to the same weight on the server. Labels are natural ("almond", "container"); the original USDA wording is kept and
 shown under each measure ("From USDA: cup, whole"). A solid food without a measured volume says so instead of offering cups.

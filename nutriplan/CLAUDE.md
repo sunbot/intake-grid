@@ -125,13 +125,17 @@ Current providers:
 - **Open Food Facts**: barcodes only (ODbL: attribution; share-alike for a publicly used adapted database).
 - Drinks labelled in ml are stored per 100 ml (`Food.Basis = Volume`): amounts are ml, snapshots record no gram weight, and they are
   excluded from recipe matching and gap suggestions. Labels without calories get calories calculated 4/4/9 from macros, with a note.
+- Restaurant items you enter (`Food.Basis = Serving`, `Food.RestaurantItem`) are per item as the restaurant publishes them: stored
+  per 100 servings, counted in their own serving name, never given a weight; source "restaurant[:site]" in `SourceId`. Use
+  `Food.HasMass` (not `!IsVolume`) wherever grams are required (recipe ingredients, gap fill, portion enrichment).
 
 ## Known gaps against these rules (keep this list current)
 
 - Pull requests from the Copilot agent don't get CI until someone approves their workflow runs (GitHub shows `action_required`); check that CI actually ran before merging them, or run the suite locally.
 - The APK workflow doesn't wait for CI, overwrites the mutable `android-latest` release, and signs with the Expo template debug key. Moving to a protected key forces a one-time reinstall.
 - Daily nutrient totals still add known values only; entries missing a nutrient are counted per nutrient (`missingFrom`) and the app marks those totals as minimums (≥). The weekly heatmap now flags this per cell and per row (`missingFrom`, `incompleteDays`), and its averages cover finished days only.
-- Branded search: no restaurant provider yet; Ask doesn't search USDA Branded (only saved foods); USDA's own search order is weak, so
+- Restaurants: no restaurant data provider. You enter restaurant items yourself from the restaurant's own page (Phase 3.5 R1: per item, `NutrientBasis.Serving`, never weighed, not usable in recipes or gap fill); USDA's own restaurant entries aren't labelled by chain or age yet (R2).
+- Branded search: Ask doesn't search USDA Branded (only saved foods); USDA's own search order is weak, so
   some brand queries (e.g. "Fairlife protein shake" → fairlife's shakes are listed under "Core Power") need the exact USDA brand name.
 - Ask quantity/state limits: a unitless amount of a food whose only USDA portion is a size ("a coffee" → "1 medium", 480 g) is
   labelled Given; "Understood by" in Ask and `/api/status` show whether Claude or the built-in rules handled a request.

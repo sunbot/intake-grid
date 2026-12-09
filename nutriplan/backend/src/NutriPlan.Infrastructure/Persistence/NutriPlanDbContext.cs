@@ -64,6 +64,8 @@ public sealed class NutriPlanDbContext(DbContextOptions<NutriPlanDbContext> opti
             e.Ignore(x => x.DisplayName);
             e.Ignore(x => x.IsLabAnalyzed);
             e.Ignore(x => x.IsVolume);
+            e.Ignore(x => x.IsServing);
+            e.Ignore(x => x.HasMass);
             e.Ignore(x => x.IsShared);
             e.HasIndex(x => x.OwnerId);
             e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Restrict);

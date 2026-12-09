@@ -19,6 +19,9 @@ public class QuantityTextParserTests
     [InlineData("8 fl oz orange juice", 8, "fl oz", "orange juice")]
     [InlineData("cup of coffee", 1, "cup", "coffee")]
     [InlineData("1-1/2 cups rice", 1.5, "cups", "rice")]
+    // A count word right after a written number starts a name ("Five Guys"): never added to it (2 + 5 = 7 burgers).
+    [InlineData("2 five guys little cheeseburgers", 2, null, "five guys little cheeseburgers")]
+    [InlineData("twenty five grams almonds", 25, "grams", "almonds")]
     // Copied-recipe formatting: list markers, numbered steps, markdown, amounts only in parentheses.
     [InlineData("- 1 lb 80/20 ground beef", 1, "lb", "80/20 ground beef")]
     [InlineData("• ½ cup fresh lime juice", 0.5, "cup", "fresh lime juice")]

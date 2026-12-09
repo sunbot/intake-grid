@@ -34,6 +34,17 @@ public static partial class QuantityTextParser
         ["seventy"] = 70, ["eighty"] = 80, ["ninety"] = 90, ["hundred"] = 100,
     };
 
+    /// <summary>Number words that are whole counts ("five"), as opposed to fractions or multipliers ("half", "dozen").</summary>
+    private static readonly HashSet<string> CountWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen",
+        "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety",
+    };
+
+    /// <summary>The word for a whole count from 1 to 20 ("five" for 5), or null. Used to rebuild a name like "Five Guys".</summary>
+    public static string? CountWordFor(double value) =>
+        value is >= 1 and <= 20 && value == Math.Floor(value) ? CountWords.FirstOrDefault(w => NumberWords[w] == value) : null;
+
     private static readonly Dictionary<char, double> UnicodeFractions = new()
     {
         ['½'] = 0.5, ['⅓'] = 1.0 / 3, ['⅔'] = 2.0 / 3, ['¼'] = 0.25, ['¾'] = 0.75, ['⅕'] = 0.2,
@@ -294,6 +305,7 @@ public static partial class QuantityTextParser
     private static double? ReadAmount(List<string> tokens, ref int index)
     {
         double? total = null;
+        var sawDigits = false;
         while (index < tokens.Count)
         {
             var token = tokens[index];
@@ -310,6 +322,8 @@ public static partial class QuantityTextParser
             var value = ParseNumberToken(token);
             if (value is null)
             {
+                // "2 five guys burgers": a count word right after a written number starts a name, it doesn't add (never 7).
+                if (sawDigits && CountWords.Contains(token)) break;
                 if (NumberWords.TryGetValue(token, out var word))
                 {
                     var nextIsNumber = index + 1 < tokens.Count &&
@@ -334,6 +348,7 @@ public static partial class QuantityTextParser
                 break;
             }
 
+            sawDigits = true;
             // Range "2-3" or "2 to 3" → midpoint.
             if (index + 2 < tokens.Count && tokens[index + 1] is "to" or "-" or "or" && ParseNumberToken(tokens[index + 2]) is { } upper)
             {

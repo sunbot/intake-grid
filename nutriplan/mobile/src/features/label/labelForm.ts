@@ -2,6 +2,8 @@
  * The "From label" form: what was read from a label (or typed), as editable text, and the request to save it. Pure, so the
  * rules are tested: a value read from the label pre-fills its field with any reason to check it; nothing typed is lost when
  * the label is read again; saving needs a name, a serving weight and calories, and sends only the fields you filled.
+ * A restaurant item (servingUnit "restaurant") is per item as the restaurant publishes it: it needs the restaurant's name
+ * instead of a serving weight, and no weight is ever sent or assumed.
  */
 export type LabelValue = { nutrientId: number; amount: number; unit: string; percentDailyValue?: number | null; line: string; check?: string | null };
 export type LabelReading = { servingText?: string | null; servingGrams?: number | null; servingMl?: number | null; servingsPerContainer?: number | null; values: LabelValue[]; warnings: string[] };
@@ -26,8 +28,14 @@ export const LABEL_FIELDS: { id: number; label: string; unit: string }[] = [
 
 export type LabelForm = {
   name: string; brand: string; serving: string; servingText: string;
-  /** What the serving size is measured in. "ml" for a drink labelled only by volume: saved per 100 mL, never converted. */
-  servingUnit: 'g' | 'ml';
+  /**
+   * What the serving size is measured in. "ml" for a drink labelled only by volume: saved per 100 mL, never converted.
+   * "restaurant" for a restaurant item: values are per item, with no weight (brand = the restaurant, servingText = how one
+   * is counted, e.g. "burger").
+   */
+  servingUnit: 'g' | 'ml' | 'restaurant';
+  /** A restaurant item's nutrition page (optional); only its site is kept. */
+  sourceUrl?: string;
   values: Record<number, string>;
   /** Why a field should be checked (from the label reader); cleared once you edit that field. */
   checks: Record<number, string>;
@@ -36,7 +44,10 @@ export type LabelForm = {
   fromLabel: number[];
 };
 
-export const emptyForm = (): LabelForm => ({ name: '', brand: '', serving: '', servingText: '', servingUnit: 'g', values: {}, checks: {}, warnings: [], fromLabel: [] });
+export const emptyForm = (kind: 'label' | 'restaurant' = 'label'): LabelForm => ({
+  name: '', brand: '', serving: '', servingText: '', servingUnit: kind === 'restaurant' ? 'restaurant' : 'g', sourceUrl: '',
+  values: {}, checks: {}, warnings: [], fromLabel: [],
+});
 
 const num = (n: number) => (Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100));
 
@@ -50,6 +61,8 @@ export function applyReading(form: LabelForm, r: LabelReading): LabelForm {
     fromLabel.push(v.nutrientId);
     if (v.check) checks[v.nutrientId] = v.check;
   }
+  // A restaurant item stays per item: a weight or volume in what was read doesn't turn it into a packaged food.
+  if (form.servingUnit === 'restaurant') return { ...form, values, checks, fromLabel, warnings: r.warnings };
   const servingText = r.servingText ? r.servingText.replace(/\s*\(\s*\d+(?:[.,]\d+)?\s*(g|ml)\s*\)\s*/i, ' ').trim() : form.servingText;
   return {
     ...form,
@@ -72,12 +85,17 @@ const parseNum = (s: string) => {
   return s.trim() === '' || !Number.isFinite(n) ? null : n;
 };
 
-export type SaveRequest = { name: string; brand?: string; barcode?: string; servingGrams: number; servingDescription?: string; nutrientsPerServing: Record<number, number>; from?: 'photo' | 'text'; servingUnit?: 'ml' };
+export type SaveRequest = {
+  name: string; brand?: string; barcode?: string; servingGrams: number; servingDescription?: string; nutrientsPerServing: Record<number, number>;
+  from?: 'photo' | 'text'; servingUnit?: 'ml' | 'restaurant'; sourceUrl?: string;
+};
 
 /** The request to save, or what's missing. Only filled fields are sent; nothing is assumed to be zero. */
 export function toRequest(form: LabelForm, barcode?: string, from?: 'photo' | 'text'): { ok: true; request: SaveRequest } | { ok: false; error: string } {
-  if (!form.name.trim()) return { ok: false, error: 'Enter a name.' };
-  const grams = parseNum(form.serving);
+  const restaurant = form.servingUnit === 'restaurant';
+  if (!form.name.trim()) return { ok: false, error: restaurant ? 'Enter the item’s name.' : 'Enter a name.' };
+  if (restaurant && !form.brand.trim()) return { ok: false, error: 'Enter the restaurant’s name.' };
+  const grams = restaurant ? 1 : parseNum(form.serving); // a restaurant item has no weight: the server ignores this
   if (grams == null || grams <= 0) return { ok: false, error: `Enter the serving size in ${form.servingUnit === 'ml' ? 'mL' : 'grams'} (the number in brackets on the label).` };
   const nutrients: Record<number, number> = {};
   for (const [id, text] of Object.entries(form.values)) {
@@ -92,6 +110,7 @@ export function toRequest(form: LabelForm, barcode?: string, from?: 'photo' | 't
       name: form.name.trim(), brand: form.brand.trim() || undefined, barcode, servingGrams: grams,
       servingDescription: form.servingText.trim() || undefined, nutrientsPerServing: nutrients, from,
       ...(form.servingUnit === 'ml' ? { servingUnit: 'ml' as const } : {}),
+      ...(restaurant ? { servingUnit: 'restaurant' as const, barcode: undefined, ...(form.sourceUrl?.trim() ? { sourceUrl: form.sourceUrl.trim() } : {}) } : {}),
     },
   };
 }

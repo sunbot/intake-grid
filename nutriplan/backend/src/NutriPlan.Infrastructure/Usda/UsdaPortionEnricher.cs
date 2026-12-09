@@ -40,7 +40,7 @@ public sealed class UsdaPortionEnricher(NutriPlanDbContext db, ILogger<UsdaPorti
             .ToDictionary(g => g.Key, g => g.Single().Key);
 
         var empty = await db.Foods.Where(f => f.Source == FoodSource.UsdaFoundation && f.SourceId != null).ToListAsync(ct);
-        empty = empty.Where(f => f.Portions.Count == 0 && !f.IsVolume).ToList();
+        empty = empty.Where(f => f.Portions.Count == 0 && f.HasMass).ToList();
         var pairs = empty
             .Select(f => (Food: f, Ndb: long.TryParse(f.SourceId, out var id) ? foundationNdb.GetValueOrDefault(id) : null))
             .Where(x => x.Ndb is not null && srByNdb.ContainsKey(x.Ndb))

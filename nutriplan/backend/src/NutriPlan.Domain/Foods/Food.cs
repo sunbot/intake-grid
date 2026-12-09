@@ -17,9 +17,11 @@ public enum FoodSource
 /// <summary>
 /// What the nutrient amounts are per. Mass: per 100 g (every USDA generic food). Volume: per 100 ml (drinks labelled in ml,
 /// e.g. USDA Branded shakes). For a Volume food every "amount" (portions, resolved quantities) is in ml, and it is never
-/// converted to grams: that would need a density nobody measured.
+/// converted to grams: that would need a density nobody measured. Serving: per 100 servings (a restaurant item whose
+/// published nutrition is per item, with no weight): every "amount" is in servings and it is never converted to grams or
+/// ml. Stored per 100 servings so the same per-100 arithmetic applies to all three.
 /// </summary>
-public enum NutrientBasis { Mass = 0, Volume = 1 }
+public enum NutrientBasis { Mass = 0, Volume = 1, Serving = 2 }
 
 /// <summary>How much the app trusts a food's numbers. Drives search ranking and UI badges.</summary>
 public enum DataQuality { Verified = 0, Standard = 1, Unverified = 2, Flagged = 3 }
@@ -80,8 +82,12 @@ public sealed class Food
     /// <summary>Per 100 g (Mass) or per 100 ml (Volume). <see cref="NutrientsPer100g"/> and portion "gram" weights are then ml.</summary>
     public NutrientBasis Basis { get; private set; }
     public bool IsVolume => Basis == NutrientBasis.Volume;
-    /// <summary>"g" or "ml": the unit of this food's base amount.</summary>
-    public string BaseUnit => IsVolume ? "ml" : "g";
+    /// <summary>A restaurant item counted per serving: no weight or volume is known.</summary>
+    public bool IsServing => Basis == NutrientBasis.Serving;
+    /// <summary>Measured by weight (per 100 g). Only these can be recipe ingredients by weight or gap-fill suggestions.</summary>
+    public bool HasMass => Basis == NutrientBasis.Mass;
+    /// <summary>"g", "ml" or "serving": the unit of this food's base amount.</summary>
+    public string BaseUnit => Basis switch { NutrientBasis.Volume => "ml", NutrientBasis.Serving => "serving", _ => "g" };
     public bool IsArchived { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
@@ -97,6 +103,18 @@ public sealed class Food
     public string DisplayName => Brand is null ? Name : $"{Name} ({Brand})";
 
     public NutrientProfile NutrientsFor(double grams) => NutrientsPer100g.ForGrams(grams);
+
+    /// <summary>
+    /// A restaurant item from the chain's published nutrition, per serving (one item as served). No weight is recorded or
+    /// invented; <paramref name="servingName"/> ("burger", "order") is how one is counted.
+    /// </summary>
+    public static Food RestaurantItem(string name, string restaurant, NutrientProfile perServing, string? servingName, string? sourceId)
+    {
+        if (string.IsNullOrWhiteSpace(restaurant)) throw new ArgumentException("Restaurant is required.", nameof(restaurant));
+        var unit = string.IsNullOrWhiteSpace(servingName) ? "serving" : servingName.Trim().ToLowerInvariant();
+        return new Food(name, FoodSource.User, perServing.Scale(100).Rounded(), sourceId, restaurant, portions: [new FoodPortion(unit, 1)],
+            basis: NutrientBasis.Serving);
+    }
 
     public void UpdateNutrients(NutrientProfile per100g)
     {
