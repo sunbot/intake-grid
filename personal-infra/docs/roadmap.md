@@ -5,7 +5,8 @@ needs your approval first.
 
 ## Stage 0: before any hardware (now)
 
-- [x] Create this repo (private) and copy in the earlier ecosystem work
+- [x] Write this repo and copy in the earlier ecosystem work
+- [ ] **You:** create an empty private GitHub repo `personal-infra`, then have an agent push this content to it
 - [x] Docs: architecture, tiers, decisions, networking, security, operations
 - [x] CI checks on GitHub-hosted runners (lint, secret scan, Ansible syntax, Compose config)
 - [ ] **You:** password manager with CLI access; passkeys or security keys on GitHub, Apple, Google and cloud accounts
