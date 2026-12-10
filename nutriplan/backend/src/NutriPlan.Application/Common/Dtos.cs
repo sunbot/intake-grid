@@ -44,13 +44,16 @@ public sealed record FoodSummaryDto(
     IReadOnlyList<MeasureDto>? Measures = null,
     string? EnteredFrom = null,
     string? SourceSite = null,
-    DateTimeOffset? EnteredAt = null)
+    DateTimeOffset? EnteredAt = null,
+    string? UsdaRestaurant = null,
+    string? Chain = null)
 {
     /// <remarks>
     /// When <c>BaseUnit</c> is "ml", <c>Per100g</c> is per 100 ml and portion "grams" are millilitres. When it is "serving"
     /// (a restaurant item), <c>Per100g</c> is per 100 servings and portion "grams" are servings. <c>EnteredFrom</c>:
     /// "photo"/"text" for a label food read from a label, "restaurant" for a restaurant item (with <c>SourceSite</c> when
-    /// given, and <c>EnteredAt</c>, the date it was entered).
+    /// given, and <c>EnteredAt</c>, the date it was entered). <c>UsdaRestaurant</c>: "chain" for a USDA chain item (SR Legacy,
+    /// 2018 or earlier; <c>Chain</c> names it, e.g. "McDonald's"), "estimate" for a generic USDA restaurant or fast-food food.
     /// </remarks>
     public static FoodSummaryDto From(Food f) => new(
         f.Id, f.Name, f.Brand, f.Source.ToString(), f.Quality.ToString(), f.QualityNote, f.Barcode,
@@ -64,7 +67,14 @@ public sealed record FoodSummaryDto(
             ? f.SourceId[Foods.FoodService.LabelSourcePrefix.Length..] : null,
         f.IsServing && f.SourceId?.StartsWith(Foods.FoodService.RestaurantSourcePrefix + ":", StringComparison.Ordinal) == true
             ? f.SourceId[(Foods.FoodService.RestaurantSourcePrefix.Length + 1)..] : null,
-        f.IsServing ? f.CreatedAt : null);
+        f.IsServing ? f.CreatedAt : null,
+        UsdaRestaurantFoods.Classify(f) switch
+        {
+            UsdaRestaurantKind.ChainItem => "chain",
+            UsdaRestaurantKind.GenericEstimate => "estimate",
+            _ => null,
+        },
+        UsdaRestaurantFoods.Chain(f));
 }
 
 public sealed record ItemDto(

@@ -40,8 +40,22 @@ export function shortDate(iso: string): string | null {
   return Number.isNaN(d.getTime()) ? null : `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
 }
 
-/** Where a food's numbers came from, for foods you entered yourself; null for everything else. */
-export function enteredFromText(f: Pick<Food, 'enteredFrom' | 'sourceSite' | 'enteredAt' | 'portions'>): string | null {
+/** How USDA's own restaurant data is described: its age for a chain item, and that a generic one is an estimate. */
+export function usdaRestaurantText(f: Pick<Food, 'usdaRestaurant' | 'chain'>): string | null {
+  switch (f.usdaRestaurant) {
+    case 'chain': return `USDA data for this ${f.chain ? `${f.chain} ` : 'chain '}item, from 2018 or earlier. The menu may have changed since: check the restaurant’s own nutrition page, or add it as a restaurant item.`;
+    case 'estimate': return 'USDA estimate for a typical restaurant or fast-food item, not any one restaurant’s.';
+    default: return null;
+  }
+}
+
+/** The same, in a few words for a list: "USDA chain item, 2018 or earlier", "USDA estimate"; null for other foods. */
+export function usdaRestaurantShort(f: Pick<Food, 'usdaRestaurant'>): string | null {
+  return f.usdaRestaurant === 'chain' ? 'USDA chain item, 2018 or earlier' : f.usdaRestaurant === 'estimate' ? 'USDA estimate' : null;
+}
+
+/** Where a food's numbers came from: foods you entered yourself, and USDA's restaurant data; null for everything else. */
+export function enteredFromText(f: Pick<Food, 'enteredFrom' | 'sourceSite' | 'enteredAt' | 'portions'> & Partial<Pick<Food, 'usdaRestaurant' | 'chain'>>): string | null {
   switch (f.enteredFrom) {
     case 'photo': return 'Read from a label photo and checked by you.';
     case 'text': return 'Read from pasted label text and checked by you.';
@@ -50,7 +64,7 @@ export function enteredFromText(f: Pick<Food, 'enteredFrom' | 'sourceSite' | 'en
       const from = f.sourceSite ? ` from ${f.sourceSite}` : '';
       return `Restaurant item you entered${from}${date ? ` on ${date}` : ''}, per ${servingName(f)} as the restaurant lists it. Menus change: recheck it now and then.`;
     }
-    default: return null;
+    default: return usdaRestaurantText(f);
   }
 }
 

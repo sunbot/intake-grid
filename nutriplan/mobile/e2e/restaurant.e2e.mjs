@@ -79,3 +79,30 @@ test('restaurant items are not offered when picking a recipe ingredient', async 
   assert.equal(await p.getByRole('button', { name: 'Ate out? Add a restaurant item' }).count(), 0);
   await ctx.close();
 });
+
+test('USDA chain items say they are from 2018 or earlier, in search and on their page (R2)', async () => {
+  const bigMac = {
+    id: 'bm', name: "McDONALD'S, BIG MAC", source: 'UsdaSrLegacy', quality: 'Verified', per100g: N(257, 11.8, 20.1, 14.9),
+    portions: [{ description: 'item', grams: 219 }], baseUnit: 'g',
+    measures: [{ unit: 'item', label: 'item', plural: 'items', base: 219, kind: 'Count', source: 'item', countable: true }],
+    usdaRestaurant: 'chain', chain: "McDonald's",
+  };
+  const ctx = await phone(b);
+  const p = await ctx.newPage();
+  const errors = [];
+  p.on('pageerror', (e) => errors.push(e.message));
+  await mockApi(p, {
+    'GET /api/foods/search': () => [200, [bigMac]],
+    'GET /api/foods/branded': () => [200, { foods: [] }],
+    'GET /api/foods/bm': () => bigMac,
+  });
+  await p.goto(`${server.url}/food/search?date=${today()}&meal=Lunch&mode=log`);
+  await p.getByRole('textbox', { name: 'Search foods and recipes' }).fill('big mac', { timeout: 15000 });
+  const row = p.getByRole('button', { name: /^McDONALD'S, BIG MAC\..*USDA chain item · 2018 or earlier\.$/ });
+  await row.waitFor({ timeout: 15000 });
+  await row.click();
+  await p.waitForURL(/\/food\/bm/, { timeout: 15000 });
+  await p.getByText("USDA data for this McDonald's item, from 2018 or earlier. The menu may have changed since", { exact: false }).waitFor({ timeout: 10000 });
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

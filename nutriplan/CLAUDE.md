@@ -128,13 +128,17 @@ Current providers:
 - Restaurant items you enter (`Food.Basis = Serving`, `Food.RestaurantItem`) are per item as the restaurant publishes them: stored
   per 100 servings, counted in their own serving name, never given a weight; source "restaurant[:site]" in `SourceId`. Use
   `Food.HasMass` (not `!IsVolume`) wherever grams are required (recipe ingredients, gap fill, portion enrichment).
+- USDA's own restaurant foods (`UsdaRestaurantFoods`, R2): SR Legacy chain items (a fixed list of the 20 chains USDA names) are
+  labelled "USDA chain item · 2018 or earlier" with the chain's name; generic restaurant/fast-food foods "USDA estimate". DTO fields
+  `UsdaRestaurant` ("chain"/"estimate") and `Chain`. Chain spellings USDA can't match by substring are rewritten in
+  `AsUsdaSpells` ("chick fil a" → "chick-fil-a"). Labels only: never change their values.
 
 ## Known gaps against these rules (keep this list current)
 
 - Pull requests from the Copilot agent don't get CI until someone approves their workflow runs (GitHub shows `action_required`); check that CI actually ran before merging them, or run the suite locally.
 - The APK workflow doesn't wait for CI, overwrites the mutable `android-latest` release, and signs with the Expo template debug key. Moving to a protected key forces a one-time reinstall. Its build number (versionCode = run number + `ANDROID_VERSION_CODE_OFFSET`) is checked against published releases before building, and the APK's package, versionCode and embedded commit are checked after (`docs/DEPLOY.md`, "Which build do I have?"; shown in Settings → About).
 - Daily nutrient totals still add known values only; entries missing a nutrient are counted per nutrient (`missingFrom`) and the app marks those totals as minimums (≥). The weekly heatmap now flags this per cell and per row (`missingFrom`, `incompleteDays`), and its averages cover finished days only.
-- Restaurants: no restaurant data provider. You enter restaurant items yourself from the restaurant's own page (Phase 3.5 R1: per item, `NutrientBasis.Serving`, never weighed, not usable in recipes or gap fill); USDA's own restaurant entries aren't labelled by chain or age yet (R2).
+- Restaurants: no restaurant data provider. You enter restaurant items yourself from the restaurant's own page (Phase 3.5 R1: per item, `NutrientBasis.Serving`, never weighed, not usable in recipes or gap fill). USDA's own restaurant foods are labelled (R2) but are per 100 g from 2018 or earlier, and only 20 chains are covered (no Five Guys, Chipotle, Starbucks…).
 - Branded search: Ask doesn't search USDA Branded (only saved foods); USDA's own search order is weak, so
   some brand queries (e.g. "Fairlife protein shake" → fairlife's shakes are listed under "Core Power") need the exact USDA brand name.
 - Ask quantity/state limits: a unitless amount of a food whose only USDA portion is a size ("a coffee" → "1 medium", 480 g) is

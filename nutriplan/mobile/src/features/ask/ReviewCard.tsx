@@ -11,7 +11,7 @@ import { friendlyFoodName } from '@/lib/foodName';
 import { dayLabel, mealForNow, meals, today, type Meal } from '@/lib/format';
 import { haptic } from '@/lib/haptics';
 import { useTheme } from '@/theme/ThemeProvider';
-import { caloriesText } from '@/features/foods/basis';
+import { caloriesText, usdaRestaurantShort } from '@/features/foods/basis';
 import {
   addFood, blockers, chooseRecipe, clearAmount, commitLabel, draftFrom, isRecipe, otherPreparationIndex, preview, recipesToLog, replaceItem, selectMatch, selectedMatch, setAmount, setIncluded,
   setRecipeServings, toRequest, totals, withPickedFood,
@@ -228,6 +228,7 @@ function ReviewRow({ item, onPress, onToggleIncluded, onSwitchPreparation }: { i
               </View>
             ) : null}
             {m && friendlyFoodName(m.food.name) !== m.food.name ? <AppText variant="caption" tone="muted" numberOfLines={1}>{m.food.name}</AppText> : null}
+            {m && usdaRestaurantShort(m.food) ? <AppText variant="caption" tone="muted" numberOfLines={1}>{m.food.usdaRestaurant === 'chain' ? `${usdaRestaurantShort(m.food)}: menu may have changed` : 'USDA estimate for a typical restaurant item'}</AppText> : null}
             {status ? <View style={{ flexDirection: 'row', marginTop: 2 }}><Badge label={status.label} tone={status.tone} /></View> : null}
           </View>
           <AppText variant="bodyStrong" numeric>{p ? r0(p.calories) : '—'}</AppText>
@@ -302,7 +303,7 @@ function FoodEditSheet({ item, onChange, onClose }: { item: DraftItem | null; on
                 <View style={{ flex: 1, gap: 2 }}>
                   <AppText variant="body" numberOfLines={2} style={selected ? { color: t.colors.text } : undefined}>{match.food.name}{match.food.brand ? ` · ${match.food.brand}` : ''}</AppText>
                   <AppText variant="caption" tone="muted" numeric>
-                    {caloriesText(match.food)}{match.food.quality === 'Verified' ? ' · USDA verified' : ''}{match.confidence < 0.5 ? ' · weak match' : ''}
+                    {caloriesText(match.food)}{usdaRestaurantShort(match.food) ? ` · ${usdaRestaurantShort(match.food)}` : match.food.quality === 'Verified' ? ' · USDA verified' : ''}{match.confidence < 0.5 ? ' · weak match' : ''}
                   </AppText>
                 </View>
                 {selected ? <Check size={20} strokeWidth={2.2} color={t.colors.primary} /> : null}

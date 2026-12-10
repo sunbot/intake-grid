@@ -1,7 +1,7 @@
 # Restaurant Nutrition Strategy (Phase 2.5)
 
 Date: 2026-11-23. Status: Tier 2 approved by the owner on 2026-12-09 and implemented as Phase 3.5 R1 (`docs/PRODUCT_ROADMAP.md`).
-Tier 1 is next (R2). No licensed provider (Tier 3) without owner approval.
+Tier 1 implemented as R2 on 2026-12-10. No licensed provider (Tier 3) without owner approval.
 
 ## What the chains publish (official sources)
 
@@ -52,7 +52,8 @@ labeling rule (compliance since 2018). That makes the data **available**, but **
 
 ## Proposed next steps (for approval)
 
-- [ ] Tier 1: chain-name search and labels for existing USDA restaurant items (code only; no data change).
+- [x] Tier 1: chain-name search and labels for existing USDA restaurant items (code only; no data change). Phase 3.5 R2, 2026-12-10
+  (`UsdaRestaurantFoods` in Domain; SR Legacy names 20 chains, the largest McDonald's with 45 items).
 - [x] Tier 2: a "restaurant item" option in custom foods (serving-based, with source site and date). Phase 3.5 R1, 2026-12-09.
 - [ ] Decide whether Tier 3 (a paid licence) is ever wanted.
 

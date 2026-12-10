@@ -131,3 +131,11 @@ test('your recipes sit in one compact row under the foods, and open only when as
   // Foods still loading: never jump open (and back) while you look.
   assert.equal(recipeSection(list, { found: 0, settled: false }, false).state, 'collapsed');
 });
+
+test('USDA restaurant foods say how old or how general they are (R2)', () => {
+  const chain = localRow(food({ name: "McDONALD'S, BIG MAC", usdaRestaurant: 'chain', chain: "McDonald's" }));
+  assert.equal(chain.source, 'USDA chain item · 2018 or earlier');
+  assert.match(rowLabel(chain), /USDA chain item · 2018 or earlier\.$/);
+  assert.equal(localRow(food({ name: 'Chicken nuggets, from fast food', source: 'UsdaSurvey', usdaRestaurant: 'estimate' })).source, 'USDA estimate · typical restaurant');
+  assert.equal(localRow(food({})).source, 'USDA');
+});
