@@ -1,0 +1,16 @@
+extends: default
+
+rules:
+  line-length:
+    max: 140
+  document-start: disable
+  truthy:
+    allowed-values: ["true", "false", "yes", "no", "on"]
+    check-keys: false
+  comments:
+    min-spaces-from-content: 1
+    ignore: |
+      linux/ubuntu/cloud-init.example.yaml
+  braces:
+    max-spaces-inside: 1
+  comments-indentation: disable

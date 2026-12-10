@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Install: replace YOUR_USER, copy to ~/Library/LaunchAgents/, then
+     launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.user.intake-grid-backup.plist
+     Run now:  launchctl kickstart gui/$(id -u)/com.user.intake-grid-backup
+     Remove:   launchctl bootout gui/$(id -u)/com.user.intake-grid-backup
+     A LaunchAgent (not Daemon) is used so it can read your login keychain. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.user.intake-grid-backup</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/YOUR_USER/dev/personal-infra/backup/neon-backup.sh</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>3</integer><key>Minute</key><integer>17</integer></dict>
+  <key>StandardOutPath</key><string>/Users/YOUR_USER/Library/Logs/intake-grid-backup.log</string>
+  <key>StandardErrorPath</key><string>/Users/YOUR_USER/Library/Logs/intake-grid-backup.log</string>
+  <key>LowPriorityIO</key><true/>
+</dict>
+</plist>

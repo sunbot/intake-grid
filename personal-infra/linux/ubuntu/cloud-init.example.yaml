@@ -1,0 +1,21 @@
+#cloud-config
+# First boot for VMs cloned from the Proxmox Ubuntu template (linux/proxmox/README.md).
+# Copy to the Proxmox snippets store (e.g. /var/lib/vz/snippets/cloud-init.yaml) and put YOUR public key below.
+# Public keys only: never a private key or password here.
+users:
+  - name: admin
+    groups: [sudo]
+    shell: /bin/bash
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    lock_passwd: true
+    ssh_authorized_keys:
+      - ssh-ed25519 AAAA...replace-with-your-public-key admin
+ssh_pwauth: false
+disable_root: true
+package_update: true
+package_upgrade: true
+packages:
+  - qemu-guest-agent
+  - unattended-upgrades
+runcmd:
+  - [systemctl, enable, --now, qemu-guest-agent]

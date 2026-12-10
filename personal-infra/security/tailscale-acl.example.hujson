@@ -1,0 +1,38 @@
+// Example tailnet policy. Paste into Tailscale admin console → Access controls, then replace
+// "you@example.com" with your login. Tags keep tiers apart:
+//   tag:personal  services you use day to day (backups, monitoring)
+//   tag:lab       experimental VMs and clusters
+//   tag:agent     agent sandboxes: reach nothing at home
+//   tag:server    the Proxmox host itself
+{
+  "tagOwners": {
+    "tag:personal": ["autogroup:admin"],
+    "tag:lab":      ["autogroup:admin"],
+    "tag:agent":    ["autogroup:admin"],
+    "tag:server":   ["autogroup:admin"],
+  },
+
+  "grants": [
+    // You (your own devices) can reach everything.
+    {"src": ["you@example.com"], "dst": ["*"], "ip": ["*"]},
+
+    // Lab machines may send metrics to the personal monitoring stack, and nothing else at home.
+    {"src": ["tag:lab"], "dst": ["tag:personal"], "ip": ["tcp:4317", "tcp:4318"]},
+
+    // Lab machines can talk to each other (clusters need it).
+    {"src": ["tag:lab"], "dst": ["tag:lab"], "ip": ["*"]},
+
+    // tag:agent and tag:server get no outbound grants: agents reach only the internet,
+    // and the hypervisor is reached only by you.
+  ],
+
+  "ssh": [
+    {"action": "check", "src": ["you@example.com"], "dst": ["tag:server"], "users": ["root"]},
+    {"action": "accept", "src": ["you@example.com"], "dst": ["tag:personal", "tag:lab"], "users": ["autogroup:nonroot"]},
+  ],
+
+  "tests": [
+    {"src": "tag:lab",   "accept": ["tag:personal:4317"], "deny": ["tag:personal:22", "tag:server:8006"]},
+    {"src": "tag:agent", "deny": ["tag:personal:22", "tag:lab:22", "tag:server:8006"]},
+  ],
+}

@@ -1,0 +1,14 @@
+# gitleaks config: the default rules, plus allowances for this repo's placeholder values.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Example files hold placeholders only"
+paths = [
+  '''(^|/)[^/]*\.example(\.[a-z]+)?$''',
+  '''(^|/)\.env\.example$''',
+]
+regexes = [
+  '''change-me[\w-]*''',
+  '''YOUR_[A-Z_]+''',
+]

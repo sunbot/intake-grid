@@ -1,0 +1,20 @@
+# Baseline for every Linux host, then per-tier extras. Safe to re-run; try with --check first.
+#   ansible-playbook playbooks/site.yml --check
+#   ansible-playbook playbooks/site.yml --limit lab-01
+- name: Baseline for every host
+  hosts: all
+  become: true
+  roles:
+    - base
+
+- name: Container hosts
+  hosts: personal:lab
+  become: true
+  roles:
+    - docker
+
+- name: Tailscale with the host's tier tag
+  hosts: all
+  become: true
+  roles:
+    - tailscale

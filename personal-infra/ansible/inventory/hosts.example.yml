@@ -1,0 +1,15 @@
+# Copy to hosts.yml (git-ignored) and fill in your hosts. Tailscale MagicDNS names work as hosts.
+# Groups are tiers (docs/decisions/0002-workload-tiers.md); a host belongs to exactly one tier.
+all:
+  vars:
+    ansible_user: admin
+  children:
+    personal:
+      hosts:
+        svc-personal:
+    lab:
+      hosts:
+        lab-01:
+    agents:
+      hosts:
+        agent-01:

@@ -1,0 +1,53 @@
+# Same baseline as linux/ubuntu/bootstrap.sh: packages, automatic security updates, SSH keys only, firewall.
+- name: Base packages
+  ansible.builtin.apt:
+    name: "{{ base_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Automatic security updates
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+    mode: "0644"
+
+- name: Check that some account can log in with a key before turning passwords off
+  ansible.builtin.shell: "ls /home/*/.ssh/authorized_keys /root/.ssh/authorized_keys 2>/dev/null | head -1"
+  register: base_keys
+  changed_when: false
+  failed_when: false
+
+- name: SSH keys only, no root login
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/10-hardening.conf
+    content: |
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      PermitRootLogin no
+    mode: "0644"
+    validate: /usr/sbin/sshd -t -f %s
+  when: base_keys.stdout | length > 0
+  notify: Reload ssh
+
+- name: Firewall (ufw) allows SSH, denies other incoming
+  ansible.builtin.shell: |
+    set -e
+    ufw default deny incoming
+    ufw default allow outgoing
+    ufw allow OpenSSH
+    ufw --force enable
+  args:
+    executable: /bin/bash
+  register: base_ufw
+  changed_when: false  # ufw reports no change reliably; it's safe to repeat
+  when: not ansible_check_mode
+
+- name: Guest agent running (Proxmox VMs)
+  ansible.builtin.service:
+    name: qemu-guest-agent
+    state: started
+    enabled: true
+  failed_when: false

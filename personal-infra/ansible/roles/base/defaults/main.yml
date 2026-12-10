@@ -1,0 +1,11 @@
+base_packages:
+  - ca-certificates
+  - curl
+  - git
+  - jq
+  - ripgrep
+  - htop
+  - unattended-upgrades
+  - ufw
+  - fail2ban
+  - qemu-guest-agent

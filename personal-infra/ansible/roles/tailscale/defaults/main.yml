@@ -1,0 +1,4 @@
+# Tag per tier group; joining the tailnet itself is manual (it needs your sign-in or an auth key you create).
+tailscale_tag: >-
+  {{ 'tag:personal' if 'personal' in group_names else 'tag:lab' if 'lab' in group_names
+     else 'tag:agent' if 'agents' in group_names else 'tag:server' }}
