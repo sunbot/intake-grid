@@ -120,8 +120,21 @@ public sealed class DiaryService(
     /// </summary>
     public async Task<IReadOnlyList<DiaryEntryDto>> LogFoodsAsync(LogFoodsRequest r, CancellationToken ct = default)
     {
-        var recipesToLog = r.Recipes ?? [];
-        var foods = r.Items ?? [];
+        var items = await BuildFoodsAndRecipesAsync(r.Items, r.Recipes, ct);
+        var entries = items.Select(i => new DiaryEntry(r.Date, r.Meal, i)).ToList();
+        entries.ForEach(diary.Add);
+        await uow.SaveChangesAsync(ct);
+        return entries.Select(DiaryEntryDto.From).ToList();
+    }
+
+    /// <summary>
+    /// Foods and your recipes (with servings) built together, for logging or planning: every item is validated before
+    /// anything is written, and a bad one names itself ("Recipe 2: …  Nothing was saved.").
+    /// </summary>
+    public async Task<List<ItemSnapshot>> BuildFoodsAndRecipesAsync(IReadOnlyList<FoodAmount>? foodAmounts, IReadOnlyList<RecipeAmount>? recipeAmounts, CancellationToken ct)
+    {
+        var recipesToLog = recipeAmounts ?? [];
+        var foods = foodAmounts ?? [];
         if (foods.Count + recipesToLog.Count > 30) throw new ValidationException("That's more than 30 items at once. Split it into meals.");
         var items = foods.Count == 0 && recipesToLog.Count > 0 ? new List<ItemSnapshot>() : (await BuildFoodItemsAsync(foods, ct)).ToList();
         for (var i = 0; i < recipesToLog.Count; i++)
@@ -137,10 +150,7 @@ public sealed class DiaryService(
                 throw new ValidationException($"Recipe {i + 1}: {ex.Message} Nothing was saved.");
             }
         }
-        var entries = items.Select(i => new DiaryEntry(r.Date, r.Meal, i)).ToList();
-        entries.ForEach(diary.Add);
-        await uow.SaveChangesAsync(ct);
-        return entries.Select(DiaryEntryDto.From).ToList();
+        return items;
     }
 
     /// <summary>Validates and builds every item first; throws (naming the item) before anything is written.</summary>

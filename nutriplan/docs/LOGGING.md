@@ -196,6 +196,16 @@ omelette → omelet, courgette → zucchini, aubergine → eggplant, chilli → 
 (`AssistantService.TruthfulReply`): a reply that says something "was logged/added/saved" or promises "I'll update it" is
 dropped, because Ask never changes anything itself; the app's wording is shown instead.
 
+## Planning your recipes by asking
+
+"Plan 2 servings of turkey chili for Friday dinner" (a future day is always planning, never logging) uses the same review card as
+logging: your recipe named like that is chosen first, with the servings you said (no count said: 1 serving, flagged "Check
+servings"), and the database foods stay available as alternatives. **Plan N selected** sends foods and recipes in one request
+(`POST /api/plan/foods`, `items` plus `recipes`; `DiaryService.BuildFoodsAndRecipesAsync` validates every item before anything is
+written, so it is all or nothing, with the same idempotency key as logging). Planned entries are never counted as eaten, and
+Undo removes exactly the entries just planned. A recipe already in the review isn't listed again as a card; a partly-named recipe
+("plan chili" when yours is "Turkey chili verde") still appears as a card with a one-tap Plan button for 1 serving.
+
 ## Needs checking on a physical Android phone (not verifiable in CI)
 
 1. Tap a logged food on Today and Week: the editor opens; Save and Delete there work. Swipe left on a logged food: Delete appears;
@@ -229,7 +239,9 @@ dropped, because Ask never changes anything itself; the app's wording is shown i
 8. Move or copy a meal: **…** → Move or copy…. Move breakfast to lunch: the foods move, amounts unchanged; Undo puts them
    back. Copy → Tomorrow → Breakfast: today's breakfast stays and tomorrow gets a copy; Undo removes only the copies. Same
    meal + same day with Move: the button is disabled. Press and hold a food: it just opens the editor (no checkboxes).
-9. Large text (Android font size at maximum) on the editor, rows, Ask review and scanner.
+9. Plan by asking: "plan 2 servings of <your recipe> for Friday dinner" shows the recipe with 2 servings; change the servings, tap
+   Plan; Week shows it on Friday under dinner as planned (not eaten); Undo removes it.
+10. Large text (Android font size at maximum) on the editor, rows, Ask review and scanner.
 
 ## Removing items from the grocery list
 

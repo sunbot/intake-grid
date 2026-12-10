@@ -153,8 +153,8 @@ public sealed class AssistantService(
                     var label = string.Join(' ', new[] { item.Amount?.ToString("0.##"), item.Unit, item.FoodQuery }.Where(p => !string.IsNullOrWhiteSpace(p)));
                     var query = item.Brand is null ? item.FoodQuery : $"{item.Brand} {item.FoodQuery}";
                     var group = await foodService.MatchAsync(label, query, item.Amount, item.Unit, item.CookedState, 6, ct);
-                    // Logging: your own recipe named like this ("my turkey chili") is offered first, already chosen.
-                    if (interpreted.Intent != AssistantIntent.PlanMeal && OwnRecipeNamed(item.FoodQuery, myRecipes ??= await recipeService.ListAsync(null, null, ct)) is { } own)
+                    // Your own recipe named like this ("my turkey chili") is offered first, already chosen: to log or to plan.
+                    if (OwnRecipeNamed(item.FoodQuery, myRecipes ??= await recipeService.ListAsync(null, null, ct)) is { } own)
                     {
                         var (servings, assumed) = ServingsSaid(item);
                         group = group with { Recipe = own, RecipeServings = servings, RecipeServingsAssumed = assumed };
@@ -166,11 +166,14 @@ public sealed class AssistantService(
                     // Planning: your own recipes with that name come first ("plan turkey chili for Friday").
                     var name = string.Join(' ', interpreted.Items.Select(i => i.FoodQuery));
                     // Only recipes named that way: a recipe that merely contains eggs isn't what "plan eggs" means.
-                    var saved = name.Length < 3 ? [] : (await recipeService.ListAsync(name, null, ct)).Where(r => r.MatchedOn is null).Take(3).ToList();
+                    // Recipes already chosen in the review ("turkey chili") aren't listed a second time.
+                    var shown = groups.Where(g => g.Recipe is not null).Select(g => g.Recipe!.Id).ToHashSet();
+                    var saved = name.Length < 3 ? [] : (await recipeService.ListAsync(name, null, ct)).Where(r => r.MatchedOn is null && !shown.Contains(r.Id)).Take(3).ToList();
                     var when = date == today.AddDays(1) ? "tomorrow" : date.ToString("dddd, MMM d");
                     var planReply = (groups.Count, saved.Count) switch
                     {
                         (0, 0) => "I didn't catch what to plan. Try \"plan turkey chili for Friday dinner\".",
+                        _ when groups.Any(g => g.Recipe is not null) => $"Found your recipe{(groups.Count(g => g.Recipe is not null) == 1 ? "" : "s")}. Check the servings, then add {(groups.Count == 1 ? "it" : "them")} to your plan for {when}{(meal is null ? "" : $", {meal.ToLowerInvariant()}")}. It goes on your plan, not your diary.",
                         _ => $"Planning for {when}{(meal is null ? "" : $", {meal.ToLowerInvariant()}")}. It goes on your plan, not your diary.",
                     };
                     return Response(interpreted, planReply, info, meal, date, foods: groups, saved: saved);

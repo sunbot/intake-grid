@@ -460,13 +460,54 @@ public class ReliabilityTests
     }
 
     [Fact]
-    public async Task Planning_still_lists_recipes_separately_and_does_not_attach_them_to_food_lines()
+    public async Task Planning_by_asking_offers_your_own_recipe_in_the_review_with_its_servings_and_does_not_list_it_twice()
     {
         SavedRecipe("Turkey chili", 420);
-        var claude = new FakeClaude(new InterpretedRequest(AssistantIntent.PlanMeal, [new InterpretedItem("turkey chili", null, null, null, null, null)], MealSlot.Dinner, Sat.AddDays(2), null, null, null));
-        var r = await Assistant(claude).HandleAsync(new AssistantRequest("plan turkey chili for Monday dinner", Sat));
+        _store.AddFood("Chili con carne with beans, canned", 105, 7, 11, 3.5);
+        var claude = new FakeClaude(new InterpretedRequest(AssistantIntent.PlanMeal, [new InterpretedItem("turkey chili", 2, "servings", null, null, null)], MealSlot.Dinner, Sat.AddDays(2), null, null, null));
+        var r = await Assistant(claude).HandleAsync(new AssistantRequest("plan 2 servings of turkey chili for Monday dinner", Sat));
+        Assert.Equal("PlanMeal", r.Intent);
+        var group = Assert.Single(r.FoodMatches);
+        Assert.Equal("Turkey chili", group.Recipe?.Name);
+        Assert.Equal(2, group.RecipeServings);
+        Assert.Empty(r.SavedRecipes);                         // already in the review: not a second card with its own Plan button
+        Assert.Contains("your plan", r.Reply);
+        Assert.Contains("not your diary", r.Reply);
+        Assert.Empty(_store.Plan);                            // nothing is planned until the review is confirmed
+    }
+
+    [Fact]
+    public async Task Planning_a_partly_named_recipe_still_offers_it_as_a_card()
+    {
+        SavedRecipe("Turkey chili verde", 420);
+        var claude = new FakeClaude(new InterpretedRequest(AssistantIntent.PlanMeal, [new InterpretedItem("chili", null, null, null, null, null)], MealSlot.Dinner, Sat.AddDays(2), null, null, null));
+        var r = await Assistant(claude).HandleAsync(new AssistantRequest("plan chili for Monday dinner", Sat));
         Assert.Single(r.SavedRecipes);
         Assert.All(r.FoodMatches, g => Assert.Null(g.Recipe));
+    }
+
+    [Fact]
+    public async Task Planning_foods_and_recipes_together_saves_all_as_planned_never_eaten_or_nothing()
+    {
+        var chili = SavedRecipe("Turkey chili", 420);
+        var rice = _store.AddFood("Rice, white, cooked", 130, 2.7, 28, 0.3, portions: new FoodPortion("cup", 158));
+        var monday = _store.Today.AddDays(2);
+
+        var planned = await Plan().AddFoodsAsync(new AddPlanFoodsRequest(monday, MealSlot.Dinner, [new FoodAmount(rice.Id, null, 1, "cup")], [new RecipeAmount(chili.Id, 2)]));
+
+        Assert.Equal(2, planned.Count);
+        Assert.All(planned, p => Assert.Equal("Planned", p.Status));
+        Assert.Contains(planned, p => Math.Abs(p.Item.Nutrition.Calories - 840) < 1);   // 2 servings x 420 kcal
+        Assert.Empty(_store.Diary);
+
+        var onlyRecipe = await Plan().AddFoodsAsync(new AddPlanFoodsRequest(monday, MealSlot.Lunch, [], [new RecipeAmount(chili.Id, 1)]));
+        Assert.Single(onlyRecipe);
+
+        var before = _store.Plan.Count;
+        var ex = await Assert.ThrowsAsync<ValidationException>(() => Plan().AddFoodsAsync(new AddPlanFoodsRequest(monday, MealSlot.Snack, [new FoodAmount(rice.Id, null, 1, "cup")], [new RecipeAmount(chili.Id, 0)])));
+        Assert.Contains("Nothing was saved", ex.Message);
+        Assert.Equal(before, _store.Plan.Count);
+        await Assert.ThrowsAsync<ValidationException>(() => Plan().AddFoodsAsync(new AddPlanFoodsRequest(monday, MealSlot.Snack, [], [])));
     }
 
     [Theory]

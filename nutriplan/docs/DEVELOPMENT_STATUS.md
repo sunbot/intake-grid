@@ -15,8 +15,9 @@ stands right now.
 - **Waiting on the owner:** the `stable-phase3` tag at `429462b` (confirmed by the owner; tag pushes from cloud sessions are
   cut off, so the owner creates it); the folate secret; the Phase 4 Android check.
 - **Current:** Phase 5 (Ask assistant), in progress on master while the owner checks Phase 4 (APK built 2026-12-07). Done:
-  logging your own recipes by asking; changing and removing logged foods by asking (preview, tap to confirm, Undo). Next:
-  adding foods and recipes to meal plans by asking, and mixed actions in one request.
+  logging your own recipes by asking; changing and removing logged foods by asking (preview, tap to confirm, Undo); planning
+  your own recipes by asking. Next: better date and meal references ("last Tuesday", "tomorrow's breakfast"), then mixed actions
+  in one request.
 - **Blockers:** none.
 
 ## Phase log
@@ -53,6 +54,7 @@ stands right now.
 
 ## Increment log
 
+- 2026-12-10 — Phase 5: Ask plans your own recipes. "Plan 2 servings of turkey chili for Friday dinner" now shows the recipe in the review card with its servings (editable), and `POST /api/plan/foods` accepts `recipes` next to `items`, saved together or not at all (shared `DiaryService.BuildFoodsAndRecipesAsync`), idempotent, never counted as eaten. A recipe already in the review isn't listed again as a card; a partly-named recipe ("plan chili") still gets the card with a Plan button. Application tests 448, browser test added.
 - 2026-12-09 — Fill the Gaps: a saved recipe is now suggested as ½ or 1 serving, never 2 (`GapFillPolicy.MaxRecipeServings`, owner decision). Fill the gaps a step at a time; once it's added the gaps are recalculated. Foods are unchanged (a food may still be 1½ or 2 portions, or a weighed amount). Domain tests 249; full gate to run before push.
 - 2026-12-07 — Ask, unmatched food: "log some donuts" found nothing (USDA says "doughnut") yet the model's sentence claimed a donut was logged and the button read "Log 1 selected". Fixed: spelling variants before search, model sentences claiming/promising an action are dropped, plain "couldn't find it, nothing logged" message, row says "No food found. Tap to search.", button says "Choose a food to log".
 - 2026-11-23 — Roadmap reconciled: phase statuses, Phases 2.5 and 2.6 added, this file created (`0dce1a2`).

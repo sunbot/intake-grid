@@ -221,7 +221,7 @@ licence, stays out without approval). Restaurant items are for logging and plann
 
 - ✅ Log foods through natural language.
 - ✅ Add custom recipes to diary entries: Ask offers your recipe on a line that names it, with servings said, logged with the foods in one all-or-nothing request (`docs/LOGGING.md`).
-- ⬜ Add foods and recipes to meal plans (foods: partly, via review "Plan"; recipes: no).
+- ✅ Add foods and recipes to meal plans: "plan 2 servings of turkey chili for Friday dinner" puts your recipe in the same review as the foods (servings editable), saved to the plan together or not at all, never counted as eaten (`docs/LOGGING.md`). A partly-named recipe still appears as a card with a one-tap Plan button.
 - ✅ Edit existing diary entries by asking ("change my lunch rice to 1 cup"): the entry is found, the new amount previewed from its own snapshot, changed only on tap, with Undo.
 - ✅ Remove diary entries by asking ("remove the cookie from yesterday"): found entries are shown; removal only on tap, with Undo.
 - 🟡 Interpret meal and date references (meal and simple dates yes).

@@ -165,6 +165,40 @@ test('asking to log your recipe offers it first and logs it with the foods in on
   await ctx.close();
 });
 
+test('asking to plan your recipe reviews it with its servings and plans it with the foods in one request (Phase 5)', async () => {
+  const ctx = await phone(b);
+  const p = await ctx.newPage();
+  const errors = [];
+  p.on('pageerror', (e) => errors.push(e.message));
+  const chili = { id: 'r-chili', name: 'Turkey chili', servings: 6, origin: 'Manual', categories: [], isFavorite: false, imageUrl: null, hasPhoto: false,
+    totalTime: null, perServing: N(420, 35, 30, 14), coverage: 1, rating: null };
+  const calls = await mockApi(p, {
+    'POST /api/assistant': () => ({ ...response, intent: 'PlanMeal', meal: 'Dinner', date: '2099-01-02', reply: 'Found your recipe. Check the servings, then add it to your plan for Friday, Jan 2, dinner. It goes on your plan, not your diary.',
+      foodMatches: [{ text: '2 servings of turkey chili', amount: 2, unit: 'servings', foodQuery: 'turkey chili', recipe: chili, recipeServings: 2, recipeServingsAssumed: false, matches: [] }] }),
+    'POST /api/plan/foods': (c) => { const { items, recipes } = JSON.parse(c.body); return [200, [...items, ...(recipes ?? [])].map((_, i) => ({ id: `plan-${i + 1}` }))]; },
+  });
+  await p.goto(`${server.url}/assistant`);
+  await p.getByRole('textbox', { name: 'Describe what you ate or ask a question' }).fill('plan 2 servings of turkey chili for Friday dinner');
+  await p.getByRole('button', { name: 'Send' }).click();
+  await p.getByText('Your recipe', { exact: true }).waitFor({ timeout: 15000 });
+  assert.equal(await p.getByText('Check servings').count(), 0, 'servings were said: not flagged');
+  const save = p.getByRole('button', { name: 'Plan 1 selected' });
+  assert.equal(await save.isEnabled(), true);
+  assert.equal(await p.getByRole('button', { name: /^Plan for/ }).count(), 0, 'no separate one-tap Plan card for the same recipe');
+  await save.click();
+  await p.getByText(/Planned for/).waitFor();
+
+  const request = calls.find((c) => c.method === 'POST' && c.path === '/api/plan/foods');
+  const payload = JSON.parse(request.body);
+  assert.deepEqual(payload.recipes, [{ recipeId: 'r-chili', servings: 2 }]);
+  assert.deepEqual(payload.items, []);
+  assert.equal(payload.meal, 'Dinner');
+  assert.equal(payload.date, '2099-01-02');
+  assert.equal(calls.filter((c) => c.path.startsWith('/api/diary')).length, 0, 'planned, never logged as eaten');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 test('a food with no match says so, and the button never offers to log it', async () => {
   const ctx = await phone(b);
   const p = await ctx.newPage();

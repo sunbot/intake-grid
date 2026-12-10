@@ -63,12 +63,13 @@ export function ReviewCard({ response }: { response: AssistantResponse }) {
       const body = { date, meal, items: toRequest(items), key: submitKey };
       const recipes = recipesToLog(items);
       // Your recipes go in the same request as the foods, so everything is saved together or nothing is.
-      const ids = planning ? (await plan.addFoods.mutateAsync(body)).map((e) => e.id)
-        : (await logFoods.mutateAsync(recipes.length ? { ...body, recipes } : body)).map((e) => e.id);
+      const withRecipes = recipes.length ? { ...body, recipes } : body;
+      const ids = planning ? (await plan.addFoods.mutateAsync(withRecipes)).map((e) => e.id)
+        : (await logFoods.mutateAsync(withRecipes)).map((e) => e.id);
       haptic.success();
       setSaved({ count: ids.length, ids });
       snackbar({
-        message: planning ? `Planned ${ids.length} ${ids.length === 1 ? 'food' : 'foods'} for ${when}` : `Logged ${ids.length} ${ids.length === 1 ? 'item' : 'items'} to ${mealLabel(meal).toLowerCase()}`,
+        message: planning ? `Planned ${ids.length} ${ids.length === 1 ? 'item' : 'items'} for ${when}` : `Logged ${ids.length} ${ids.length === 1 ? 'item' : 'items'} to ${mealLabel(meal).toLowerCase()}`,
         actionLabel: 'Undo',
         onAction: () => {
           ids.forEach((id) => (planning ? plan.remove.mutate(id) : delEntry.mutate(id)));

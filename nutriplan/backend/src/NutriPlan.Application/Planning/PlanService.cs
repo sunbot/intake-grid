@@ -42,7 +42,8 @@ public sealed record BudgetPreviewRequest(double? Calories, BudgetMode? BudgetMo
 public sealed record AddPlanFoodRequest(DateOnly Date, MealSlot Meal, Guid FoodId, double? Grams, double? Amount, string? Unit);
 
 /// <summary>Several foods planned for one meal (Ask's "Plan all"): all are planned, or none.</summary>
-public sealed record AddPlanFoodsRequest(DateOnly Date, MealSlot Meal, IReadOnlyList<Diary.FoodAmount> Items);
+/// <summary>Foods and, optionally, your recipes (with servings) for one meal; saved together or not at all.</summary>
+public sealed record AddPlanFoodsRequest(DateOnly Date, MealSlot Meal, IReadOnlyList<Diary.FoodAmount> Items, IReadOnlyList<Diary.RecipeAmount>? Recipes = null);
 
 public sealed record AddPlanRecipeRequest(DateOnly Date, MealSlot Meal, Guid RecipeId, double Servings, double? Amount = null, string? Unit = null);
 
@@ -131,10 +132,11 @@ public sealed class PlanService(
         return await AddAsync(new PlanEntry(r.Date, r.Meal, item), ct);
     }
 
-    /// <summary>Plans several foods together; nothing is planned if any item is invalid. Planned food never counts as eaten.</summary>
+    /// <summary>Plans several foods and recipes together; nothing is planned if any item is invalid. Planned food never counts as eaten.</summary>
     public async Task<IReadOnlyList<PlanEntryDto>> AddFoodsAsync(AddPlanFoodsRequest r, CancellationToken ct = default)
     {
-        var items = await diaryService.BuildFoodItemsAsync(r.Items, ct);
+        if ((r.Items?.Count ?? 0) + (r.Recipes?.Count ?? 0) == 0) throw new ValidationException("Add at least one food.");
+        var items = await diaryService.BuildFoodsAndRecipesAsync(r.Items, r.Recipes, ct);
         var entries = items.Select(i => new PlanEntry(r.Date, r.Meal, i)).ToList();
         entries.ForEach(plan.Add);
         await uow.SaveChangesAsync(ct);

@@ -184,7 +184,7 @@ export function usePlanMutations() {
       ...opts,
     }),
     addFoods: useMutation({
-      mutationFn: ({ key, ...r }: { date: string; meal: Meal; items: T.FoodAmount[]; key?: string }) => post<T.PlanEntry[]>('/plan/foods', r, once(key)),
+      mutationFn: ({ key, ...r }: { date: string; meal: Meal; items: T.FoodAmount[]; recipes?: T.RecipeAmount[]; key?: string }) => post<T.PlanEntry[]>('/plan/foods', r, once(key)),
       ...opts,
     }),
     addRecipe: useMutation({
