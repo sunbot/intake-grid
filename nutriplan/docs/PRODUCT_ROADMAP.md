@@ -24,7 +24,7 @@ product decision.
 | 2.5 Food Data Quality Audit and Restaurant Strategy | Implemented (awaiting owner review of findings and strategy) |
 | 2.6 Ingredient Verification and Critical Data Corrections | In Progress (branch `claude/nutrition-meal-planning-app-9e9qj9`) |
 | 3 Food Creation and Nutrition Facts OCR | Complete (merged 2026-12-06) |
-| 3.5 Restaurant Food | In Progress (R1 implemented, awaiting owner check) |
+| 3.5 Restaurant Food | In Progress (R1 and R2 implemented, awaiting owner check) |
 | 4 Fill the Gaps Improvements | In Progress (earlier work shipped; remaining items not started) |
 | 5 Ask Assistant Improvements | In Progress (earlier work shipped; remaining items not started) |
 | 6 UX Improvements and Bug Fixes | In Progress (ongoing) |
@@ -192,8 +192,13 @@ licence, stays out without approval). Restaurant items are for logging and plann
     right after a written number no longer adds, and a leading count word is read as part of a name when a food you have is
     named with it.
   - ⬜ Owner check on the phone: add a Five Guys item, log it, edit the amount.
-- ⬜ R2: chain-name search and freshness labels for the USDA restaurant items already in the database ("USDA chain item,
-  2018 or earlier: menu may have changed"; FNDDS generic fast food as "USDA estimate").
+- ✅ R2 (2026-12-10): USDA's own restaurant foods are labelled and found by chain name. No data added or changed.
+  - SR Legacy items named for one of the 20 chains USDA lists (McDonald's, KFC, Burger King, Chick-fil-A, Olive Garden, …)
+    read "USDA chain item · 2018 or earlier" in search, with "the menu may have changed since" on their page and in Ask.
+  - Generic restaurant and fast-food foods (SR Legacy "Fast Foods"/"Restaurant Foods" groups, and names saying "from fast food"
+    or "restaurant") read "USDA estimate · typical restaurant".
+  - Chain names USDA spells differently are found: "chick fil a" / "chickfila", "tgi fridays" / "tgif", "kentucky fried chicken".
+  - ⬜ Owner check: search "big mac" or "chick fil a" on the phone and see the label.
 
 ## Phase 4 — Fill the Gaps Improvements · High · Complete (2026-12-07; awaiting the owner's Android check)
 

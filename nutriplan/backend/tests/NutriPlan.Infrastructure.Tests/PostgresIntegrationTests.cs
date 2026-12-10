@@ -311,6 +311,46 @@ public sealed class PostgresIntegrationTests : IAsyncLifetime
         }
     }
 
+    [PostgresFact]
+    public async Task USDA_chain_items_are_found_by_chain_name_and_labelled_with_their_age()
+    {
+        static Domain.Nutrients.NutrientProfile Kcal(double v) => new(new Dictionary<int, double> { [1008] = v });
+        await using (var db = NewContext())
+        {
+            db.Foods.AddRange(
+                new Food("McDONALD'S, BIG MAC", FoodSource.UsdaSrLegacy, Kcal(257), sourceId: "170720", category: "Fast Foods"),
+                new Food("CHICK-FIL-A, chick-n-strips", FoodSource.UsdaSrLegacy, Kcal(230), sourceId: "170730", category: "Fast Foods"),
+                new Food("KFC, Fried Chicken, EXTRA CRISPY, Breast, meat and skin with breading", FoodSource.UsdaSrLegacy, Kcal(283), sourceId: "170740", category: "Fast Foods"),
+                new Food("Restaurant, Chinese, orange chicken", FoodSource.UsdaSrLegacy, Kcal(268), sourceId: "170750", category: "Restaurant Foods"),
+                new Food("Chicken nuggets, from fast food", FoodSource.UsdaSurvey, Kcal(296), sourceId: "2706500"),
+                new Food("Chicken, broilers or fryers, breast, meat only, raw", FoodSource.UsdaSrLegacy, Kcal(120), sourceId: "171077"));
+            await db.SaveChangesAsync();
+        }
+        await using (var db = NewContext())
+        {
+            var svc = new FoodService(new FoodRepository(db), [], db);
+            foreach (var (query, expected, chain) in new[]
+            {
+                ("mcdonalds big mac", "McDONALD'S, BIG MAC", "McDonald's"),
+                ("big mac", "McDONALD'S, BIG MAC", "McDonald's"),
+                ("chick fil a strips", "CHICK-FIL-A, chick-n-strips", "Chick-fil-A"),
+                ("chickfila", "CHICK-FIL-A, chick-n-strips", "Chick-fil-A"),
+                ("kentucky fried chicken breast", "KFC, Fried Chicken, EXTRA CRISPY, Breast, meat and skin with breading", "KFC"),
+            })
+            {
+                var top = (await svc.SearchAsync(query)).FirstOrDefault();
+                Assert.True(top?.Name == expected, $"\"{query}\" found {top?.Name ?? "nothing"}");
+                Assert.Equal(("chain", chain), (top!.UsdaRestaurant, top.Chain));
+            }
+            var orange = (await svc.SearchAsync("orange chicken")).First(f => f.Name.StartsWith("Restaurant"));
+            Assert.Equal(("estimate", (string?)null), (orange.UsdaRestaurant, orange.Chain));
+            var nuggets = (await svc.SearchAsync("chicken nuggets")).First(f => f.Name.Contains("fast food"));
+            Assert.Equal("estimate", nuggets.UsdaRestaurant);
+            var raw = (await svc.SearchAsync("chicken breast raw")).First(f => f.Name.StartsWith("Chicken, broilers"));
+            Assert.Null(raw.UsdaRestaurant);
+        }
+    }
+
     private sealed class FixedClock(DateOnly today) : Application.Abstractions.IClock
     {
         public DateOnly Today => today;

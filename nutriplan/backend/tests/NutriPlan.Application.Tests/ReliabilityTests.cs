@@ -332,6 +332,8 @@ public class ReliabilityTests
     [InlineData("egg", "egg whole")]                      // whole-query synonyms still win
     [InlineData("donutella", "donutella")]                // whole words only
     [InlineData("chicken breast", "chicken breast")]
+    [InlineData("chick fil a nuggets", "chick-fil-a nuggets")]   // chain names as USDA spells them (R2)
+    [InlineData("kentucky fried chicken", "kfc")]
     public void Queries_are_spelled_the_way_USDA_spells_them(string query, string expected) =>
         Assert.Equal(expected, FoodService.AsUsdaSpells(query));
 

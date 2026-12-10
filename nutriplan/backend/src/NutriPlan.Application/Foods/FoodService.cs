@@ -111,7 +111,8 @@ public sealed class FoodService(
     /// <summary>A search phrase as USDA spells it: a whole-query synonym, else word-level spelling variants.</summary>
     public static string AsUsdaSpells(string query)
     {
-        var trimmed = query.Trim();
+        // Chain names USDA spells differently ("chick fil a" → "CHICK-FIL-A", "kentucky fried chicken" → "KFC").
+        var trimmed = UsdaRestaurantFoods.WithChainSpellings(query.Trim());
         if (Synonyms.TryGetValue(trimmed, out var synonym)) return synonym;
         return Words.Replace(trimmed, m => SpellingVariants.TryGetValue(m.Value, out var v) ? v : m.Value);
     }

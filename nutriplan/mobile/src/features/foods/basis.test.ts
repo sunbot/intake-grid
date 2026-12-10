@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Food } from '../../api/types.ts';
-import { caloriesText, enteredFromText, isRestaurantItem, referenceLabel, referenceNutrients, servingName, shortDate } from './basis.ts';
+import { caloriesText, enteredFromText, isRestaurantItem, referenceLabel, referenceNutrients, servingName, shortDate, usdaRestaurantShort, usdaRestaurantText } from './basis.ts';
 
 const N = (calories: number, nutrients: Record<string, number> = {}) => ({ calories, protein: 0, carbs: 0, fat: 0, fiber: 0, nutrients });
 
@@ -41,4 +41,16 @@ test('where the numbers came from: restaurant site and date, or the label', () =
   assert.equal(enteredFromText({ enteredFrom: 'photo', portions: [] } as unknown as Food), 'Read from a label photo and checked by you.');
   assert.equal(enteredFromText({ enteredFrom: null, portions: [] } as unknown as Food), null);
   assert.equal(shortDate('not a date'), null);
+});
+
+test('USDA restaurant data says how old or how general it is (R2)', () => {
+  const bigMac = { enteredFrom: null, portions: [], usdaRestaurant: 'chain', chain: "McDonald's" } as unknown as Food;
+  assert.equal(enteredFromText(bigMac), "USDA data for this McDonald's item, from 2018 or earlier. The menu may have changed since: check the restaurant\u2019s own nutrition page, or add it as a restaurant item.");
+  assert.equal(usdaRestaurantShort(bigMac), 'USDA chain item, 2018 or earlier');
+  const estimate = { enteredFrom: null, portions: [], usdaRestaurant: 'estimate', chain: null } as unknown as Food;
+  assert.equal(enteredFromText(estimate), 'USDA estimate for a typical restaurant or fast-food item, not any one restaurant\u2019s.');
+  assert.equal(usdaRestaurantShort(estimate), 'USDA estimate');
+  // Older servers send neither field: nothing is claimed.
+  assert.equal(usdaRestaurantText({} as Food), null);
+  assert.equal(usdaRestaurantShort({} as Food), null);
 });

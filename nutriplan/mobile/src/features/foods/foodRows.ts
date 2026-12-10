@@ -45,7 +45,11 @@ export function localRow(f: Food): FoodRow {
     basis: portion ? (f.baseUnit === 'serving' ? `1 ${portion.description}` : `${portion.description} (${fmt(portion.grams)} ${unit})`) : `per 100 ${unit}`,
     calories: known ? r0(n.calories) : null,
     macros: macroText(n),
-    source: f.baseUnit === 'serving' ? 'Yours · restaurant' : sourceLabel(f.source),
+    // USDA's own restaurant data says how old or how general it is (Phase 3.5 R2).
+    source: f.baseUnit === 'serving' ? 'Yours · restaurant'
+      : f.usdaRestaurant === 'chain' ? 'USDA chain item · 2018 or earlier'
+      : f.usdaRestaurant === 'estimate' ? 'USDA estimate · typical restaurant'
+      : sourceLabel(f.source),
     note: known ? (f.qualityNote?.startsWith('Calories calculated') ? 'Calories calculated from macros' : null) : 'Calories not on the label',
   };
 }
