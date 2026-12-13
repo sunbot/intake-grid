@@ -22,9 +22,11 @@ class IntakeNanoModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("IntakeNano")
 
-    AsyncFunction("status") Coroutine { withTimeout(15000L) { status() } }
+    AsyncFunction("status") Coroutine { ->
+      withTimeout(15000L) { status() }
+    }
 
-    AsyncFunction("download") Coroutine {
+    AsyncFunction("download") Coroutine { ->
       if (status() == "downloadable") {
         client.value.download().collect {
           if (it is DownloadStatus.DownloadFailed) throw it.e
