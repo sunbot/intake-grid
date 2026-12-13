@@ -14,7 +14,9 @@ public class AiMeterTests
              "content":[{"type":"text","text":"{}"}],"stop_reason":"end_turn","stop_sequence":null,
              "usage":{"input_tokens":2000,"output_tokens":300}}
             """)!;
-        Assert.Equal(0.00035m, AiMeter.Estimate(response.Model.ToString()!, response.Usage.InputTokens, response.Usage.OutputTokens));
+        var model = ClaudeJsonClient.ReturnedModel(response);
+        Assert.Equal("claude-haiku-5-5", model);
+        Assert.Equal(0.00035m, AiMeter.Estimate(model, response.Usage.InputTokens, response.Usage.OutputTokens));
     }
 
     [Fact]

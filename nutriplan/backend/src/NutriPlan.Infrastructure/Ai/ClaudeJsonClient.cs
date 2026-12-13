@@ -21,6 +21,13 @@ public sealed class ClaudeJsonClient(IOptions<ClaudeOptions> options, AiMeter me
 
     private readonly Lazy<AnthropicClient> _client = new(() => new AnthropicClient { ApiKey = options.Value.ApiKey });
 
+    // Anthropic's open model enum formats as a wrapper via ToString. Use its wire representation.
+    public static string ReturnedModel(BetaMessage response)
+    {
+        var value = JsonSerializer.SerializeToElement(response.Model);
+        return value.ValueKind == JsonValueKind.String ? value.GetString()! : "unknown";
+    }
+
     public bool IsConfigured => options.Value.IsConfigured;
 
     public async Task<JsonDocument> CompleteJsonAsync(
@@ -67,7 +74,7 @@ public sealed class ClaudeJsonClient(IOptions<ClaudeOptions> options, AiMeter me
             var response = await _client.Value.Beta.Messages.Create(parameters, ct);
             input = response.Usage.InputTokens;
             output = response.Usage.OutputTokens;
-            model = response.Model.ToString() ?? model;
+            model = ReturnedModel(response);
             if (response.StopReason == BetaStopReason.Refusal)
                 throw new ClaudeRefusedException("The model declined this request.");
             if (response.StopReason == BetaStopReason.MaxTokens)
