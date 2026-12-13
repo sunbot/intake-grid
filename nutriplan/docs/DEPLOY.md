@@ -213,9 +213,9 @@ wasn't recorded; install a release APK over it only after uninstalling it if And
 The APK is signed with the standard Expo template key, which is fine for a personal sideloaded app but not for publishing
 to the Play Store. For Play, create your own upload key.
 
-### AI benchmark on the Phase 4 test branch
+### AI benchmark (Phase 4)
 
-Open **Settings → AI benchmark** in the test APK. The first score is from the real C# rules, precomputed at
+Open **Settings → AI benchmark** in Android build 46 or newer. The first score is from the real C# rules, precomputed at
 build preparation. Each group appears once in the first 15 examples. On a signed-in Android phone, tap **Check
 Gemini Nano**, download only if offered (use Wi-Fi), then **Run next 5**. AICore decides availability. No
 model download or inference happens at startup. This build requires Android 8 (API 26) for ML Kit Prompt 1.0.0.
@@ -227,7 +227,7 @@ responses count as misses. No cloud fallback, diary changes, food matches, recip
 Progress is local to this installation and account. **Copy test report** includes synthetic examples and model answers.
 Note the phone model and whether it was a first run when comparing reports.
 
-After the Phase 4 API is deployed, only an owner can check the server's available models and explicitly confirm
+With the Phase 4 API, only an owner can check the server's available models and explicitly confirm
 up to five paid parses at a time. The API checks the index and exact text against its embedded cases, limits requests
 to 15 per minute, disables model fallback and applies the existing monthly threshold. Charges are reported under
 **Benchmark** in AI usage. A failed call can still cost money. The displayed cloud times include the network.

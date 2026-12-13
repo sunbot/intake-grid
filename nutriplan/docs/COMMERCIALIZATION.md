@@ -43,6 +43,11 @@ Diary and body-related data is sensitive. Before opening up:
 
 ## 4. Distribution
 
+- Check the [Google Play trader declaration](https://support.google.com/googleplay/android-developer/answer/17594752?hl=en)
+  across the whole developer account. Google allows non-trader status if no apps are distributed in the EEA or UK.
+  Reassess before changing regions or starting commercial activity. Intent to earn regular revenue is a factor even
+  while an app is free. Individual traders should review which contact details will become public.
+
 - A **protected release signing key** (the APK uses the Expo template debug key today). Moving to a real key forces a
   one-time reinstall for current users, and the key's SHA-1 must be registered in Firebase for Google sign-in.
 - The Android package id `com.nutriplan.app` must **never** change.
