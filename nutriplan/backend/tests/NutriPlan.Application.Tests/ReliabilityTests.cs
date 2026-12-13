@@ -364,6 +364,32 @@ public class ReliabilityTests
         Assert.Contains("I couldn't find \u201cflorbinzap\u201d", several.Reply);          // a list never hides the one that needs a look
     }
 
+    private sealed class CountingIdeas : IRecipeIdeaGenerator
+    {
+        public bool IsAvailable => true;
+        public List<int> Counts { get; } = [];
+        public Task<IReadOnlyList<RecipeIdea>> GenerateAsync(string request, int count, string? constraints, CancellationToken ct = default)
+        {
+            Counts.Add(count);
+            return Task.FromResult<IReadOnlyList<RecipeIdea>>([]);
+        }
+    }
+
+    [Fact]
+    public async Task Saved_recipe_search_skips_generation_until_requested()
+    {
+        SavedRecipe("Lentil curry", 400);
+        var generator = new CountingIdeas();
+        var service = Assistant(null, generator);
+        var result = await service.HandleAsync(new AssistantRequest("lentil curry recipe", Sat));
+        Assert.Single(result.SavedRecipes);
+        Assert.Empty(generator.Counts);
+        Assert.True(result.CanGenerateIdeas);
+        await service.HandleAsync(new AssistantRequest("lentil curry recipe", Sat, GenerateIdeas: true));
+        await service.HandleAsync(new AssistantRequest("new lentil curry recipes", Sat));
+        Assert.Equal(new[] { 2, 2 }, generator.Counts);
+    }
+
     private sealed class OneIdea(RecipeIdea idea) : IRecipeIdeaGenerator
     {
         public bool IsAvailable => true;

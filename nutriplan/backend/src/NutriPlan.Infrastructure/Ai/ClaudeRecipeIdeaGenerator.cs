@@ -54,7 +54,7 @@ public sealed class ClaudeRecipeIdeaGenerator(ClaudeJsonClient claude, IOptions<
     public async Task<IReadOnlyList<RecipeIdea>> GenerateAsync(string request, int count, string? constraints, CancellationToken ct = default)
     {
         var user = $"Request: {request}\nNumber of recipes: {count}" + (constraints is null ? "" : $"\nConstraints: {constraints}");
-        using var doc = await claude.CompleteJsonAsync(options.Value.RecipeModel, System, user, Schema, Effort.Medium, 16000, ct);
+        using var doc = await claude.CompleteJsonAsync(AiFeature.Recipes, options.Value.RecipeModel, System, user, Schema, Effort.Medium, 16000, ct);
 
         var result = new List<RecipeIdea>();
         foreach (var r in doc.RootElement.GetProperty("recipes").EnumerateArray())

@@ -71,6 +71,7 @@ public static class DependencyInjection
         }).ConfigurePrimaryHttpMessageHandler(HttpWebPageFetcher.CreatePublicOnlyHandler);
 
         services.Configure<ClaudeOptions>(config.GetSection(ClaudeOptions.Section));
+        services.AddSingleton<AiMeter>();
         services.AddSingleton<ClaudeJsonClient>();
         services.AddSingleton<ILanguageInterpreter, ClaudeInterpreter>();
         services.AddSingleton<IRecipeIdeaGenerator, ClaudeRecipeIdeaGenerator>();

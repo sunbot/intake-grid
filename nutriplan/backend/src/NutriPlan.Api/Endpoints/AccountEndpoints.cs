@@ -1,3 +1,4 @@
+using NutriPlan.Infrastructure.Ai;
 using NutriPlan.Api.Auth;
 using NutriPlan.Application.Accounts;
 
@@ -28,6 +29,7 @@ public static class AccountEndpoints
         }).RequireAuthorization(AuthSetup.SignedIn);
 
         var admin = g.MapGroup("").RequireAuthorization(AuthSetup.Owner);
+        admin.MapGet("/ai-usage", (AiMeter meter, CancellationToken ct) => meter.ReportAsync(AiMeter.MonthUtc(), ct));
         admin.MapGet("/invitations", (RequestAccount me, AccountService s, CancellationToken ct) => s.ListInvitationsAsync(me.User, ct));
         admin.MapPost("/invitations", (InviteRequest r, RequestAccount me, AccountService s, CancellationToken ct) => s.InviteAsync(me.User, r.Email, ct));
         admin.MapDelete("/invitations/{id:guid}", async (Guid id, RequestAccount me, AccountService s, CancellationToken ct) =>

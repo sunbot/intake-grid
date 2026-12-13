@@ -14,7 +14,7 @@ public sealed class ClaudeRefusedException(string message) : Exception(message);
 /// Uses structured outputs (output_config.format) so responses always match the schema, and the
 /// server-side refusal fallback where the model supports it.
 /// </summary>
-public sealed class ClaudeJsonClient(IOptions<ClaudeOptions> options)
+public sealed class ClaudeJsonClient(IOptions<ClaudeOptions> options, AiMeter meter)
 {
     private const string FallbackBeta = "server-side-fallback-2026-07-01";
     private static readonly HashSet<string> FallbackModels = ["claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-fable-5-1", "claude-fable-5-2"];
@@ -24,6 +24,7 @@ public sealed class ClaudeJsonClient(IOptions<ClaudeOptions> options)
     public bool IsConfigured => options.Value.IsConfigured;
 
     public async Task<JsonDocument> CompleteJsonAsync(
+        AiFeature feature,
         string model,
         string system,
         string userText,
@@ -56,24 +57,35 @@ public sealed class ClaudeJsonClient(IOptions<ClaudeOptions> options)
             };
         }
 
-        Anthropic.Models.Beta.Messages.BetaMessage response;
+        var month = AiMeter.MonthUtc();
+        await meter.CheckAsync(month, model, ct);
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        long? input = null, output = null;
+        var success = false;
         try
         {
-            response = await _client.Value.Beta.Messages.Create(parameters, ct);
+            var response = await _client.Value.Beta.Messages.Create(parameters, ct);
+            input = response.Usage.InputTokens;
+            output = response.Usage.OutputTokens;
+            model = response.Model.ToString() ?? model;
+            if (response.StopReason == BetaStopReason.Refusal)
+                throw new ClaudeRefusedException("The model declined this request.");
+            if (response.StopReason == BetaStopReason.MaxTokens)
+                throw new InvalidOperationException("The model response was cut off (max_tokens).");
+
+            var text = string.Concat(response.Content.Select(b => b.Value).OfType<BetaTextBlock>().Select(t => t.Text));
+            var document = JsonDocument.Parse(text);
+            success = true;
+            return document;
         }
         catch (AnthropicApiException ex)
         {
-            // Anthropic's own explanation (e.g. "credit balance is too low", "model not found") is safe to show: it never contains the key.
             throw new SafeDiagnosticException($"Anthropic rejected the request: {Describe(ex.Message)}", ex);
         }
-
-        if (response.StopReason == BetaStopReason.Refusal)
-            throw new ClaudeRefusedException("The model declined this request.");
-        if (response.StopReason == BetaStopReason.MaxTokens)
-            throw new InvalidOperationException("The model response was cut off (max_tokens).");
-
-        var text = string.Concat(response.Content.Select(b => b.Value).OfType<BetaTextBlock>().Select(t => t.Text));
-        return JsonDocument.Parse(text);
+        finally
+        {
+            await meter.RecordAsync(month, feature, model, timer.ElapsedMilliseconds, success, input, output);
+        }
     }
 
     /// <summary>One line, no newlines, capped, and any token that looks like a key removed.</summary>

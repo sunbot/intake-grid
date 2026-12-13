@@ -1,3 +1,4 @@
+using NutriPlan.Infrastructure.Ai;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -116,6 +117,25 @@ public sealed class ApiFixture : IAsyncLifetime
 public sealed class AuthAndIsolationTests(ApiFixture api) : IClassFixture<ApiFixture>
 {
     private static readonly DateOnly Day = new(2026, 11, 20);
+
+    [PostgresFact]
+    public async Task Only_owner_can_read_aggregate_ai_usage()
+    {
+        var meter = api.Factory!.Services.GetRequiredService<AiMeter>();
+        var month = AiMeter.MonthUtc();
+        await meter.RecordAsync(month, AiFeature.Interpretation, "claude-haiku-5-5", 320, true, 2000, 300);
+        await meter.RecordAsync(month, AiFeature.Interpretation, "claude-haiku-5-5", 180, false, 1000, 100);
+        const string url = "/api/account/ai-usage";
+        Assert.Equal(HttpStatusCode.Unauthorized, (await api.Client(null).GetAsync(url)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await (await NewMember()).GetAsync(url)).StatusCode);
+        var report = await Owner().GetFromJsonAsync<UsageReport>(url);
+        var row = Assert.Single(report!.Rows);
+        Assert.Equal(2, row.Calls);
+        Assert.Equal(1, row.Failures);
+        Assert.Equal(500, row.ElapsedMs);
+        Assert.Equal(0.0005m, report.EstimatedUsd);
+        Assert.Empty((await meter.ReportAsync(month.AddMonths(1), default)).Rows);
+    }
 
     private HttpClient Owner() => api.Client(api.Token(ApiFixture.OwnerSubject, "owner@example.com"));
 

@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 
 namespace NutriPlan.Application.Assistant;
 
-public sealed record AssistantRequest(string Text, DateOnly? Date);
+public sealed record AssistantRequest(string Text, DateOnly? Date, bool GenerateIdeas = false);
 
 public sealed record RecipeIdeaDto(
     string Name, string Description, double Servings, IReadOnlyList<string> Ingredients, string Directions,
@@ -43,6 +43,7 @@ public sealed record AssistantResponse(
 {
     /// <summary>Changes or removals of logged entries to confirm (ChangeEntry / RemoveEntry).</summary>
     public IReadOnlyList<EntryEditDto> EntryEdits { get; init; } = [];
+    public bool CanGenerateIdeas { get; init; }
 }
 
 /// <summary>
@@ -67,7 +68,13 @@ public sealed class AssistantService(
 
         InterpretedRequest interpreted;
         var info = new InterpreterInfo("Rules", "Claude isn't configured on this server, so the built-in rules were used.");
-        if (interpreter.IsAvailable)
+        if (request.GenerateIdeas)
+        {
+            // The review button already establishes intent. No second interpretation call.
+            interpreted = new InterpretedRequest(AssistantIntent.FindRecipes, [], null, today, request.Text, 2, null);
+            info = new InterpreterInfo("RecipeGeneration", null);
+        }
+        else if (interpreter.IsAvailable)
         {
             try
             {
@@ -77,7 +84,7 @@ public sealed class AssistantService(
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 // Only the exception's type is reported (never its message), so nothing sensitive can leak into a response.
-                logger.LogWarning(ex, "Language model unavailable, falling back to rules.");
+                logger.LogWarning("Language model unavailable ({Type}), falling back to rules.", ex.GetType().Name);
                 interpreted = RuleBasedInterpreter.Interpret(request.Text, today);
                 info = new InterpreterInfo("RulesFallback", ex is Common.SafeDiagnosticException safe
                     ? $"Claude is configured but the request failed. {safe.Message} The built-in rules were used."
@@ -118,8 +125,8 @@ public sealed class AssistantService(
             case AssistantIntent.FindRecipes:
             {
                 var query = interpreted.RecipeQuery ?? request.Text;
-                var saved = (await recipeService.ListAsync(query, null, ct)).Take(10).ToList();
-                if (saved.Count == 0)
+                List<RecipeSummaryDto> saved = request.GenerateIdeas ? [] : (await recipeService.ListAsync(query, null, ct)).Take(10).ToList();
+                if (!request.GenerateIdeas && saved.Count == 0)
                 {
                     // Try each word against your library ("christmas cookies" → recipes tagged Christmas).
                     var words = query.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => w.Length > 3);
@@ -129,10 +136,21 @@ public sealed class AssistantService(
                 }
 
                 var ideas = new List<RecipeIdeaDto>();
-                if (ideaGenerator.IsAvailable)
+                var wantsNew = request.GenerateIdeas || interpreted.RecipeCount.HasValue ||
+                    System.Text.RegularExpressions.Regex.IsMatch(request.Text, @"\b(new|generate|create|invent|suggest|ideas)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                var savedOnly = !wantsNew && System.Text.RegularExpressions.Regex.IsMatch(request.Text,
+                    @"\b(my|saved|library)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                if (ideaGenerator.IsAvailable && (wantsNew || (saved.Count == 0 && !savedOnly)))
                 {
-                    var generated = await ideaGenerator.GenerateAsync(query, Math.Clamp(interpreted.RecipeCount ?? 4, 1, 8), null, ct);
-                    foreach (var idea in generated) ideas.Add(await PriceIdeaAsync(idea, ct));
+                    try
+                    {
+                        var generated = await ideaGenerator.GenerateAsync(request.Text, Math.Clamp(interpreted.RecipeCount ?? 2, 1, 8), null, ct);
+                        foreach (var idea in generated) ideas.Add(await PriceIdeaAsync(idea, ct));
+                    }
+                    catch (Common.SafeDiagnosticException ex)
+                    {
+                        return Response(interpreted, $"No new ideas were generated. {ex.Message}", info, meal, date, saved: saved);
+                    }
                 }
 
                 var reply = (saved.Count, ideas.Count) switch
@@ -141,7 +159,8 @@ public sealed class AssistantService(
                     (0, 0) => "I couldn't find recipes for that.",
                     _ => $"{(saved.Count > 0 ? $"{saved.Count} from your recipes" : "")}{(saved.Count > 0 && ideas.Count > 0 ? " and " : "")}{(ideas.Count > 0 ? $"{ideas.Count} new ideas (nutrition calculated from USDA data)" : "")}.",
                 };
-                return Response(interpreted, reply, info, meal, date, saved: saved, ideas: ideas);
+                return Response(interpreted, reply, info, meal, date, saved: saved, ideas: ideas)
+                    with { CanGenerateIdeas = ideaGenerator.IsAvailable && ideas.Count == 0 };
             }
 
             default:

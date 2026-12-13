@@ -23,5 +23,8 @@ public sealed class ClaudeOptions
     /// <summary>Re-serve a request on a fallback model if the primary declines it (only for models that support it).</summary>
     public bool UseServerSideFallback { get; set; } = true;
 
+    /// <summary>Optional shared monthly spending threshold in USD. Zero disables paid calls.</summary>
+    public decimal? MonthlyLimitUsd { get; set; }
+
     public bool IsConfigured => !string.IsNullOrWhiteSpace(ApiKey);
 }

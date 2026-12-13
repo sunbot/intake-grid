@@ -47,7 +47,7 @@ public sealed class ClaudeInterpreter(ClaudeJsonClient claude, IOptions<ClaudeOp
 
         meal: breakfast/lunch/dinner/snack if mentioned or obvious, else null.
         date: ISO date (YYYY-MM-DD) if they said yesterday/tomorrow/a weekday, relative to today's date given below, else null.
-        recipe_query / recipe_count: for find_recipes only (e.g. "christmas cookies", 5).
+        recipe_query / recipe_count: for find_recipes only. Leave recipe_count null unless the user explicitly requests a number of recipes.
         reply: one short friendly sentence only when something needs saying (an assumption you made), else null.
           You never log, save, plan, change or remove anything: the user reviews what you found and confirms it. So never
           write that you did ("I logged…", "I added…", "I'll update it"); only state an assumption or ask a question.
@@ -88,7 +88,7 @@ public sealed class ClaudeInterpreter(ClaudeJsonClient claude, IOptions<ClaudeOp
     public async Task<InterpretedRequest> InterpretAsync(string text, DateOnly today, CancellationToken ct = default)
     {
         var user = $"Today is {today:dddd yyyy-MM-dd}.\nMessage: {text}";
-        using var doc = await claude.CompleteJsonAsync(options.Value.InterpreterModel, System, user, Schema, Effort.Low, 4096, ct);
+        using var doc = await claude.CompleteJsonAsync(AiFeature.Interpretation, options.Value.InterpreterModel, System, user, Schema, Effort.Low, 4096, ct);
         return Map(doc.RootElement);
     }
 
