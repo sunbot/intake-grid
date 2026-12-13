@@ -57,7 +57,7 @@ stands right now.
 
 ## Increment log
 
-- 2026-12-13 — Pinned Microsoft.Bcl.Cryptography to 10.0.16 in the API to resolve CVE-2026-128145
+- 2026-12-13 — Set a 10.0.16 minimum for Microsoft.Bcl.Cryptography and the shared .NET runtime in the API to resolve CVE-2026-128145
   from the JWT authentication dependency chain. Verify with `dotnet package list --vulnerable --include-transitive`.
 
 - 2026-12-13 — Phase 4 AI benchmark (Android build 46 onward). Rules match 113 of 150 synthetic messages on all scored fields.

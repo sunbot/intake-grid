@@ -36,7 +36,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it fits together and wh
 
 ## Run it locally
 
-Prereqs: .NET 10 SDK, Node 22+, Docker (or any Postgres 14+), Android Studio (for the emulator) or an Android phone.
+Prereqs: .NET 10 SDK with runtime 10.0.16 or newer, Node 22+, Docker (or any Postgres 14+), Android Studio (for the emulator) or an Android phone.
 
 ```bash
 # 1) Database
