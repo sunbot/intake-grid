@@ -72,7 +72,8 @@ public static class DiaryEndpoints
     public static void MapDiaryEndpoints(this RouteGroupBuilder api)
     {
         var g = api.MapGroup("/diary").WithTags("Diary");
-        g.MapGet("/{date}", (DateOnly date, DiaryService s, CancellationToken ct) => s.GetDayAsync(date, ct));
+        g.MapGet("/{date}", (DateOnly date, bool? includeToday, DiaryService s, CancellationToken ct) =>
+            s.GetDayAsync(date, ct, includeToday == true));
         g.MapGet("/quick-log", (MealSlot? meal, int? limit, DiaryService s, CancellationToken ct) => s.GetQuickLogAsync(meal, Math.Clamp(limit ?? 20, 1, 50), ct));
         g.MapPost("/food", (LogFoodRequest r, DiaryService s, CancellationToken ct) => s.LogFoodAsync(r, ct));
         g.MapPost("/foods", ([Microsoft.AspNetCore.Mvc.FromHeader(Name = "Idempotency-Key")] string? key, LogFoodsRequest r, DiaryService s, IdempotencyStore once, NutriPlan.Application.Abstractions.ICurrentUser me, CancellationToken ct) =>

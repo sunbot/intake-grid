@@ -61,6 +61,36 @@ public sealed class PostgresIntegrationTests : IAsyncLifetime
             new TestUser(user ?? Domain.Users.AppUser.LegacyOwnerId));
 
     [PostgresFact]
+    public async Task Frequent_items_keep_the_latest_snapshot_and_usual_meal_with_a_per_owner_limit()
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var food = ItemSnapshot.ForFood(Guid.NewGuid(), "Oats", 25, NutrientProfile.Empty);
+        var recipe = ItemSnapshot.ForRecipe(Guid.NewGuid(), "Soup", 1, NutrientProfile.Empty);
+        await using var db = NewContext();
+        var diary = new DiaryRepository(db);
+        diary.Add(new DiaryEntry(today, MealSlot.Breakfast, food));
+        diary.Add(new DiaryEntry(today, MealSlot.Breakfast, food));
+        var latest = new DiaryEntry(today, MealSlot.Snack, food.WithScale(2));
+        diary.Add(latest);
+        db.Entry(latest).Property(e => e.LoggedAt).CurrentValue = DateTimeOffset.UtcNow.AddMinutes(1);
+        diary.Add(new DiaryEntry(today, MealSlot.Lunch, recipe));
+        diary.Add(new DiaryEntry(today.AddDays(-61), MealSlot.Lunch, recipe));
+        diary.Add(new DiaryEntry(today, MealSlot.Snack, ItemSnapshot.QuickCalories("Other", 70)));
+        await db.SaveChangesAsync();
+
+        var top = Assert.Single(await diary.GetFrequentItemsAsync(60, 1));
+        Assert.Equal(3, top.Count);
+        Assert.Equal(MealSlot.Breakfast, top.Meal);
+        Assert.Equal(50, top.Item.Grams);
+        var both = await diary.GetFrequentItemsAsync(60, 10);
+        Assert.Equal(2, both.Count);
+        Assert.Equal(recipe.RecipeId, both[1].Item.RecipeId);
+        Assert.Equal(1, both[1].Count);
+        await using var other = NewContext(Guid.NewGuid());
+        Assert.Empty(await new DiaryRepository(other).GetFrequentItemsAsync(60, 10));
+    }
+
+    [PostgresFact]
     public async Task Clearing_rolls_back_if_an_entry_was_moved_after_it_was_read()
     {
         var date = new DateOnly(2026, 11, 20);

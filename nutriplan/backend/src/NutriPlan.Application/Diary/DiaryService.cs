@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+using NutriPlan.Application.Planning;
 using NutriPlan.Domain.Recipes;
 using NutriPlan.Application.Abstractions;
 using NutriPlan.Application.Common;
@@ -20,11 +22,20 @@ public sealed record MealDto(string Meal, NutritionDto Totals, IReadOnlyList<Dia
 /// amount is a minimum. 0 means every entry reported it.</param>
 public sealed record NutrientProgressDto(int NutrientId, string Name, string Unit, double Amount, double? Target, double? Percent, string Kind, int MissingFrom = 0);
 
+public sealed record DayTargetsDto(double Calories, double ProteinGrams, double CarbGrams, double FatGrams);
+
 public sealed record DayDto(
     DateOnly Date,
     NutritionDto Totals,
     IReadOnlyList<MealDto> Meals,
-    IReadOnlyList<NutrientProgressDto> Progress);
+    IReadOnlyList<NutrientProgressDto> Progress)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DayTargetsDto? Targets { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<PlanEntryDto>? Planned { get; init; }
+}
 
 /// <summary>Add a food by grams, or by amount + unit ("2 cups", "1 large").</summary>
 public sealed record LogFoodRequest(DateOnly Date, MealSlot Meal, Guid FoodId, double? Grams, double? Amount, string? Unit, Guid? PlanEntryId = null);
@@ -417,7 +428,7 @@ public sealed class DiaryService(
         await uow.SaveChangesAsync(ct);
     }
 
-    public async Task<DayDto> GetDayAsync(DateOnly date, CancellationToken ct = default)
+    public async Task<DayDto> GetDayAsync(DateOnly date, CancellationToken ct = default, bool includeToday = false)
     {
         var entries = await diary.GetRangeAsync(date, date, ct);
         var targets = await targetsRepo.GetAsync(ct);
@@ -446,7 +457,17 @@ public sealed class DiaryService(
                 target is > 0 ? Math.Round(amount / target.Value * 100, 1) : null, def.TargetKind.ToString(), missing);
         }).ToList();
 
-        return new DayDto(date, NutritionDto.From(totals), meals, progress);
+        var day = new DayDto(date, NutritionDto.From(totals), meals, progress);
+        if (!includeToday) return day;
+
+        // Use the same reconciliation as Week, including links moved to a different diary date.
+        var planned = await PlanReconciliation.ReadRangeAsync(plans, diary, date, date, ct);
+        return day with
+        {
+            Targets = new(targets.Calories, targets.ProteinGrams, targets.CarbGrams, targets.FatGrams),
+            Planned = planned.Where(p => p.Status == PlanStatus.Planned)
+                .OrderBy(p => p.Meal).ThenBy(p => p.CreatedAt).Select(PlanEntryDto.From).ToList(),
+        };
     }
 
     /// <summary>Your usual foods for one-tap logging, optionally narrowed to a meal (breakfast regulars at breakfast).</summary>

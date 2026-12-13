@@ -20,6 +20,33 @@ public class ServiceTests
     private PlanService Plan() => new(_store, _store, _store, Diary(), _store, _store);
 
     [Fact]
+    public async Task Today_returns_only_remaining_plans_for_the_requested_day_and_reuses_targets()
+    {
+        var date = _store.Today;
+        _store.Targets.Calories = 1780;
+        var item = ItemSnapshot.QuickCalories("Snack", 100);
+        var remaining = new PlanEntry(date, MealSlot.Dinner, item);
+        var skipped = new PlanEntry(date, MealSlot.Lunch, item);
+        skipped.MarkSkipped();
+        var orphan = new PlanEntry(date, MealSlot.Breakfast, item);
+        orphan.MarkEaten();
+        var eaten = new PlanEntry(date, MealSlot.Snack, item);
+        eaten.MarkEaten();
+        _store.Diary.Add(new DiaryEntry(date.AddDays(-1), MealSlot.Snack, item, eaten.Id));
+        _store.Plan.AddRange([remaining, skipped, orphan, eaten, new PlanEntry(date.AddDays(1), MealSlot.Lunch, item)]);
+
+        var basic = await Diary().GetDayAsync(date);
+        Assert.Null(basic.Targets);
+        Assert.Null(basic.Planned);
+
+        var day = await Diary().GetDayAsync(date, includeToday: true);
+        Assert.Equal(1780, day.Targets!.Calories);
+        Assert.Equal(new[] { orphan.Id, remaining.Id }, day.Planned!.Select(p => p.Id));
+        Assert.Equal(0, day.Totals.Calories);
+        Assert.Equal(0, _store.Saves);
+    }
+
+    [Fact]
     public async Task Logging_by_household_measure_converts_to_grams_and_snapshots_nutrition()
     {
         var rice = _store.AddFood("Rice, white, cooked", 130, 2.7, 28, 0.3, portions: new FoodPortion("cup", 158));

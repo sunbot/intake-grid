@@ -199,20 +199,29 @@ public sealed class DiaryRepository(NutriPlanDbContext db) : IDiaryRepository
     {
         var since = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-days));
         var me = Owner.Of(db);
-        var entries = await db.DiaryEntries.AsNoTracking().Where(e => e.OwnerId == me && e.Date >= since).ToListAsync(ct);
-        return entries
-            .Where(e => e.Item.Kind != ItemKind.QuickCalories)
-            .GroupBy(e => (e.Item.FoodId, e.Item.RecipeId))
-            .Select(g =>
-            {
-                var latest = g.OrderByDescending(e => e.LoggedAt).First();
-                var usualMeal = g.GroupBy(e => e.Meal).OrderByDescending(m => m.Count()).First().Key;
-                return new FrequentItem(latest.Item, usualMeal, g.Count(), latest.LoggedAt);
-            })
-            .OrderByDescending(f => f.Count).ThenByDescending(f => f.LastLogged)
-            .Take(limit)
-            .ToList();
+        if (limit <= 0) return [];
+
+        // Rank narrow rows in Postgres. Load only the winning snapshots through the existing EF JSON converter.
+        // Resolve ties deterministically by meal name and by entry id for identical timestamps.
+        var winners = db.Database.SqlQuery<FrequentRow>($"""
+            SELECT (array_agg(id ORDER BY logged_at DESC, id))[1] AS entry_id,
+                   mode() WITHIN GROUP (ORDER BY meal) AS usual_meal, count(*)::int AS times_logged,
+                   max(logged_at) AS last_logged
+            FROM diary_entries
+            WHERE owner_id = {me} AND date >= {since} AND item->>'kind' <> 'QuickCalories'
+            GROUP BY item->>'foodId', item->>'recipeId'
+            ORDER BY times_logged DESC, last_logged DESC, entry_id
+            LIMIT {limit}
+            """);
+        var rows = await (from w in winners
+                          join e in db.DiaryEntries.AsNoTracking() on w.EntryId equals e.Id
+                          where e.OwnerId == me
+                          orderby w.TimesLogged descending, w.LastLogged descending, w.EntryId
+                          select new { e.Item, w.UsualMeal, w.TimesLogged, w.LastLogged }).ToListAsync(ct);
+        return rows.Select(r => new FrequentItem(r.Item, Enum.Parse<MealSlot>(r.UsualMeal), r.TimesLogged, r.LastLogged)).ToList();
     }
+
+    private sealed record FrequentRow(Guid EntryId, string UsualMeal, int TimesLogged, DateTimeOffset LastLogged);
 
     public void Add(DiaryEntry entry) { entry.AssignOwner(Owner.Of(db)); db.DiaryEntries.Add(entry); }
     public void Remove(DiaryEntry entry) => db.DiaryEntries.Remove(entry);
