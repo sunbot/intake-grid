@@ -15,7 +15,7 @@ public sealed record UsageRow(string Feature, string Model, long Calls, long Fai
 public sealed record UsageReport(DateOnly Month, decimal? MonthlyLimitUsd, IReadOnlyList<UsageRow> Rows)
 {
     public decimal EstimatedUsd => Rows.Sum(r => r.EstimatedUsd);
-    public bool Paused => MonthlyLimitUsd is { } cap && (EstimatedUsd >= cap || Rows.Any(r => r.Unpriced > 0));
+    public bool Paused => MonthlyLimitUsd is { } cap && (EstimatedUsd >= cap || Rows.Any(r => r.Unpriced > 0 && AiMeter.Estimate(r.Model, 0, 0) is null));
 }
 
 public sealed class AiMeter(IServiceScopeFactory scopes, IOptions<ClaudeOptions> options, ILogger<AiMeter> logger)

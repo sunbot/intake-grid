@@ -306,7 +306,8 @@ export type AssistantResponse = {
   reply: string;
   usedLanguageModel: boolean;
   /** Which interpreter handled the request: Claude, Rules (Claude not configured) or RulesFallback (Claude failed). */
-  interpreter?: 'Claude' | 'Rules' | 'RulesFallback';
+  interpreter?: 'Claude' | 'Rules' | 'RulesFallback' | 'RecipeGeneration';
+  canGenerateIdeas?: boolean;
   interpreterNote?: string | null;
   meal?: Meal | null;
   date: string;

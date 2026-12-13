@@ -13,7 +13,7 @@ import { pendingLabel } from '@/features/ask/loading';
 import { today } from '@/lib/format';
 import { useTheme } from '@/theme/ThemeProvider';
 
-type Turn = { id: number; text: string; response?: AssistantResponse; error?: string };
+type Turn = { id: number; text: string; generateIdeas?: boolean; response?: AssistantResponse; error?: string };
 
 const examples = ['2 eggs and toast for breakfast', 'Plan salmon and rice for Friday dinner', 'What could I eat to hit my protein?', 'What can I make with what I have?'];
 
@@ -33,10 +33,10 @@ export default function AskScreen() {
   // Android draws edge to edge, so the window doesn't resize for the keyboard: pad by its height on both platforms.
   const headerHeight = useHeaderHeight();
 
-  const ask = async (id: number, message: string) => {
-    setTurns((prev) => prev.map((x) => (x.id === id ? { id, text: message } : x)));
+  const ask = async (id: number, message: string, generateIdeas?: boolean) => {
+    setTurns((prev) => prev.map((x) => (x.id === id ? { id, text: message, generateIdeas } : x)));
     try {
-      const response = await assistant.mutateAsync({ text: message, date: today() });
+      const response = await assistant.mutateAsync({ text: message, date: today(), generateIdeas });
       setTurns((prev) => prev.map((x) => (x.id === id ? { ...x, response } : x)));
     } catch (e) {
       setTurns((prev) => prev.map((x) => (x.id === id ? { ...x, error: e instanceof Error ? e.message : String(e) } : x)));
@@ -44,14 +44,14 @@ export default function AskScreen() {
     setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 100);
   };
 
-  const send = (message: string) => {
+  const send = (message: string, generateIdeas?: boolean) => {
     const m = message.trim();
     if (!m || assistant.isPending) return;
     const id = Date.now();
     setTurns((prev) => [...prev, { id, text: m }]);
-    setText('');
+    if (!generateIdeas) setText('');
     setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
-    ask(id, m);
+    ask(id, m, generateIdeas);
   };
 
   return (
@@ -79,10 +79,14 @@ export default function AskScreen() {
             {turn.error ? (
               <AppCard style={{ gap: t.space.sm }}>
                 <AppText variant="body" tone="error" accessibilityLiveRegion="polite">{turn.error}</AppText>
-                <View style={{ flexDirection: 'row' }}><SecondaryButton label="Try again" onPress={() => ask(turn.id, turn.text)} /></View>
+                <View style={{ flexDirection: 'row' }}><SecondaryButton label="Try again" onPress={() => ask(turn.id, turn.text, turn.generateIdeas)} /></View>
               </AppCard>
             ) : null}
             {turn.response ? <Response r={turn.response} /> : null}
+            {turn.response?.canGenerateIdeas && turn === turns[turns.length - 1] ? (
+              <SecondaryButton label="Generate 2 new ideas" disabled={assistant.isPending}
+                onPress={() => send(turn.text, true)} />
+            ) : null}
           </View>
         ))}
       </ScrollView>
@@ -94,7 +98,8 @@ export default function AskScreen() {
 
 function Response({ r }: { r: AssistantResponse }) {
   const t = useTheme();
-  const who = r.interpreter === 'Claude' || (!r.interpreter && r.usedLanguageModel) ? 'Understood by Claude'
+  const who = r.interpreter === 'RecipeGeneration' ? 'Recipe ideas requested directly'
+    : r.interpreter === 'Claude' || (!r.interpreter && r.usedLanguageModel) ? 'Understood by Claude'
     : r.interpreter === 'RulesFallback' ? 'Claude unavailable, built-in rules used'
     : 'Understood by built-in rules';
   const provenance = r.foodMatches.length ? `${who} · numbers from the USDA food database` : who;

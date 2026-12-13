@@ -57,7 +57,10 @@ stands right now.
 
 ## Increment log
 
-- 2026-12-13 — Today performance on a separate test branch. The day API optionally includes summary targets and
+- 2026-12-13 — AI costs on test branch. Owner-only monthly usage by feature and model, optional server spending
+  threshold, two ideas by default, and saved matches first with explicit generation. Existing models unchanged.
+
+- 2026-12-13 — Today performance merged in 9736e08. The day API optionally includes summary targets and
   remaining plans. Quick Log ranks in PostgreSQL before reading snapshots. Added an encrypted, read-only Android
   summary after access validation and timings in Settings → About. See DEPLOY.md for compatibility and device checks.
 

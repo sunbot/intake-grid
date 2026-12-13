@@ -1,9 +1,22 @@
+using System.Text.Json;
+using Anthropic.Models.Beta.Messages;
 using NutriPlan.Infrastructure.Ai;
 
 namespace NutriPlan.Infrastructure.Tests;
 
 public class AiMeterTests
 {
+    [Fact]
+    public void Sdk_response_uses_returned_model_and_billable_counts()
+    {
+        var response = JsonSerializer.Deserialize<BetaMessage>("""
+            {"id":"msg_test","type":"message","role":"assistant","model":"claude-haiku-5-5",
+             "content":[{"type":"text","text":"{}"}],"stop_reason":"end_turn","stop_sequence":null,
+             "usage":{"input_tokens":2000,"output_tokens":300}}
+            """)!;
+        Assert.Equal(0.00035m, AiMeter.Estimate(response.Model.ToString()!, response.Usage.InputTokens, response.Usage.OutputTokens));
+    }
+
     [Fact]
     public void Short_prompt_prices_are_in_dollars()
     {
@@ -21,6 +34,7 @@ public class AiMeterTests
         Assert.False(new UsageReport(default, 1m, [row]).Paused);
         Assert.True(new UsageReport(default, 0.01m, [row]).Paused);
         Assert.True(new UsageReport(default, 0m, []).Paused);
-        Assert.True(new UsageReport(default, 1m, [row with { Unpriced = 1 }]).Paused);
+        Assert.True(new UsageReport(default, 1m, [row with { Model = "unknown", Unpriced = 1 }]).Paused);
+        Assert.False(new UsageReport(default, 1m, [row with { Failures = 1, Unpriced = 1 }]).Paused);
     }
 }

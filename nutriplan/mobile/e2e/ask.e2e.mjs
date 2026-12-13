@@ -300,3 +300,26 @@ test('a failed Log action displays the save error without automatically repeatin
   assert.equal(calls.filter((c) => c.path === '/api/diary/foods').length, 1);
   await ctx.close();
 });
+
+test('asking for new ideas after a saved search is explicit and uses the original request', async () => {
+  const ctx = await phone(b);
+  const p = await ctx.newPage();
+  const calls = await mockApi(p, {
+    'POST /api/assistant': (c) => {
+      const direct = JSON.parse(c.body).generateIdeas;
+      return { ...response, intent: 'FindRecipes', foodMatches: [], canGenerateIdeas: !direct,
+        reply: direct ? 'Generated ideas' : 'Saved matches' };
+    },
+  });
+  await p.goto(server.url + '/assistant');
+  await p.getByRole('textbox', { name: 'Describe what you ate or ask a question' }).fill('lentil recipes');
+  await p.getByRole('button', { name: 'Send' }).click();
+  await p.getByRole('button', { name: 'Generate 2 new ideas' }).click();
+  await p.getByText('Generated ideas').waitFor();
+  const requests = calls.filter(c => c.method === 'POST').map(c => JSON.parse(c.body));
+  assert.equal(requests.length, 2);
+  assert.ok(!requests[0].generateIdeas);
+  assert.equal(requests[1].generateIdeas, true);
+  assert.equal(requests[1].text, 'lentil recipes');
+  await ctx.close();
+});

@@ -11,6 +11,7 @@ import { loadSettings, saveSettings } from '@/lib/settings';
 import { colors, font, spacing } from '@/lib/theme';
 import { SecondaryButton, useSnackbar } from '@/components/ds';
 import { Copy, LogOut, Trash2, UserPlus } from '@/components/ds/icons';
+import { AiUsageCard } from '@/features/ask/AiUsageCard';
 import { startupTiming } from '@/features/today/startup';
 import { clearPreview } from '@/features/today/previewStore';
 import { buildInfo } from '@/features/about/buildInfo';
@@ -61,7 +62,7 @@ export default function SettingsScreen() {
         ) : null}
         <Button title="Sign out" variant="secondary" icon={LogOut} onPress={() => void signOut()} />
       </Card>
-      {account?.role === 'Owner' ? <People me={account} /> : null}
+      {account?.role === 'Owner' ? <><AiUsageCard /><People me={account} /></> : null}
       <Card style={{ gap: spacing.md }}>
         <Field label="Server URL" value={apiUrl} onChangeText={setApiUrl} autoCapitalize="none" keyboardType="url" placeholder="http://192.168.1.20:5154" />
         <Button title="Save & test" onPress={save} loading={testing} />

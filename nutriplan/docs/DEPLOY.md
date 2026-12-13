@@ -122,6 +122,26 @@ Future JavaScript-only changes can be pushed without reinstalling (`eas update`)
   goals change after saving targets. Use a separate account to confirm private entries and previews remain isolated.
   An APK connected to an older server can test the preview and fallback but cannot validate the reduced request count.
 
+### AI usage and optional spending threshold
+
+After deploying the matching API, sign in as owner and select **Settings → AI usage → Show AI usage**.
+This reads `GET /api/account/ai-usage`. Data starts at deployment. Older servers do not have this endpoint.
+The additive `ai_usage` migration creates one row per UTC month, feature and response model. It stores only
+aggregate counts, timing and estimated USD. There are no prompts, generated text or account IDs in this table.
+A call means one SDK operation. Failed calls include transport errors, refusals, cutoffs and invalid JSON.
+Reported tokens still count on failed operations. SDK retries without usage reports and storage failures may
+undercount actual spending. Compare totals to Anthropic billing.
+
+The estimates use [standard short text prices](https://platform.claude.com/docs/en/about-claude/pricing)
+in USD per million input/output tokens, checked 2026-12-13. Opus 5.5 costs $4/$20, Sonnet 5.5 $2/$10
+and Haiku 5.5 $0.10/$0.50 for prompts up to 100k. No caching, discounts or special tiers are assumed.
+Unknown rates and missing usage are flagged and excluded from totals. Review rates in AiMeter when changing models.
+
+Leave `Claude__MonthlyLimitUsd` unset for monitoring only. Setting it to `5` pauses further paid calls across
+all users once recorded monthly estimates reach $5. Zero pauses immediately. Unknown model prices also pause
+calls when a threshold is set. Existing in-flight requests can cross it. Configure provider billing controls for a
+hard limit. The rules parser and saved recipes remain available. Changing this setting requires a server restart.
+
 ## Updating
 
 Push to the branch Render deploys from. Render rebuilds automatically, and database migrations run on startup.

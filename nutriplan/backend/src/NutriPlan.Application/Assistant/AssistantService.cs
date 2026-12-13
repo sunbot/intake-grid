@@ -136,11 +136,11 @@ public sealed class AssistantService(
                 }
 
                 var ideas = new List<RecipeIdeaDto>();
-                var wantsNew = request.GenerateIdeas || interpreted.RecipeCount.HasValue ||
+                var wantsNew = request.GenerateIdeas ||
                     System.Text.RegularExpressions.Regex.IsMatch(request.Text, @"\b(new|generate|create|invent|suggest|ideas)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
                 var savedOnly = !wantsNew && System.Text.RegularExpressions.Regex.IsMatch(request.Text,
                     @"\b(my|saved|library)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-                if (ideaGenerator.IsAvailable && (wantsNew || (saved.Count == 0 && !savedOnly)))
+                if (ideaGenerator.IsAvailable && !savedOnly && (wantsNew || interpreted.RecipeCount.HasValue || saved.Count == 0))
                 {
                     try
                     {
