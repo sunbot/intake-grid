@@ -10,6 +10,7 @@ import type { DiaryEntry, PlanEntry, QuickLogItem } from '@/api/types';
 import { AppText, ConfirmationSheet, EmptyState, FilterChip, IconButton, PrimaryButton, SecondaryButton, useSnackbar } from '@/components/ds';
 import { EntrySheet, type EntryChange, type EntryDraft } from '@/features/today/EntrySheet';
 import { MoveCopySheet, MealMenuSheet, MealPickerSheet, MealSection, NutrientsCard, NutrientsSheet, QuickActions, RecentFoods, SummaryCard, TodaySkeleton, displayName, type NutrientMode } from '@/features/today/sections';
+import { usePreview } from '@/features/today/usePreview';
 import { useTodayData } from '@/features/today/useTodayData';
 import { SaveMealSheet } from '@/features/today/SaveMealSheet';
 import { dayChoices, defaultDestination, isNoOpMove, mealInSentence } from '@/features/today/bulkMove';
@@ -31,6 +32,7 @@ export default function TodayScreen() {
   const [recentMeal, setRecentMeal] = useState<Meal>(quickMeal); // where Recent chips add to; you can change it
   const [pickingMeal, setPickingMeal] = useState(false);
   const data = useTodayData(date, recentMeal);
+  const preview = usePreview(date, data.day.data, data.targets, data.day.dataUpdatedAt);
 
   const del = useDeleteEntry();
   const clearMeal = useClearMeal();
@@ -215,12 +217,22 @@ export default function TodayScreen() {
 
   const page = { paddingTop: insets.top + t.space.sm, paddingHorizontal: t.screenPadding, paddingBottom: t.space.huge * 2, gap: t.space.lg };
 
-  if (data.day.isLoading || data.targets.isLoading) {
-    return <PlainScrollView style={{ flex: 1, backgroundColor: t.colors.background }} contentContainerStyle={page}>{header}<TodaySkeleton /></PlainScrollView>;
+  if (data.loading) {
+    return (
+      <PlainScrollView style={{ flex: 1, backgroundColor: t.colors.background }} contentContainerStyle={page}>
+        {header}
+        {preview ? <>
+          <AppText variant="secondary" tone="secondary" accessibilityLiveRegion="polite">
+            Saved at {new Date(preview.savedAt).toLocaleTimeString()} · Refreshing…
+          </AppText>
+          <SummaryCard day={preview} targets={preview.targets} />
+        </> : <TodaySkeleton />}
+      </PlainScrollView>
+    );
   }
 
-  if (data.day.error || data.targets.error || !data.view || !data.targets.data) {
-    const err = data.day.error ?? data.targets.error;
+  if (data.error || !data.view || !data.targets) {
+    const err = data.error;
     const status = (err as { status?: number } | null)?.status;
     return (
       <PlainScrollView style={{ flex: 1, backgroundColor: t.colors.background }} contentContainerStyle={page}>
@@ -237,7 +249,7 @@ export default function TodayScreen() {
   }
 
   const day = data.view;
-  const targets = data.targets.data;
+  const targets = data.targets;
   // Today (or a future day) is still under way: nutrients are judged against the calories eaten so far, not the full day.
   const nutrientMode: NutrientMode = { inProgress: date >= today(), dayProgress: targets.calories > 0 ? day.totals.calories / targets.calories : 0 };
   const anythingLogged = day.meals.some((m) => m.entries.length > 0);

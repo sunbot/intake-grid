@@ -1,6 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { onIdTokenChanged, type User } from 'firebase/auth';
+import { clearPreview } from '@/features/today/previewStore';
+import { accessReady, startAccess } from '@/features/today/startup';
+import { loadSettings } from '@/lib/settings';
 import { ApiError, get } from '@/api/client';
 import type { Account, AccessState } from '@/api/types';
 import { accountTransition } from './authFetch';
@@ -13,7 +16,7 @@ export type AuthState =
   | { status: 'loading' }
   | { status: 'signedOut'; notice?: string }
   | { status: 'checking' }
-  | { status: 'active'; account: Account }
+  | { status: 'active'; account: Account; server: string; supportsToday: boolean }
   | { status: 'denied'; reason: Exclude<AccessState, 'Active'>; message: string; subject: string; email: string | null }
   | { status: 'unreachable'; message: string };
 
@@ -46,23 +49,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const userRef = useRef<User | null>(null);
   const lastUid = useRef<string | null>(null);
   const ending = useRef(false);
+  const accessAttempt = useRef(0);
 
   const check = useCallback(async () => {
     const user = userRef.current;
     if (!user) return;
+    const attempt = ++accessAttempt.current;
+    startAccess();
     setState({ status: 'checking' });
     try {
-      const session = await get<{ state: AccessState; message: string; user: Account | null; subject: string }>('/account/session');
-      if (userRef.current?.uid !== user.uid) return; // switched accounts while checking
-      if (session.state === 'Active' && session.user) setState({ status: 'active', account: session.user });
-      else setState({ status: 'denied', reason: session.state as Exclude<AccessState, 'Active'>, message: session.message, subject: session.subject, email: user.email });
+      const { apiUrl } = await loadSettings();
+      const session = await get<{ state: AccessState; message: string; user: Account | null; subject: string; supportsToday?: boolean }>('/account/session');
+      if (attempt !== accessAttempt.current || userRef.current?.uid !== user.uid) return; // switched accounts while checking
+      if (session.state === 'Active' && session.user) {
+        accessReady();
+        setState({ status: 'active', account: session.user, server: apiUrl, supportsToday: session.supportsToday === true });
+      } else {
+        clearPreview();
+        qc.clear();
+        setState({ status: 'denied', reason: session.state as Exclude<AccessState, 'Active'>, message: session.message, subject: session.subject, email: user.email });
+      }
     } catch (e) {
+      if (attempt !== accessAttempt.current || userRef.current?.uid !== user.uid) return;
       if (e instanceof ApiError && e.status === 401) return; // the bridge is ending the session
       setState({ status: 'unreachable', message: e instanceof Error ? e.message : 'Couldn’t reach the server.' });
     }
-  }, []);
+  }, [qc]);
 
   const signOut = useCallback(async (notice?: string) => {
+    accessAttempt.current++;
+    clearPreview();
     qc.clear();
     lastUid.current = null;
     try { await signOutEverywhere(); } finally { setState({ status: 'signedOut', notice }); }
@@ -77,21 +93,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         ending.current = true;
         signOut('Your session ended. Sign in again.').finally(() => { ending.current = false; });
       },
-      accessDenied: () => { void check(); },
+      accessDenied: () => { clearPreview(); void check(); },
     });
     // Fires at launch (restored session or none), on sign-in/out, and when Firebase refreshes the hourly ID token.
     const unsubscribe = onIdTokenChanged(firebaseAuth(), async (user) => {
       userRef.current = user;
       if (!user) {
         setToken(null);
+        clearPreview();
         if (lastUid.current) qc.clear();
         lastUid.current = null;
         setState((s) => (s.status === 'signedOut' ? s : { status: 'signedOut' }));
         return;
       }
-      setToken(await user.getIdToken());
       const change = accountTransition(lastUid.current, user.uid);
-      if (change.clearCache) qc.clear(); // a different account: drop everything cached for the previous one
+      if (change.clearCache) {
+        setState({ status: 'checking' });
+        clearPreview();
+        qc.clear();
+      }
+      const idToken = await user.getIdToken();
+      if (userRef.current?.uid !== user.uid) return;
+      setToken(idToken);
       lastUid.current = user.uid;
       if (change.checkAccess) await check();
     });

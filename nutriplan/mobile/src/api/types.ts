@@ -78,7 +78,12 @@ export type DiaryEntry = { id: string; date: string; meal: Meal; item: Item; pla
 /** missingFrom: entries that don't report this nutrient (unknown, not zero) — the amount is then a minimum. */
 export type NutrientProgress = { nutrientId: number; name: string; unit: string; amount: number; target?: number | null; percent?: number | null; kind: 'Goal' | 'Limit'; missingFrom?: number };
 
+export type DayTargets = Pick<Targets, 'calories' | 'proteinGrams' | 'carbGrams' | 'fatGrams'>;
+
 export type Day = {
+  /** Present on servers supporting the Today projection. An empty plan is authoritative. */
+  targets?: DayTargets;
+  planned?: PlanEntry[];
   date: string;
   totals: Nutrition;
   meals: { meal: Meal; totals: Nutrition; entries: DiaryEntry[] }[];

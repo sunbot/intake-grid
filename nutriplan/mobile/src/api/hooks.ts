@@ -76,8 +76,14 @@ export const useCreateFood = () =>
 // ── Diary ─────────────────────────────────────────────────────────────
 export const useDay = (date: string, enabled = true) => useQuery({ queryKey: keys.day(date), queryFn: ({ signal }) => get<T.Day>(`/diary/${date}`, signal), enabled });
 
-export const useQuickLog = (meal?: Meal) =>
-  useQuery({ queryKey: keys.quickLog(meal), queryFn: ({ signal }) => get<T.QuickLogItem[]>(`/diary/quick-log?${q({ meal, limit: 12 })}`, signal) });
+// Separate the richer response from Insights, but keep both under the same invalidation prefix.
+export const useToday = (date: string) => useQuery({
+  queryKey: [...keys.day(date), 'today'],
+  queryFn: ({ signal }) => get<T.Day>(`/diary/${date}?includeToday=true`, signal),
+});
+
+export const useQuickLog = (meal?: Meal, enabled = true) =>
+  useQuery({ queryKey: keys.quickLog(meal), enabled, queryFn: ({ signal }) => get<T.QuickLogItem[]>(`/diary/quick-log?${q({ meal, limit: 12 })}`, signal) });
 
 /** Several foods for one meal, saved together (all or nothing). */
 export function useLogFoods() {
@@ -172,7 +178,7 @@ export function useCopyMeal() {
 }
 
 // ── Plan ──────────────────────────────────────────────────────────────
-export const useWeek = (date: string) => useQuery({ queryKey: keys.week(date), queryFn: ({ signal }) => get<T.Week>(`/plan/week?${q({ date, today: today() })}`, signal) });
+export const useWeek = (date: string, enabled = true) => useQuery({ enabled, queryKey: keys.week(date), queryFn: ({ signal }) => get<T.Week>(`/plan/week?${q({ date, today: today() })}`, signal) });
 
 export const useRebalance = (date: string) =>
   useQuery({ queryKey: keys.rebalance(date), queryFn: ({ signal }) => get<T.RebalanceProposal[]>(`/plan/rebalance?${q({ date, today: today() })}`, signal) });
@@ -336,7 +342,7 @@ export function useGroceryExclusions() {
 // ── Insights, targets, assistant ──────────────────────────────────────
 export const useHeatmap = (date: string) => useQuery({ queryKey: keys.heatmap(date), queryFn: ({ signal }) => get<T.Heatmap>(`/insights/heatmap?${q({ date, today: today() })}`, signal) });
 
-export const useTargets = () => useQuery({ queryKey: keys.targets, queryFn: ({ signal }) => get<T.Targets>('/targets', signal) });
+export const useTargets = (enabled = true) => useQuery({ enabled, staleTime: 5 * 60_000, queryKey: keys.targets, queryFn: ({ signal }) => get<T.Targets>('/targets', signal) });
 
 /** Preview of unsaved weekly-flexibility settings. Nothing is saved; keeps the last answer while a new one loads. */
 export const useBudgetPreview = (s: { calories: number; mode: 'Daily' | 'Weekly'; weekStartsOn: string; maxDailyAdjustment: number; extraKcal: number }, enabled: boolean) =>

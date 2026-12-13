@@ -103,6 +103,25 @@ Future JavaScript-only changes can be pushed without reinstalling (`eas update`)
    opening. Record time to the usable diary and save confirmation separately. Compare boot logs against request timing.
    Include an offline attempt, changing a pending search and a normal save. Verify the saved entry appears exactly once.
 
+### Today performance checks
+
+- The session response advertises `supportsToday`. A compatible app requests
+  `GET /api/diary/YYYY-MM-DD?includeToday=true`. With the new server it gets the selected day's actuals, remaining
+  plan entries and four summary goals together. Quick Log starts after the diary and goals arrive. The full targets
+  catalog is fetched when needed. Older clients still receive the original day shape. On older servers, the app
+  continues to request the week and targets separately.
+- On Android, sign in and open Today, then close and reopen the app on the same day. After account validation,
+  a slow read can show a timestamped calorie and macro summary while loading. Only the last summary and goals,
+  server, account ID, date and timestamp go into encrypted SecureStore. The preview expires within 24 hours and
+  must match the current local date, server and account. It cannot be edited or used before account verification.
+  Switching accounts or servers, signing out and access denial clear it. Web uses memory only.
+- In **Settings → About**, record the account check and Today timings in milliseconds. These in-memory measurements
+  start with the session check after Firebase gets a token and end with the first live Today render. They exclude
+  booting the phone app, the token wait and Quick Log. Open directly to Today for comparable samples.
+- On the test server, compare Today against Week after planning, logging, moving, and undoing a meal. Verify that
+  goals change after saving targets. Use a separate account to confirm private entries and previews remain isolated.
+  An APK connected to an older server can test the preview and fallback but cannot validate the reduced request count.
+
 ## Updating
 
 Push to the branch Render deploys from. Render rebuilds automatically, and database migrations run on startup.

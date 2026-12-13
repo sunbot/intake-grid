@@ -57,7 +57,11 @@ stands right now.
 
 ## Increment log
 
-- 2026-12-13 — Startup reliability, test branch: GET retries now share one 90-second deadline. Provider failures return
+- 2026-12-13 — Today performance on a separate test branch. The day API optionally includes summary targets and
+  remaining plans. Quick Log ranks in PostgreSQL before reading snapshots. Added an encrypted, read-only Android
+  summary after access validation and timings in Settings → About. See DEPLOY.md for compatibility and device checks.
+
+- 2026-12-13 — Startup reliability, merged in c6f4ceb: GET retries now share one 90-second deadline. Provider failures return
   immediately, stale reads cancel during backoff, and timing logs use route templates. See DEPLOY.md for the phone test.
 
 - 2026-12-13 — Speed on free hosting: reads that fail because the server is asleep (502/503/504; no connection fails at once) now wait and retry for about 90 s with a "Waking the server up…" banner after 5 s (never for saves; offline fails at once); your own foods are searched after a 250 ms pause instead of per keystroke, stale searches are cancelled, results stay on screen while the next ones load, and repeat searches are remembered 5 min; responses are gzip/brotli compressed; the API logs boot time and any request over 1 s. Not measured on production (unreachable from here). Bigger ideas, not started: keep the last-seen data on the phone so the app opens instantly and reads work offline; queue logging while offline with recent foods cached. Unit tests 229, browser tests +2, API test for compression.

@@ -11,13 +11,15 @@ import { loadSettings, saveSettings } from '@/lib/settings';
 import { colors, font, spacing } from '@/lib/theme';
 import { SecondaryButton, useSnackbar } from '@/components/ds';
 import { Copy, LogOut, Trash2, UserPlus } from '@/components/ds/icons';
+import { startupTiming } from '@/features/today/startup';
+import { clearPreview } from '@/features/today/previewStore';
 import { buildInfo } from '@/features/about/buildInfo';
 import { buildEnv } from '@/lib/buildEnv';
 
 /** Your account, where Intake Grid finds its server, and (for the owner) who may use it. */
 export default function SettingsScreen() {
   const snackbar = useSnackbar(); // alerts don't show on web; the snackbar works everywhere
-  const { state, signOut } = useAuth();
+  const { state, signOut, recheck } = useAuth();
   const account = state.status === 'active' ? state.account : null;
   const [apiUrl, setApiUrl] = useState('');
   const [testing, setTesting] = useState(false);
@@ -28,7 +30,14 @@ export default function SettingsScreen() {
   }, []);
 
   const save = async () => {
+    const previous = await loadSettings();
     await saveSettings({ apiUrl });
+    if (previous.apiUrl !== (await loadSettings()).apiUrl) {
+      clearPreview();
+      qc.clear();
+      await recheck();
+      return;
+    }
     setTesting(true);
     try {
       const status = await get<{ languageModel: boolean; foods: number }>('/status');
@@ -117,6 +126,7 @@ function People({ me }: { me: Account }) {
 
 /** Which build this is, to match against the APK's release page or a bug report (docs: DEPLOY.md, "Which build do I have?"). */
 function About() {
+  const timing = startupTiming();
   const snackbar = useSnackbar();
   const info = useMemo(
     () =>
@@ -140,6 +150,7 @@ function About() {
     <Card style={{ gap: spacing.md }}>
       <Text style={font.heading}>About</Text>
       <Text style={font.body} testID="build-summary">{info.summary}</Text>
+      {timing ? <Text style={font.small}>Startup · Account check {timing.access} ms · Today {timing.diary} ms</Text> : null}
       {info.isDevelopment ? <Text style={font.small}>This build didn’t record its source commit (usually a local or development build).</Text> : null}
       {info.mismatch ? <Text style={[font.small, { color: colors.danger }]}>Warning: {info.mismatch}. Reinstall the APK from the release page.</Text> : null}
       <SecondaryButton label="Copy build details" icon={Copy} onPress={() => void copy()} fullWidth />

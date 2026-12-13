@@ -3,7 +3,11 @@ using NutriPlan.Application.Accounts;
 
 namespace NutriPlan.Api.Endpoints;
 
-public sealed record SessionDto(string State, string Message, AccountDto? User, string Subject);
+public sealed record SessionDto(string State, string Message, AccountDto? User, string Subject)
+{
+    // Older servers omit this. Clients can then load targets and plans in parallel with the diary.
+    public bool SupportsToday => true;
+}
 public sealed record InviteRequest(string Email);
 public sealed record SetActiveRequest(bool Active);
 

@@ -52,7 +52,7 @@ export function EntrySheet({ entry, draft, onDraft, onClose, onSave, onDelete, s
   const recipeId = e?.item.kind === 'Recipe' ? e.item.recipeId ?? '' : '';
   const recipe = useRecipe(recipeId, !!entry && !!recipeId); // its measures (servings, and weight/volume when known)
   const catalog = useNutrientCatalog(!!entry && showNutrition);
-  const targets = useTargets();
+  const targets = useTargets(!!entry && showNutrition);
   const breakdown = useRecipeBreakdown(e?.id ?? '', !!entry && showIngredients && !!recipeId);
   if (!e) return null;
 

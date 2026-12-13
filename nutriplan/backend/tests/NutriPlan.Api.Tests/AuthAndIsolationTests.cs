@@ -341,8 +341,20 @@ public sealed class AuthAndIsolationTests(ApiFixture api) : IClassFixture<ApiFix
         var recipeId = (string)recipe["summary"]!["id"]!;
         (await a.PutAsJsonAsync("/api/targets", new { calories = 1777.0 })).EnsureSuccessStatusCode();
 
+        // The optional Today response follows the same ownership rules, including the selected date's plan.
+        Assert.True((bool)(await Json(await a.GetAsync("/api/account/session")))["supportsToday"]!);
+        var path = $"/api/diary/{Day.AddDays(1):yyyy-MM-dd}?includeToday=true";
+        var selected = await Json(await a.GetAsync(path));
+        Assert.Equal(1777.0, (double)selected["targets"]!["calories"]!);
+        Assert.Equal((string)plan["id"]!, (string)Assert.Single(selected["planned"]!.AsArray())!["id"]!);
+        var other = await Json(await b.GetAsync(path));
+        Assert.Empty(other["planned"]!.AsArray());
+        Assert.NotEqual(1777.0, (double)other["targets"]!["calories"]!);
+
         // B sees none of it.
         var day = await Json(await b.GetAsync($"/api/diary/{Day:yyyy-MM-dd}"));
+        Assert.Null(day["targets"]);
+        Assert.Null(day["planned"]);
         Assert.DoesNotContain("Zqxv", day.ToJsonString());
         Assert.DoesNotContain("Zqxv", await b.GetStringAsync("/api/foods/search?q=Zqxv%20granola"));
         Assert.DoesNotContain("Zqxv", await b.GetStringAsync("/api/diary/quick-log"));

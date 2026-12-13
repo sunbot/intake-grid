@@ -372,3 +372,39 @@ test('a logged recipe shows its ingredients for the servings eaten and can be lo
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('Today uses one selected-day request plus Quick Log, without downloading a week or the target catalog', async () => {
+  const ctx = await phone(b);
+  const p = await ctx.newPage();
+  const calls = await mockApi(p, {
+    'GET /api/diary/quick-log': () => [],
+    'GET /api/diary/': () => ({
+      ...day([almondsEntry]), targets: TARGETS,
+      planned: [{ ...yogurtEntry, status: 'Planned' }],
+    }),
+  });
+  const quick = p.waitForRequest((r) => r.url().includes('/api/diary/quick-log'));
+  await p.goto(server.url + '/');
+  await p.getByRole('button', { name: 'Breakfast, 162 calories, 1 planned' }).waitFor();
+  await quick;
+  assert.deepEqual(calls.map((c) => c.path), ['/api/diary/' + today(), '/api/diary/quick-log']);
+  assert.equal(calls[0].query.get('includeToday'), 'true');
+  await ctx.close();
+});
+
+test('an older API still shows planned items via the week fallback', async () => {
+  const ctx = await phone(b);
+  const p = await ctx.newPage();
+  const calls = await mockApi(p, {
+    'GET /api/diary/quick-log': () => [],
+    'GET /api/diary/': () => day([almondsEntry]),
+    'GET /api/targets': () => TARGETS,
+    'GET /api/plan/week': () => ({ days: [{ date: today(), planned: [
+      { ...yogurtEntry, status: 'Planned' }, { ...almondsEntry, status: 'Eaten' },
+    ] }] }),
+  });
+  await p.goto(server.url + '/');
+  await p.getByRole('button', { name: 'Breakfast, 162 calories, 1 planned' }).waitFor();
+  assert.equal(calls.filter((c) => c.path === '/api/plan/week').length, 1);
+  await ctx.close();
+});

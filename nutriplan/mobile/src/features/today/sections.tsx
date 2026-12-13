@@ -1,10 +1,11 @@
 import { Pressable, ScrollView, View } from 'react-native';
 import { ArrowLeftRight, CalendarClock, ChefHat, Check, ChevronLeft, ChevronRight, Ellipsis, Trash2, ChevronDown, ChevronUp, Mic, Plus, ScanBarcode, Search, Sparkles } from '@/components/ds/icons';
-import type { Day, DiaryEntry, NutrientProgress as NP, PlanEntry, QuickLogItem, Targets } from '@/api/types';
+import type { DiaryEntry, NutrientProgress as NP, PlanEntry, QuickLogItem, DayTargets } from '@/api/types';
 import {
   AppCard, AppText, Badge, BottomSheet, CalorieRing, FilterChip, FoodRow, IconButton, MacroProgress, NutrientProgress,
   PrimaryButton, SecondaryButton, Skeleton, TextButton, nutrientStatus, nutrientStatusInProgress, type NutrientStatus,
 } from '@/components/ds';
+import type { Preview } from './preview';
 import { meals, type Meal } from '@/lib/format';
 import { friendlyFoodName } from '@/lib/foodName';
 import { useLargeText, useTheme } from '@/theme/ThemeProvider';
@@ -19,7 +20,7 @@ export const displayName = (item: { kind: string; name: string }) => (item.kind 
 
 /* ───────────────────────── Calorie + macro summary ───────────────────────── */
 
-export function SummaryCard({ day, targets }: { day: Day; targets: Targets }) {
+export function SummaryCard({ day, targets }: { day: Pick<Preview, 'totals'>; targets: DayTargets }) {
   const t = useTheme();
   const large = useLargeText();
   const eaten = day.totals.calories;
