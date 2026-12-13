@@ -47,7 +47,7 @@ export const useFoodSearch = (text: string) =>
 export const useBrandedSearch = (text: string) =>
   useQuery({
     queryKey: ['brandedSearch', text.trim().toLowerCase()],
-    queryFn: () => get<T.BrandedResults>(`/foods/branded?${q({ q: text.trim(), limit: 15 })}`),
+    queryFn: ({ signal }) => get<T.BrandedResults>(`/foods/branded?${q({ q: text.trim(), limit: 15 })}`, signal),
     enabled: text.trim().length >= 3,
     staleTime: 10 * 60_000,
     retry: false,
@@ -56,10 +56,10 @@ export const useBrandedSearch = (text: string) =>
 /** Saves a branded product (once) so it can be logged; returns the stored food. */
 export const addBrandedFood = (sourceId: string) => post<T.Food>(`/foods/branded/${encodeURIComponent(sourceId)}`);
 
-export const useFood = (id: string, enabled = true) => useQuery({ queryKey: keys.food(id), queryFn: () => get<T.Food>(`/foods/${id}`), enabled: enabled && !!id });
+export const useFood = (id: string, enabled = true) => useQuery({ queryKey: keys.food(id), queryFn: ({ signal }) => get<T.Food>(`/foods/${id}`, signal), enabled: enabled && !!id });
 
 export const useNutrientCatalog = (enabled = true) =>
-  useQuery({ queryKey: ['nutrientCatalog'], queryFn: () => get<T.NutrientDefinition[]>('/nutrients'), enabled, staleTime: Infinity });
+  useQuery({ queryKey: ['nutrientCatalog'], queryFn: ({ signal }) => get<T.NutrientDefinition[]>('/nutrients', signal), enabled, staleTime: Infinity });
 
 export const lookupBarcode = (code: string) => get<T.Food>(`/foods/barcode/${encodeURIComponent(code)}`);
 
@@ -74,10 +74,10 @@ export const useCreateFood = () =>
   });
 
 // ── Diary ─────────────────────────────────────────────────────────────
-export const useDay = (date: string, enabled = true) => useQuery({ queryKey: keys.day(date), queryFn: () => get<T.Day>(`/diary/${date}`), enabled });
+export const useDay = (date: string, enabled = true) => useQuery({ queryKey: keys.day(date), queryFn: ({ signal }) => get<T.Day>(`/diary/${date}`, signal), enabled });
 
 export const useQuickLog = (meal?: Meal) =>
-  useQuery({ queryKey: keys.quickLog(meal), queryFn: () => get<T.QuickLogItem[]>(`/diary/quick-log?${q({ meal, limit: 12 })}`) });
+  useQuery({ queryKey: keys.quickLog(meal), queryFn: ({ signal }) => get<T.QuickLogItem[]>(`/diary/quick-log?${q({ meal, limit: 12 })}`, signal) });
 
 /** Several foods for one meal, saved together (all or nothing). */
 export function useLogFoods() {
@@ -152,7 +152,7 @@ export function useDeleteDiaryEntries() {
 
 /** A logged recipe's ingredients scaled to what was eaten (nothing changes). */
 export const useRecipeBreakdown = (entryId: string, enabled: boolean) =>
-  useQuery({ queryKey: ['diary', 'breakdown', entryId] as const, queryFn: () => get<T.RecipeBreakdown>(`/diary/${entryId}/ingredients`), enabled: enabled && !!entryId });
+  useQuery({ queryKey: ['diary', 'breakdown', entryId] as const, queryFn: ({ signal }) => get<T.RecipeBreakdown>(`/diary/${entryId}/ingredients`, signal), enabled: enabled && !!entryId });
 
 /** "Log as separate foods": replaces a logged recipe with one entry per ingredient. */
 export function useSplitEntry() {
@@ -172,10 +172,10 @@ export function useCopyMeal() {
 }
 
 // ── Plan ──────────────────────────────────────────────────────────────
-export const useWeek = (date: string) => useQuery({ queryKey: keys.week(date), queryFn: () => get<T.Week>(`/plan/week?${q({ date, today: today() })}`) });
+export const useWeek = (date: string) => useQuery({ queryKey: keys.week(date), queryFn: ({ signal }) => get<T.Week>(`/plan/week?${q({ date, today: today() })}`, signal) });
 
 export const useRebalance = (date: string) =>
-  useQuery({ queryKey: keys.rebalance(date), queryFn: () => get<T.RebalanceProposal[]>(`/plan/rebalance?${q({ date, today: today() })}`) });
+  useQuery({ queryKey: keys.rebalance(date), queryFn: ({ signal }) => get<T.RebalanceProposal[]>(`/plan/rebalance?${q({ date, today: today() })}`, signal) });
 
 export function usePlanMutations() {
   const invalidate = useInvalidateNutrition();
@@ -225,19 +225,19 @@ export function usePlanMutations() {
 export const useGaps = (date: string, mode: T.GapMode = 'BestMatch', meal?: Meal, exclude: readonly string[] = []) =>
   useQuery({
     queryKey: keys.gaps(date, mode, meal, exclude),
-    queryFn: () => get<T.GapReport>(`/plan/gaps?${q({ date, mode, meal, exclude: exclude.length ? exclude.join(',') : undefined })}`),
+    queryFn: ({ signal }) => get<T.GapReport>(`/plan/gaps?${q({ date, mode, meal, exclude: exclude.length ? exclude.join(',') : undefined })}`, signal),
     placeholderData: keepPreviousData,
   });
 
 export const useGrocery = (from: string, to: string) =>
-  useQuery({ queryKey: keys.grocery(from, to), queryFn: () => get<T.GroceryList>(`/plan/grocery?${q({ from, to })}`), select: normalizeGrocery });
+  useQuery({ queryKey: keys.grocery(from, to), queryFn: ({ signal }) => get<T.GroceryList>(`/plan/grocery?${q({ from, to })}`, signal), select: normalizeGrocery });
 
 // ── Recipes ───────────────────────────────────────────────────────────
 export const useRecipes = (search: string, enabled = true) =>
-  useQuery({ queryKey: keys.recipes(search), queryFn: () => get<T.RecipeSummary[]>(`/recipes?${q({ search })}`), enabled });
+  useQuery({ queryKey: keys.recipes(search), queryFn: ({ signal }) => get<T.RecipeSummary[]>(`/recipes?${q({ search })}`, signal), enabled });
 
 export const useRecipe = (id: string, enabled = true) =>
-  useQuery({ queryKey: keys.recipe(id), queryFn: () => get<T.RecipeDetail>(`/recipes/${id}`), enabled: enabled && !!id });
+  useQuery({ queryKey: keys.recipe(id), queryFn: ({ signal }) => get<T.RecipeDetail>(`/recipes/${id}`, signal), enabled: enabled && !!id });
 
 /** Save one logged meal as a new recipe (the diary is unchanged). */
 export function useSaveMealAsRecipe() {
@@ -308,8 +308,8 @@ export function useRecipeMutations() {
 }
 
 // ── Pantry ────────────────────────────────────────────────────────────
-export const usePantry = () => useQuery({ queryKey: keys.pantry, queryFn: () => get<T.PantryItem[]>('/pantry') });
-export const useCookable = () => useQuery({ queryKey: keys.cookable, queryFn: () => get<T.Cookable[]>('/pantry/what-can-i-make') });
+export const usePantry = () => useQuery({ queryKey: keys.pantry, queryFn: ({ signal }) => get<T.PantryItem[]>('/pantry', signal) });
+export const useCookable = () => useQuery({ queryKey: keys.cookable, queryFn: ({ signal }) => get<T.Cookable[]>('/pantry/what-can-i-make', signal) });
 
 export function usePantryMutations() {
   const qc = useQueryClient();
@@ -334,15 +334,15 @@ export function useGroceryExclusions() {
 }
 
 // ── Insights, targets, assistant ──────────────────────────────────────
-export const useHeatmap = (date: string) => useQuery({ queryKey: keys.heatmap(date), queryFn: () => get<T.Heatmap>(`/insights/heatmap?${q({ date, today: today() })}`) });
+export const useHeatmap = (date: string) => useQuery({ queryKey: keys.heatmap(date), queryFn: ({ signal }) => get<T.Heatmap>(`/insights/heatmap?${q({ date, today: today() })}`, signal) });
 
-export const useTargets = () => useQuery({ queryKey: keys.targets, queryFn: () => get<T.Targets>('/targets') });
+export const useTargets = () => useQuery({ queryKey: keys.targets, queryFn: ({ signal }) => get<T.Targets>('/targets', signal) });
 
 /** Preview of unsaved weekly-flexibility settings. Nothing is saved; keeps the last answer while a new one loads. */
 export const useBudgetPreview = (s: { calories: number; mode: 'Daily' | 'Weekly'; weekStartsOn: string; maxDailyAdjustment: number; extraKcal: number }, enabled: boolean) =>
   useQuery({
     queryKey: ['targets', 'preview', s] as const,
-    queryFn: () => get<T.BudgetPreview>(`/targets/preview?${q({ calories: s.calories, mode: s.mode, weekStartsOn: s.weekStartsOn, maxDailyAdjustment: s.maxDailyAdjustment, extraKcal: s.extraKcal, today: today() })}`),
+    queryFn: ({ signal }) => get<T.BudgetPreview>(`/targets/preview?${q({ calories: s.calories, mode: s.mode, weekStartsOn: s.weekStartsOn, maxDailyAdjustment: s.maxDailyAdjustment, extraKcal: s.extraKcal, today: today() })}`, signal),
     enabled,
     placeholderData: keepPreviousData,
   });
@@ -358,4 +358,4 @@ export function useUpdateTargets() {
 
 export const useAssistant = () => useMutation({ mutationFn: (r: { text: string; date: string }) => post<T.AssistantResponse>('/assistant', r) });
 
-export const useStatus = () => useQuery({ queryKey: ['status'], queryFn: () => get<{ languageModel: boolean; foods: number }>('/status') });
+export const useStatus = () => useQuery({ queryKey: ['status'], queryFn: ({ signal }) => get<{ languageModel: boolean; foods: number }>('/status', signal) });

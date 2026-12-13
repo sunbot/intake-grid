@@ -1,49 +1,69 @@
 import { useSyncExternalStore } from 'react';
 
-/**
- * Free hosting sleeps when idle: the first request after a break can take about a minute (Render wakes the server, Neon the
- * database). Instead of a blank screen or an error, reads (GET) wait and retry on their own while a banner says what is
- * happening. Writes are never retried automatically: a retried save could double-save, and they already say "wait a minute".
- */
-
-/** A read this slow (in total, retries included) is probably a sleeping server, not a slow screen. */
 export const WAKING_AFTER_MS = 5_000;
-/** About a minute and a half of patience in total: longer than a cold start takes. */
+export const READ_TIMEOUT_MS = 90_000;
 export const RETRY_DELAYS_MS = [2_000, 4_000, 8_000, 12_000, 16_000, 20_000];
 
-/**
- * A gateway saying the app is not up yet (502/503/504). A request that gets no answer at all (status 0: no connection, a
- * dropped link) is not retried: that is usually your connection, and it should say so at once. A server that is simply
- * still booting holds the request, which the banner covers.
- */
 export const looksAsleep = (status: number) => status === 502 || status === 503 || status === 504;
-
 export const isRead = (method?: string) => !method || method.toUpperCase() === 'GET';
 
-/**
- * Runs `attempt`, and for a read that fails because the server looks asleep waits and tries again (up to RETRY_DELAYS_MS).
- * Offline is not "asleep": it fails straight away. Anything else (a real error answer) is returned as it is.
- */
+function wait(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const finish = () => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, ms);
+    signal.addEventListener('abort', finish);
+  });
+}
+
+/** One deadline covers token retrieval, fetch, body parsing and every backoff. Writes bypass wake retries. */
 export async function withWakeRetry<T>(
-  attempt: () => Promise<T>,
-  opts: { method?: string; offline?: () => boolean; sleep?: (ms: number) => Promise<void>; signal?: AbortSignal | null },
+  attempt: (signal?: AbortSignal | null) => Promise<T>,
+  opts: { method?: string; offline?: () => boolean; sleep?: typeof wait; signal?: AbortSignal | null },
 ): Promise<T> {
-  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
-  for (let i = 0; ; i++) {
-    try {
-      return await attempt();
-    } catch (e) {
-      const status = (e as { status?: unknown })?.status;
-      const retry = isRead(opts.method) && typeof status === 'number' && looksAsleep(status)
-        && i < RETRY_DELAYS_MS.length && !opts.offline?.() && !opts.signal?.aborted;
-      if (!retry) throw e;
-      await sleep(RETRY_DELAYS_MS[i]);
-      if (opts.signal?.aborted) throw e;
+  if (!isRead(opts.method)) return attempt(opts.signal);
+
+  const controller = new AbortController();
+  const { signal } = controller;
+  const cancel = () => controller.abort();
+  const cancelled = () => Object.assign(new Error('Request cancelled.'), { name: 'AbortError' });
+  if (opts.signal?.aborted) throw cancelled();
+  opts.signal?.addEventListener('abort', cancel);
+
+  let timedOut = false;
+  const deadline = setTimeout(() => {
+    timedOut = true;
+    cancel();
+  }, READ_TIMEOUT_MS);
+
+  // Settle even if a platform operation (such as getting a token) ignores the signal.
+  const stopped = new Promise<never>((_, reject) => {
+    signal.addEventListener('abort', () => reject(timedOut
+      ? new Error('The server took too long to respond. Please try again.')
+      : cancelled()), { once: true });
+  });
+  try {
+    for (let i = 0; ; i++) {
+      try {
+        return await Promise.race([attempt(signal), stopped]);
+      } catch (e) {
+        const error = e as { status?: unknown; reason?: string } | null;
+        if (signal.aborted || opts.offline?.() || i >= RETRY_DELAYS_MS.length ||
+          typeof error?.status !== 'number' || !looksAsleep(error.status) || error.reason) throw e;
+        await Promise.race([(opts.sleep ?? wait)(RETRY_DELAYS_MS[i], signal), stopped]);
+        if (signal.aborted) throw cancelled();
+      }
     }
+  } finally {
+    clearTimeout(deadline);
+    opts.signal?.removeEventListener('abort', cancel);
   }
 }
 
-// ── "Waking the server up" banner state ────────────────────────────────────────────────────────────────
+// ── Slow read banner state ────────────────────────────────────────────────────────────────
 let slow = 0;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());

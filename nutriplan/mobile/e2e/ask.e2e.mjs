@@ -284,3 +284,19 @@ test('changing a logged amount by asking shows before and after, then can be und
   assert.deepEqual(patches, [{ amount: 1, unit: 'cup' }, { amount: 0.5, unit: 'cup' }], 'Undo puts the old amount back');
   await ctx.close();
 });
+
+test('a failed Log action displays the save error without automatically repeating the write', async () => {
+  const ctx = await phone(b);
+  const p = await ctx.newPage();
+  const calls = await mockApi(p, {
+    'POST /api/assistant': () => ({ ...response, foodMatches: response.foodMatches.slice(0, 2) }),
+    'POST /api/diary/foods': () => [503, { title: 'Save unavailable' }],
+  });
+  await p.goto(`${server.url}/assistant`);
+  await p.getByRole('textbox', { name: 'Describe what you ate or ask a question' }).fill('egg and toast');
+  await p.getByRole('button', { name: 'Send' }).click();
+  await p.getByRole('button', { name: 'Log 2 selected' }).click();
+  await p.getByText('Save unavailable').waitFor({ timeout: 5000 });
+  assert.equal(calls.filter((c) => c.path === '/api/diary/foods').length, 1);
+  await ctx.close();
+});

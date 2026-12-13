@@ -12,12 +12,13 @@ export async function fetchWithAuth(
 ): Promise<Response> {
   const send = async (forceRefresh: boolean) => {
     const token = auth ? await auth.token(forceRefresh) : null;
+    if (init.signal?.aborted) throw new Error('Request cancelled.');
     const headers = { ...init.headers };
     if (token) headers.Authorization = `Bearer ${token}`;
     return doFetch(url, { ...init, headers });
   };
   const first = await send(false);
-  return first.status === 401 && auth ? send(true) : first;
+  return first.status === 401 && auth && !init.signal?.aborted ? send(true) : first;
 }
 
 /** What a change of signed-in account means for cached data and the access check. */

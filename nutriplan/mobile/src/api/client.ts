@@ -19,7 +19,7 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
   // A read that fails because the server is asleep waits and retries, with a banner; see wake.ts.
   const done = isRead(init.method) ? trackRead() : null;
   try {
-    return await withWakeRetry(() => request<T>(path, init), {
+    return await withWakeRetry((signal) => request<T>(path, { ...init, signal }), {
       method: init.method, signal: init.signal,
       offline: () => typeof navigator !== 'undefined' && navigator.onLine === false,
     });
@@ -46,6 +46,8 @@ async function request<T>(path: string, init: RequestInit & { json?: unknown }):
   }
   if (res.status === 204) return undefined as T;
   const text = await res.text();
+  // A cancelled response must not change a session if the transport finished late.
+  if (init.signal?.aborted) throw new Error('Request cancelled.');
   let data: any;
   try {
     data = text ? JSON.parse(text) : undefined;
@@ -56,7 +58,9 @@ async function request<T>(path: string, init: RequestInit & { json?: unknown }):
     if (!res.ok) throw new ApiError(`Request failed (${res.status})`, res.status);
     throw new ApiError('The server sent a response the app could not read.', res.status);
   }
-  const reason = typeof data?.reason === 'string' ? data.reason : undefined;
+  // The API returns a reason on barcode failures and Problem Details on provider exceptions.
+  const reason = typeof data?.reason === 'string' ? data.reason :
+    res.status === 503 && res.headers.get('content-type')?.includes('application/problem+json') ? 'ProviderUnavailable' : undefined;
   if (res.status === 401) {
     auth?.sessionEnded(reason);
     throw new ApiError(data?.title ?? 'Sign in to continue.', 401, reason);

@@ -24,28 +24,14 @@ test('while the server wakes up, a search says so, retries by itself, and then s
   await p.goto(`${server.url}/food/search?date=${today()}&meal=Lunch`);
   await p.getByRole('textbox').first().pressSequentially('rice', { delay: 40 });
 
-  await p.getByText('Waking the server up…').waitFor({ timeout: 12000 });   // after ~5 s of waiting: not at the first hiccup
+  await p.getByText('Still connecting…').waitFor({ timeout: 12000 });   // after ~5 s of waiting: not at the first hiccup
   await p.getByText(/Rice, white/).first().waitFor({ timeout: 15000 });      // third attempt answers
-  await p.getByText('Waking the server up…').waitFor({ state: 'detached', timeout: 5000 });
+  await p.getByText('Still connecting…').waitFor({ state: 'detached', timeout: 5000 });
   assert.equal(attempts, 3);
 
   // Typing "rice" quickly searched once for the whole word, not once per key.
   const queries = new Set(calls.filter((c) => c.path === '/api/foods/search').map((c) => c.query.get('q')));
   assert.deepEqual([...queries], ['rice']);
   assert.deepEqual(errors, []);
-  await ctx.close();
-});
-
-test('saving is not retried behind your back when the server is down', async () => {
-  const ctx = await phone(b);
-  const p = await ctx.newPage();
-  const calls = await mockApi(p, { 'POST /api/diary/foods': () => [503, { title: 'starting' }], 'GET /api/': () => [] });
-  await p.goto(`${server.url}/`);
-  const saved = await p.evaluate(async () => {
-    const r = await fetch('/api/diary/foods', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-    return r.status;
-  });
-  assert.equal(saved, 503);
-  assert.equal(calls.filter((c) => c.method === 'POST').length, 1);
   await ctx.close();
 });

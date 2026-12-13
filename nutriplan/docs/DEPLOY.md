@@ -75,23 +75,33 @@ Future JavaScript-only changes can be pushed without reinstalling (`eas update`)
 
 ## Speed on free hosting
 
-Free tiers sleep when idle, which is almost all of the "slow to load" people notice:
-
-- **Render (free)** stops the app after about 15 minutes without a request; the first request afterwards waits about a minute
-  for it to boot. The app now shows "Waking the server up…" and retries reads by itself for up to about 90 seconds (saves are
-  never retried automatically).
-- **Neon (free)** suspends the database after a few minutes idle; the first query after that takes a few extra seconds.
-- **Keep Render awake (free, optional):** a free uptime monitor (UptimeRobot, cron-job.org, or a GitHub Actions schedule) that
-  requests `https://<your-service>.onrender.com/health` every 10 minutes keeps it from sleeping. `/health` does not touch the
-  database, so it does not use up Neon's free compute hours (the database still sleeps and wakes in seconds). Check Render's
-  current free-tier terms: one always-on free service fits its monthly instance hours as of this writing.
+- [Render Free](https://render.com/docs/free) spins down after about 15 minutes idle. Neon can suspend independently.
+  A slow read displays “Still connecting…” after 5 seconds. A single 90-second deadline covers the entire GET including
+  token retrieval, the first request, backoff and up to six more attempts for gateway 502/503/504 errors. A known provider
+  failure, cancellation or lost connection stops the cycle. Writes bypass this retry loop. The existing single 401 token
+  refresh is separate. A deadline limits waiting per read, not the total time to load multiple screens.
+- **Monitoring:** this repo does not schedule a pinger. Check any external monitor’s target, response body and actual
+  gaps between successful checks. A 10-minute schedule can miss the 15-minute window. Confirm [Render’s terms](https://render.com/acceptable-use)
+  before using traffic to prevent idle sleep. A 31-day month has 744 hours out of 750 shared free workspace hours.
+  The public GET /health handler returns `{"status":"ok"}` without a database query. A process restart still checks
+  migrations. A successful health check does not measure signed-in app readiness.
 - **Same region:** put the Render service and the Neon project in the same region, close to the people using the app. Each
   screen makes several database round trips, so a distant database multiplies the delay. Render: service → Settings → Region.
   Neon: project → Settings (the region is in the connection string, e.g. `us-east-2`). Changing a Neon region means a new
   project and a data copy, so confirm with the owner first.
-- **What the server logs** (Render → Logs): `Ready N s after the process started` on each boot, and
-  `Slow request: GET /api/... 200 1834 ms` for any API call over one second (path and time only, no query text or user).
-  Responses are gzip/brotli compressed.
+- **Render logs:** compare `Ready N s after the process started` with app timings. This excludes host provisioning.
+  API calls taking at least one second and server errors log a template such as
+  `API request: GET /api/foods/barcode/{code} 503 1834 ms`. This timing log excludes actual route values and query strings.
+
+### Test a branch before merging
+
+1. Wait for backend, app and browser CI to pass. Run **Intake Grid Android APK** on the test branch with a unique
+   release tag. Check Settings → About against that commit. It installs over the same Android package.
+2. Confirm the server address before testing. The normal APK default points at production. For backend testing use a
+   separate staging server and database with test accounts. A branch push does not deploy the production Render hook.
+3. Compare an immediate reopen and an open after 20+ minutes of service inactivity. Avoid a manual health request before
+   opening. Record time to the usable diary and save confirmation separately. Compare boot logs against request timing.
+   Include an offline attempt, changing a pending search and a normal save. Verify the saved entry appears exactly once.
 
 ## Updating
 

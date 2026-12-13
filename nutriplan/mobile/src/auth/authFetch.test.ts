@@ -48,3 +48,12 @@ test('switching accounts clears cached data; a token refresh for the same accoun
   assert.deepEqual(accountTransition('a', 'b'), { clearCache: true, checkAccess: true });    // different account
   assert.deepEqual(accountTransition('a', null), { clearCache: true, checkAccess: false });   // signed out
 });
+
+test('cancelling during token retrieval prevents a late network request', async () => {
+  const controller = new AbortController();
+  const auth = { token: async () => { controller.abort(); return 'token'; } };
+  let calls = 0;
+  await assert.rejects(fetchWithAuth(async () => { calls++; return res(200); }, auth, 'u',
+    { headers: {}, signal: controller.signal }), /cancelled/);
+  assert.equal(calls, 0);
+});

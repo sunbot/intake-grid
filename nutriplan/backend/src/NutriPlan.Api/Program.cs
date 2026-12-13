@@ -105,6 +105,8 @@ if (args.Length > 0 && args[0] == "backfill-foundation-folate")
 using (var scope = app.Services.CreateScope())
     await scope.ServiceProvider.GetRequiredService<NutriPlanDbContext>().Database.MigrateAsync();
 
+// Time the complete request, including the final status assigned by the exception handler.
+app.UseMiddleware<NutriPlan.Api.RequestTimingMiddleware>();
 app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
 {
     var error = context.Features.Get<IExceptionHandlerFeature>()?.Error;
@@ -127,14 +129,6 @@ app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
         statusCode: status).ExecuteAsync(context);
 }));
 
-// Slow-request log (path and time only, never the query string or who asked), to see where free-tier time goes in the host's logs.
-app.Use(async (context, next) =>
-{
-    var clock = System.Diagnostics.Stopwatch.StartNew();
-    await next();
-    if (clock.ElapsedMilliseconds >= 1000 && context.Request.Path.StartsWithSegments("/api"))
-        app.Logger.LogWarning("Slow request: {Method} {Path} {Status} {Ms} ms", context.Request.Method, context.Request.Path.Value, context.Response.StatusCode, clock.ElapsedMilliseconds);
-});
 app.Lifetime.ApplicationStarted.Register(() =>
     app.Logger.LogInformation("Ready {Seconds:0.0} s after the process started (a cold start on free hosting adds the time the host took to boot).",
         (DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalSeconds));

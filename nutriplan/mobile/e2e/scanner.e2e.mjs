@@ -61,7 +61,12 @@ async function openScanner(cfg, { barcode = 200, fromToday = false } = {}) {
   p.on('pageerror', (e) => errors.push(e.message));
   await p.addInitScript(fakeCamera({ code: CODE, ...cfg }));
   const calls = await mockApi(p, {
-    'GET /api/foods/barcode/': () => (barcode === 0 ? 'abort' : barcode === 404 ? [404, { title: 'Not found', reason: 'NotFound' }] : food),
+    'GET /api/foods/barcode/': () => {
+      if (barcode === 0) return 'abort';
+      if (barcode === 503) return [503, { title: 'Product database busy', reason: 'RateLimited' }];
+      if (barcode === 404) return [404, { title: 'Not found', reason: 'NotFound' }];
+      return food;
+    },
     'GET /api/foods/f1': () => food,
     'GET /api/diary/quick-log': () => [],
     'GET /api/diary/': () => day([]),
@@ -166,5 +171,12 @@ test('leaving the screen turns the camera off and stops detecting', async () => 
   assert.ok(c1.stopped.includes('L0'), 'camera stopped');
   await p.waitForTimeout(800);
   assert.equal((await cam()).detectCalls, c1.detectCalls, 'no detection after leaving');
+  await ctx.close();
+});
+
+test('a busy barcode provider shows its error on the first response', async () => {
+  const { ctx, p, lookups } = await openScanner({ detector: true, detectAfter: 2, lenses: [lens('L0', 'camera2 0, facing back', AF)] }, { barcode: 503 });
+  await p.getByText('Product database busy').waitFor({ timeout: 5000 });
+  assert.equal(lookups(), 1);
   await ctx.close();
 });

@@ -70,8 +70,8 @@ function People({ me }: { me: Account }) {
   const snackbar = useSnackbar();
   const qc = useQueryClient();
   const [email, setEmail] = useState('');
-  const invitations = useQuery({ queryKey: ['account', 'invitations'], queryFn: () => get<Invitation[]>('/account/invitations') });
-  const users = useQuery({ queryKey: ['account', 'users'], queryFn: () => get<Account[]>('/account/users') });
+  const invitations = useQuery({ queryKey: ['account', 'invitations'], queryFn: ({ signal }) => get<Invitation[]>('/account/invitations', signal) });
+  const users = useQuery({ queryKey: ['account', 'users'], queryFn: ({ signal }) => get<Account[]>('/account/users', signal) });
   const refresh = () => qc.invalidateQueries({ queryKey: ['account'] });
   const onError = (e: unknown) => snackbar({ message: e instanceof Error ? e.message : String(e) });
 
