@@ -24,8 +24,8 @@ public sealed class ClaudeJsonClient(IOptions<ClaudeOptions> options, AiMeter me
     // Anthropic's open model enum formats as a wrapper via ToString. Use its wire representation.
     public static string ReturnedModel(BetaMessage response)
     {
-        var value = JsonSerializer.SerializeToElement(response.Model);
-        return value.ValueKind == JsonValueKind.String ? value.GetString()! : "unknown";
+        return response.RawData.TryGetValue("model", out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()! : "unknown";
     }
 
     public bool IsConfigured => options.Value.IsConfigured;

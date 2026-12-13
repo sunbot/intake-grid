@@ -9,11 +9,12 @@ public class AiMeterTests
     [Fact]
     public void Sdk_response_uses_returned_model_and_billable_counts()
     {
-        var response = JsonSerializer.Deserialize<BetaMessage>("""
+        var raw = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>("""
             {"id":"msg_test","type":"message","role":"assistant","model":"claude-haiku-5-5",
              "content":[{"type":"text","text":"{}"}],"stop_reason":"end_turn","stop_sequence":null,
              "usage":{"input_tokens":2000,"output_tokens":300}}
             """)!;
+        var response = BetaMessage.FromRawUnchecked(raw);
         var model = ClaudeJsonClient.ReturnedModel(response);
         Assert.Equal("claude-haiku-5-5", model);
         Assert.Equal(0.00035m, AiMeter.Estimate(model, response.Usage.InputTokens, response.Usage.OutputTokens));
