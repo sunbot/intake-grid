@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { SEARCH_PAUSE_MS, useDebounced } from '@/lib/useDebounced';
 import { Pressable, ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import { useDeleteEntry, useFoodSearch, useLogFoods, usePlanMutations } from '@/api/hooks';
@@ -323,7 +324,7 @@ function OtherFoodSearch({ initial, onPick }: { initial: string; onPick: (f: Foo
   const t = useTheme();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState(initial);
-  const results = useFoodSearch(open ? text.trim() : '');
+  const results = useFoodSearch(useDebounced(open ? text.trim() : '', SEARCH_PAUSE_MS));
   if (!open) return <TextButton label="Search for another food" tone="secondary" onPress={() => setOpen(true)} />;
   return (
     <View style={{ gap: t.space.xs, marginTop: t.space.xs }}>
@@ -344,7 +345,7 @@ function AddFoodSearch({ onPick }: { onPick: (f: Food) => void }) {
   const t = useTheme();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
-  const results = useFoodSearch(open ? text.trim() : '');
+  const results = useFoodSearch(useDebounced(open ? text.trim() : '', SEARCH_PAUSE_MS));
   if (!open) return <TextButton label="Add a food" icon={Plus} tone="secondary" onPress={() => setOpen(true)} />;
   return (
     <View style={{ gap: t.space.xs, paddingBottom: t.space.sm }}>

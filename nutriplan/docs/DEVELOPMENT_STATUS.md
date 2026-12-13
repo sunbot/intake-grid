@@ -13,7 +13,10 @@ stands right now.
   backfill: workflow "NutriPlan folate backfill" is ready; waiting for the repository secret `NUTRIPLAN_DATABASE_URL`, then
   a dry run, then apply.
 - **Waiting on the owner:** the `stable-phase3` tag at `429462b` (confirmed by the owner; tag pushes from cloud sessions are
-  cut off, so the owner creates it); the folate secret; the Phase 4 Android check.
+  cut off, so the owner creates it); the folate secret; the Phase 4 Android check;
+  speed on free hosting (`docs/DEPLOY.md`, "Speed on free hosting"): note which regions Render and Neon are in (Render →
+  service → Settings; Neon → project → Settings), set up the free `/health` pinger, then after a few days of testers send me a
+  few `Slow request` and `Ready … s after the process started` lines from Render's logs so we measure instead of guess.
 - **Current:** Phase 5 (Ask assistant), in progress on master while the owner checks Phase 4 (APK built 2026-12-07). Done:
   logging your own recipes by asking; changing and removing logged foods by asking (preview, tap to confirm, Undo); planning
   your own recipes by asking. Next: better date and meal references ("last Tuesday", "tomorrow's breakfast"), then mixed actions
@@ -54,6 +57,7 @@ stands right now.
 
 ## Increment log
 
+- 2026-12-13 — Speed on free hosting: reads that fail because the server is asleep (502/503/504; no connection fails at once) now wait and retry for about 90 s with a "Waking the server up…" banner after 5 s (never for saves; offline fails at once); your own foods are searched after a 250 ms pause instead of per keystroke, stale searches are cancelled, results stay on screen while the next ones load, and repeat searches are remembered 5 min; responses are gzip/brotli compressed; the API logs boot time and any request over 1 s. Not measured on production (unreachable from here). Bigger ideas, not started: keep the last-seen data on the phone so the app opens instantly and reads work offline; queue logging while offline with recent foods cached. Unit tests 229, browser tests +2, API test for compression.
 - 2026-12-10 — Phase 5: Ask plans your own recipes. "Plan 2 servings of turkey chili for Friday dinner" now shows the recipe in the review card with its servings (editable), and `POST /api/plan/foods` accepts `recipes` next to `items`, saved together or not at all (shared `DiaryService.BuildFoodsAndRecipesAsync`), idempotent, never counted as eaten. A recipe already in the review isn't listed again as a card; a partly-named recipe ("plan chili") still gets the card with a Plan button. Application tests 448, browser test added.
 - 2026-12-09 — Fill the Gaps: a saved recipe is now suggested as ½ or 1 serving, never 2 (`GapFillPolicy.MaxRecipeServings`, owner decision). Fill the gaps a step at a time; once it's added the gaps are recalculated. Foods are unchanged (a food may still be 1½ or 2 portions, or a weighed amount). Domain tests 249; full gate to run before push.
 - 2026-12-07 — Ask, unmatched food: "log some donuts" found nothing (USDA says "doughnut") yet the model's sentence claimed a donut was logged and the button read "Log 1 selected". Fixed: spelling variants before search, model sentences claiming/promising an action are dropped, plain "couldn't find it, nothing logged" message, row says "No food found. Tap to search.", button says "Choose a food to log".

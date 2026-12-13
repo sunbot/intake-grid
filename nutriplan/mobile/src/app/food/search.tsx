@@ -8,7 +8,7 @@ import { ChefHat, ChevronDown, ChevronUp, PenLine, ScanBarcode, Search, Utensils
 import { VoiceButton } from '@/components/VoiceButton';
 import { FoodResultRow } from '@/features/foods/FoodResultRow';
 import { brandedNotice, brandedRow, localRow, packagedFirst, recipeMatches, recipeRow, recipeSection, withoutSaved } from '@/features/foods/foodRows';
-import { useDebounced } from '@/lib/useDebounced';
+import { SEARCH_PAUSE_MS, useDebounced } from '@/lib/useDebounced';
 import { useTheme } from '@/theme/ThemeProvider';
 
 /**
@@ -24,7 +24,10 @@ export default function FoodSearch() {
   const [text, setText] = useState('');
   const [focused, setFocused] = useState(false);
   const settled = useDebounced(text, 500);
-  const local = useFoodSearch(text);
+  const localText = useDebounced(text, SEARCH_PAUSE_MS);
+  const local = useFoodSearch(localText);
+  // Still typing (a search is about to start): don't claim "no matches" from older results.
+  const localBusy = local.isFetching || text.trim() !== localText.trim();
   const branded = useBrandedSearch(settled);
   // Choosing an ingredient (for a line, or a new one): by weight, so no per-100 ml branded drinks; never the recipe itself.
   const forRecipe = params.mode === 'ingredient' || params.mode === 'add-ingredient';
@@ -63,7 +66,7 @@ export default function FoodSearch() {
 
   // Foods count as "found" once your foods or (when searched) packaged products match; settled once both have answered.
   const othersFound = localFoods.length + (showBranded ? brandedFoods.length : 0);
-  const othersSettled = !!local.data && !local.isFetching && (!showBranded || text.trim().length < 3 || ((!!branded.data || branded.isError) && !branded.isFetching && !waitingForPause));
+  const othersSettled = !!local.data && !localBusy && (!showBranded || text.trim().length < 3 || ((!!branded.data || branded.isError) && !branded.isFetching && !waitingForPause));
   const section = recipeSection(recipes, { found: othersFound, settled: othersSettled }, recipesOpen);
   const recipesBlock = section.state === 'none' ? null : section.state === 'collapsed' ? (
     <Pressable onPress={() => setRecipesOpen(true)} accessibilityRole="button" accessibilityState={{ expanded: false }}
@@ -134,10 +137,10 @@ export default function FoodSearch() {
         ) : (
           <View>
             <AppText variant="label" tone="secondary" accessibilityRole="header" style={{ paddingVertical: t.space.sm }}>Your foods & USDA</AppText>
-            {local.isFetching && !local.data ? <Skeleton width="100%" height={64} /> : null}
+            {localBusy && !local.data ? <Skeleton width="100%" height={64} /> : null}
             {(showAll === text ? localFoods : localFoods.slice(0, LOCAL_SHOWN)).map((f) => <FoodResultRow key={f.id} row={localRow(f)} onPress={() => open(f.id)} />)}
             {showAll !== text && localFoods.length > LOCAL_SHOWN ? <TextButton label={`Show ${localFoods.length - LOCAL_SHOWN} more`} onPress={() => setShowAll(text)} /> : null}
-            {!local.isFetching && local.data && localFoods.length === 0 ? <AppText variant="secondary" tone="muted" style={{ paddingVertical: t.space.sm }}>No matches in your foods.</AppText> : null}
+            {!localBusy && local.data && localFoods.length === 0 ? <AppText variant="secondary" tone="muted" style={{ paddingVertical: t.space.sm }}>No matches in your foods.</AppText> : null}
           </View>
         )}
         {recipesBlock}
@@ -148,10 +151,10 @@ export default function FoodSearch() {
         ) : (
           <View>
             <AppText variant="label" tone="secondary" accessibilityRole="header" style={{ paddingVertical: t.space.sm }}>Your foods & USDA</AppText>
-            {local.isFetching && !local.data ? <Skeleton width="100%" height={64} /> : null}
+            {localBusy && !local.data ? <Skeleton width="100%" height={64} /> : null}
             {(showAll === text ? localFoods : localFoods.slice(0, LOCAL_SHOWN)).map((f) => <FoodResultRow key={f.id} row={localRow(f)} onPress={() => open(f.id)} />)}
             {showAll !== text && localFoods.length > LOCAL_SHOWN ? <TextButton label={`Show ${localFoods.length - LOCAL_SHOWN} more`} onPress={() => setShowAll(text)} /> : null}
-            {!local.isFetching && local.data && localFoods.length === 0 ? <AppText variant="secondary" tone="muted" style={{ paddingVertical: t.space.sm }}>No matches in your foods.</AppText> : null}
+            {!localBusy && local.data && localFoods.length === 0 ? <AppText variant="secondary" tone="muted" style={{ paddingVertical: t.space.sm }}>No matches in your foods.</AppText> : null}
           </View>
         )}
         {recipesBlock}
@@ -172,7 +175,7 @@ export default function FoodSearch() {
         ) : null}
 
         </>}
-        {text.trim().length >= 2 && !local.isFetching && localFoods.length === 0 && recipes.length === 0 && (!showBranded || (branded.data && brandedFoods.length === 0)) ? (
+        {text.trim().length >= 2 && !localBusy && localFoods.length === 0 && recipes.length === 0 && (!showBranded || (branded.data && brandedFoods.length === 0)) ? (
           <EmptyState title="Nothing found" body="Try fewer words, scan the barcode, or add it from the label." />
         ) : null}
       </ScrollView>

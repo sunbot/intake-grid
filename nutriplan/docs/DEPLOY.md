@@ -73,6 +73,26 @@ Expo builds it in the cloud (about 10–20 min) and gives you a link and QR code
 phone and allow "install unknown apps" for your browser. In the app: **More → Settings** → enter your API key.
 Future JavaScript-only changes can be pushed without reinstalling (`eas update`), but that's optional.
 
+## Speed on free hosting
+
+Free tiers sleep when idle, which is almost all of the "slow to load" people notice:
+
+- **Render (free)** stops the app after about 15 minutes without a request; the first request afterwards waits about a minute
+  for it to boot. The app now shows "Waking the server up…" and retries reads by itself for up to about 90 seconds (saves are
+  never retried automatically).
+- **Neon (free)** suspends the database after a few minutes idle; the first query after that takes a few extra seconds.
+- **Keep Render awake (free, optional):** a free uptime monitor (UptimeRobot, cron-job.org, or a GitHub Actions schedule) that
+  requests `https://<your-service>.onrender.com/health` every 10 minutes keeps it from sleeping. `/health` does not touch the
+  database, so it does not use up Neon's free compute hours (the database still sleeps and wakes in seconds). Check Render's
+  current free-tier terms: one always-on free service fits its monthly instance hours as of this writing.
+- **Same region:** put the Render service and the Neon project in the same region, close to the people using the app. Each
+  screen makes several database round trips, so a distant database multiplies the delay. Render: service → Settings → Region.
+  Neon: project → Settings (the region is in the connection string, e.g. `us-east-2`). Changing a Neon region means a new
+  project and a data copy, so confirm with the owner first.
+- **What the server logs** (Render → Logs): `Ready N s after the process started` on each boot, and
+  `Slow request: GET /api/... 200 1834 ms` for any API call over one second (path and time only, no query text or user).
+  Responses are gzip/brotli compressed.
+
 ## Updating
 
 Push to the branch Render deploys from. Render rebuilds automatically, and database migrations run on startup.

@@ -39,6 +39,8 @@ builder.Services.ConfigureHttpJsonOptions(o =>
     o.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
     o.SerializerOptions.Converters.Add(new NutrientProfileJsonConverter());
 });
+// Smaller responses (JSON and the web app's files) matter on mobile data and a slow free-tier link.
+builder.Services.AddResponseCompression();
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod()));
 
 // Routes that call external food databases: a bounded number per minute, so a runaway client can't exhaust the
@@ -125,6 +127,19 @@ app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
         statusCode: status).ExecuteAsync(context);
 }));
 
+// Slow-request log (path and time only, never the query string or who asked), to see where free-tier time goes in the host's logs.
+app.Use(async (context, next) =>
+{
+    var clock = System.Diagnostics.Stopwatch.StartNew();
+    await next();
+    if (clock.ElapsedMilliseconds >= 1000 && context.Request.Path.StartsWithSegments("/api"))
+        app.Logger.LogWarning("Slow request: {Method} {Path} {Status} {Ms} ms", context.Request.Method, context.Request.Path.Value, context.Response.StatusCode, clock.ElapsedMilliseconds);
+});
+app.Lifetime.ApplicationStarted.Register(() =>
+    app.Logger.LogInformation("Ready {Seconds:0.0} s after the process started (a cold start on free hosting adds the time the host took to boot).",
+        (DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalSeconds));
+
+app.UseResponseCompression();
 app.UseCors();
 
 // Serve the web build of the app (mobile/dist, copied to wwwroot in the Docker image) from the same origin. Static files

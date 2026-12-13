@@ -36,9 +36,11 @@ const once = (key?: string) => (key ? { 'Idempotency-Key': key } : undefined);
 export const useFoodSearch = (text: string) =>
   useQuery({
     queryKey: keys.search(text),
-    queryFn: () => get<T.Food[]>(`/foods/search?${q({ q: text, limit: 25 })}`),
+    // The signal cancels a search you've already typed past; the previous results stay on screen until the new ones arrive.
+    queryFn: ({ signal }) => get<T.Food[]>(`/foods/search?${q({ q: text, limit: 25 })}`, signal),
     enabled: text.trim().length >= 2,
-    staleTime: 60_000,
+    staleTime: 5 * 60_000,
+    placeholderData: (previous) => (text.trim().length >= 2 ? previous : undefined),
   });
 
 /** USDA branded products; call with an already debounced query (it reaches an external service). */

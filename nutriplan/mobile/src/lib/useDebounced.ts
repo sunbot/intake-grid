@@ -9,3 +9,6 @@ export function useDebounced<T>(value: T, ms = 500): T {
   }, [value, ms]);
   return settled;
 }
+
+/** How long typing must pause before your own foods are searched: short enough to feel instant, long enough to skip most keystrokes. */
+export const SEARCH_PAUSE_MS = 250;

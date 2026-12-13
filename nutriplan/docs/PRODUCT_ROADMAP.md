@@ -234,6 +234,8 @@ licence, stays out without approval). Restaurant items are for logging and plann
 
 ## Phase 6 — UX Improvements and Bug Fixes · Medium (quick fixes earlier) · In Progress
 
+- ✅ Free-hosting waits: "Waking the server up…" banner with automatic read retries, search pause and cancel, compression, slow-request log (2026-12-13).
+- ⬜ Keep the last-seen diary, plan, recipes and targets on the phone (instant open, read-only offline), then queue logging offline with recent and frequent foods cached.
 - ⬜ Smooth sign-out loading and navigation.
 - ⬜ Avoid abrupt screen transitions.
 - 🟡 Verify measurement-selector stability (fixed and browser-tested in #61; Android device check pending).

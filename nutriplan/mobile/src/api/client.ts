@@ -1,6 +1,7 @@
 import { fetchWithAuth } from '@/auth/authFetch';
 import { accessDeniedReasons, authBridge } from '@/auth/bridge';
 import { loadSettings } from '@/lib/settings';
+import { isRead, trackRead, withWakeRetry } from '@/api/wake';
 
 export class ApiError extends Error {
   /** `reason` is the server's machine-readable cause when it gives one (e.g. "NotFound", "Timeout"). */
@@ -15,6 +16,19 @@ export class ApiError extends Error {
  * sign-in. Tokens go only in the Authorization header: never in URLs or logs.
  */
 export async function api<T>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
+  // A read that fails because the server is asleep waits and retries, with a banner; see wake.ts.
+  const done = isRead(init.method) ? trackRead() : null;
+  try {
+    return await withWakeRetry(() => request<T>(path, init), {
+      method: init.method, signal: init.signal,
+      offline: () => typeof navigator !== 'undefined' && navigator.onLine === false,
+    });
+  } finally {
+    done?.();
+  }
+}
+
+async function request<T>(path: string, init: RequestInit & { json?: unknown }): Promise<T> {
   const { apiUrl } = await loadSettings();
   const auth = authBridge();
   const headers: Record<string, string> = { Accept: 'application/json', ...(init.headers as Record<string, string>) };
@@ -52,7 +66,7 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
   return data as T;
 }
 
-export const get = <T>(path: string) => api<T>(path);
+export const get = <T>(path: string, signal?: AbortSignal) => api<T>(path, { signal });
 export const post = <T>(path: string, json?: unknown, headers?: Record<string, string>) => api<T>(path, { method: 'POST', json: json ?? {}, headers });
 export const put = <T>(path: string, json: unknown) => api<T>(path, { method: 'PUT', json });
 export const patch = <T>(path: string, json: unknown) => api<T>(path, { method: 'PATCH', json });

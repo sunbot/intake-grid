@@ -8,6 +8,7 @@ import { SnackbarProvider } from '@/components/ds';
 import { ThemeProvider } from '@/theme/ThemeProvider';
 import { AuthProvider } from '@/auth/AuthProvider';
 import { AuthGate } from '@/auth/AuthGate';
+import { ServerWakingBanner } from '@/components/ServerWakingBanner';
 
 /** Navigation chrome in the same warm charcoal, so screen changes never flash white. */
 const navigationTheme = {
@@ -57,6 +58,7 @@ export default function RootLayout() {
               <Stack.Screen name="settings" options={{ title: 'Settings' }} />
             </Stack>
             </AuthGate>
+            <ServerWakingBanner />
           </SnackbarProvider>
           </NavigationThemeProvider>
         </ThemeProvider>
