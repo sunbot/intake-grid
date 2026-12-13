@@ -194,10 +194,10 @@ the full commit and CI run on the clipboard for a bug report. The web app shows 
 didn't pass it to the Docker build.
 
 The matching APK: the Release title says `Intake Grid for Android (build 38)`, and its notes give the full commit and a link
-to the CI run that built it. `android-latest` holds the newest build from master and `android-phase3` the newest test build
-from any other branch; older builds are not kept as releases, but each CI run keeps its APK as the `IntakeGrid-apk` artifact
-(Actions → the run → Artifacts, while GitHub retains it). A build from a feature branch says so in its title (`· test build
-from <branch>`).
+to the CI run that built it. `android-latest` holds the newest build from master. Other branches default to
+`android-test-<run ID>-<attempt>` and include the branch name in the release title. Earlier test releases stay
+available. When specifying a custom tag, use a new tag each time. Each run also keeps its APK as the
+`IntakeGrid-apk` artifact under Actions → the run → Artifacts for the GitHub retention period.
 
 Will it install as an update? Android installs an APK over the app only if its build number is **equal or higher** and it
 was signed with the same key; otherwise it refuses ("App not installed"), and the only way round is uninstalling, which
