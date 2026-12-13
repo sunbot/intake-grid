@@ -73,7 +73,8 @@ public static class DependencyInjection
         services.Configure<ClaudeOptions>(config.GetSection(ClaudeOptions.Section));
         services.AddSingleton<AiMeter>();
         services.AddSingleton<ClaudeJsonClient>();
-        services.AddSingleton<ILanguageInterpreter, ClaudeInterpreter>();
+        services.AddSingleton<ClaudeInterpreter>();
+        services.AddSingleton<ILanguageInterpreter>(sp => sp.GetRequiredService<ClaudeInterpreter>());
         services.AddSingleton<IRecipeIdeaGenerator, ClaudeRecipeIdeaGenerator>();
 
         return services;

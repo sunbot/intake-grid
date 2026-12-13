@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <ItemGroup>
+    <EmbeddedResource Include="../../../mobile/src/features/benchmark/cases.json" LogicalName="BenchmarkCases" />
     <ProjectReference Include="..\NutriPlan.Infrastructure\NutriPlan.Infrastructure.csproj" />
   </ItemGroup>
 

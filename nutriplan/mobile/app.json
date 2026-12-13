@@ -57,7 +57,8 @@
           "photosPermission": "Choose a photo of a nutrition label",
           "microphonePermission": false
         }
-      ]
+      ],
+      ["expo-build-properties", { "android": { "minSdkVersion": 26 } }]
     ],
     "scheme": "nutriplan",
     "experiments": {

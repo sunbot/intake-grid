@@ -57,7 +57,10 @@ stands right now.
 
 ## Increment log
 
-- 2026-12-13 — AI costs on test branch. Owner-only monthly usage by feature and model, optional server spending
+- 2026-12-13 — AI benchmark on test branch. Rules match 113 of 150 synthetic messages on all scored fields.
+  Gemini Nano and optional paid comparisons await device checks. See DEPLOY.md.
+
+- 2026-12-13 — AI costs merged in c2ca03e. Owner-only monthly usage by feature and model, optional server spending
   threshold, two ideas by default, and saved matches first with explicit generation. Existing models unchanged.
 
 - 2026-12-13 — Today performance merged in 9736e08. The day API optionally includes summary targets and

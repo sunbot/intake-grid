@@ -49,6 +49,7 @@ builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     // Per signed-in user, so one person's searching can't use up everyone else's allowance.
+    o.AddFixedWindowLimiter("benchmark", limit => { limit.PermitLimit = 15; limit.Window = TimeSpan.FromMinutes(1); });
     o.AddPolicy("external-food", ctx => System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
         ctx.User.FindFirst("sub")?.Value ?? "anonymous",
         _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));

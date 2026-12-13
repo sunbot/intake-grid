@@ -42,7 +42,7 @@ public sealed class ClaudeJsonClient(IOptions<ClaudeOptions> options, AiMeter me
     {
         if (!IsConfigured) throw new InvalidOperationException("Claude API key is not configured.");
 
-        var useFallback = options.Value.UseServerSideFallback && FallbackModels.Contains(model);
+        var useFallback = feature != AiFeature.Benchmark && options.Value.UseServerSideFallback && FallbackModels.Contains(model);
         var parameters = new MessageCreateParams
         {
             Model = model,

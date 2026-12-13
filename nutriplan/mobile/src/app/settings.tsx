@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { router } from 'expo-router';
 import Constants from 'expo-constants';
 import * as Clipboard from 'expo-clipboard';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -68,6 +69,7 @@ export default function SettingsScreen() {
         <Button title="Save & test" onPress={save} loading={testing} />
       </Card>
       <About />
+      <SecondaryButton label="AI benchmark" onPress={() => router.push('/ai-benchmark')} />
       <Text style={font.small}>
         Android emulator: http://10.0.2.2:5154 · Phone on the same Wi-Fi: http://&lt;your PC’s IP&gt;:5154 · Hosted: your https URL.
       </Text>

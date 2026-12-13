@@ -85,10 +85,16 @@ public sealed class ClaudeInterpreter(ClaudeJsonClient claude, IOptions<ClaudeOp
         }
         """);
 
-    public async Task<InterpretedRequest> InterpretAsync(string text, DateOnly today, CancellationToken ct = default)
+    public Task<InterpretedRequest> InterpretAsync(string text, DateOnly today, CancellationToken ct = default) =>
+        ParseAsync(text, today, AiFeature.Interpretation, options.Value.InterpreterModel, ct);
+
+    public Task<InterpretedRequest> BenchmarkAsync(string text, DateOnly today, string model, CancellationToken ct) =>
+        ParseAsync(text, today, AiFeature.Benchmark, model, ct);
+
+    private async Task<InterpretedRequest> ParseAsync(string text, DateOnly today, AiFeature feature, string model, CancellationToken ct)
     {
         var user = $"Today is {today:dddd yyyy-MM-dd}.\nMessage: {text}";
-        using var doc = await claude.CompleteJsonAsync(AiFeature.Interpretation, options.Value.InterpreterModel, System, user, Schema, Effort.Low, 4096, ct);
+        using var doc = await claude.CompleteJsonAsync(feature, model, System, user, Schema, Effort.Low, 4096, ct);
         return Map(doc.RootElement);
     }
 

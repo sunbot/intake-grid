@@ -323,3 +323,19 @@ test('asking for new ideas after a saved search is explicit and uses the origina
   assert.equal(requests[1].text, 'lentil recipes');
   await ctx.close();
 });
+
+test('the benchmark works on an older server with no native module and makes no paid calls', async () => {
+  const ctx = await phone(b);
+  const p = await ctx.newPage();
+  const calls = await mockApi(p, {});
+  await p.goto(server.url + '/settings');
+  await p.getByRole('button', { name: 'AI benchmark' }).click();
+  await p.getByText('Requires the Android test build.').waitFor({ timeout: 10000 });
+  await p.getByText(/Rules · \d+\/150 matched/).waitFor();
+  await p.getByRole('button', { name: 'Review missed examples' }).click();
+  await p.getByText('Expected', { exact: true }).waitFor();
+  await p.getByRole('button', { name: 'Next missed example' }).click();
+  assert.equal(await p.getByText('Check available models').count(), 0);
+  assert.equal(calls.filter(c => c.method === 'POST' || c.path.includes('ai-benchmark')).length, 0);
+  await ctx.close();
+});

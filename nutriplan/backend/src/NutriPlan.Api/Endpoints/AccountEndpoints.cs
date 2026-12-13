@@ -29,6 +29,8 @@ public static class AccountEndpoints
         }).RequireAuthorization(AuthSetup.SignedIn);
 
         var admin = g.MapGroup("").RequireAuthorization(AuthSetup.Owner);
+        admin.MapGet("/ai-benchmark", AiBenchmark.Models);
+        admin.MapPost("/ai-benchmark", AiBenchmark.RunAsync).RequireRateLimiting("benchmark");
         admin.MapGet("/ai-usage", (AiMeter meter, CancellationToken ct) => meter.ReportAsync(AiMeter.MonthUtc(), ct));
         admin.MapGet("/invitations", (RequestAccount me, AccountService s, CancellationToken ct) => s.ListInvitationsAsync(me.User, ct));
         admin.MapPost("/invitations", (InviteRequest r, RequestAccount me, AccountService s, CancellationToken ct) => s.InviteAsync(me.User, r.Email, ct));

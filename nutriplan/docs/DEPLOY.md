@@ -212,3 +212,29 @@ A build installed from Android Studio or `npx expo run:android` has build number
 wasn't recorded; install a release APK over it only after uninstalling it if Android refuses.
 The APK is signed with the standard Expo template key, which is fine for a personal sideloaded app but not for publishing
 to the Play Store. For Play, create your own upload key.
+
+### AI benchmark on the Phase 4 test branch
+
+Open **Settings → AI benchmark** in the test APK. The first score is from the real C# rules, precomputed at
+build preparation. Each group appears once in the first 15 examples. On a signed-in Android phone, tap **Check
+Gemini Nano**, download only if offered (use Wi-Fi), then **Run next 5**. AICore decides availability. No
+model download or inference happens at startup. This build requires Android 8 (API 26) for ML Kit Prompt 1.0.0.
+The comparison works with a Phase 3 server. Web and unsupported phones can still inspect the rules.
+
+Keep the app open. You can pause after an example or resume a batch later. Android may throttle or temporarily
+block inference. An interrupted request stops the batch and leaves that example for another attempt. Malformed
+responses count as misses. No cloud fallback, diary changes, food matches, recipe generation or nutrition estimates.
+Progress is local to this installation and account. **Copy test report** includes synthetic examples and model answers.
+Note the phone model and whether it was a first run when comparing reports.
+
+After the Phase 4 API is deployed, only an owner can check the server's available models and explicitly confirm
+up to five paid parses at a time. The API checks the index and exact text against its embedded cases, limits requests
+to 15 per minute, disables model fallback and applies the existing monthly threshold. Charges are reported under
+**Benchmark** in AI usage. A failed call can still cost money. The displayed cloud times include the network.
+
+Scores compare the same prefix in message order, using Wednesday 2026-12-09. They cover intent, food names,
+item count, amount, unit, brand, cooked state, meal, date and recipe query/count. Equivalent wording may fail
+the strict name check. No score measures USDA matching or nutrient accuracy. Review missed examples before
+changing routing, especially quantities, raw/cooked state and edits. The cases are templated, not traffic weighted.
+After changing cases or rules run `dotnet run scripts/benchmark-rules.cs` from nutriplan/ with .NET 10, commit
+the refreshed rules.json, and bump the local storage version in ai-benchmark.tsx when changing the test protocol.

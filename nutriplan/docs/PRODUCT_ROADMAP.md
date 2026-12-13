@@ -234,7 +234,9 @@ licence, stays out without approval). Restaurant items are for logging and plann
 
 ## Phase 6 — UX Improvements and Bug Fixes · Medium (quick fixes earlier) · In Progress
 
-- AI usage (testing): owner dashboard, monthly threshold, saved recipes before generation.
+- AI usage is on master with an owner dashboard, monthly threshold and saved recipes before generation.
+- Compare the rules, Gemini Nano and opt-in cloud models on 150 synthetic messages (awaiting device checks).
+  Everyday Ask routing stays unchanged until the quality, speed and cost results have been reviewed.
 - Today performance (merged): selected-day response, database-ranked Quick Log, Android summary preview, startup timings.
 - ✅ Free-hosting waits: “Still connecting…” banner with bounded read retries, search pause and cancel, compression, slow-request log (2026-12-13).
 - ⬜ Keep the last-seen diary, plan, recipes and targets on the phone (instant open, read-only offline), then queue logging offline with recent and frequent foods cached.

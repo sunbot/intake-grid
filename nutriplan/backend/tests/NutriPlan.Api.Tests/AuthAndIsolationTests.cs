@@ -64,6 +64,7 @@ public sealed class ApiFixture : IAsyncLifetime
         Factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
             b.UseEnvironment("Testing");
+            b.ConfigureTestServices(s => s.PostConfigure<ClaudeOptions>(o => o.ApiKey = null));
             b.ConfigureTestServices(s => s.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, o =>
             {
                 o.ConfigurationManager = new StaticConfigurationManager<OpenIdConnectConfiguration>(config);
@@ -117,6 +118,23 @@ public sealed class ApiFixture : IAsyncLifetime
 public sealed class AuthAndIsolationTests(ApiFixture api) : IClassFixture<ApiFixture>
 {
     private static readonly DateOnly Day = new(2026, 11, 20);
+
+    [PostgresFact]
+    public async Task Benchmark_requires_owner_confirmation_and_a_known_example_and_model()
+    {
+        const string url = "/api/account/ai-benchmark";
+        var request = new { index = 0, text = "I had 2 eggs", model = "claude-haiku-5-5", confirmPaid = true };
+        Assert.Equal(HttpStatusCode.Unauthorized, (await api.Client(null).PostAsJsonAsync(url, request)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await (await NewMember()).PostAsJsonAsync(url, request)).StatusCode);
+        var client = Owner();
+        foreach (var bad in new[] { request with { index = -1 }, request with { index = 150 },
+            request with { text = "unlisted" }, request with { confirmPaid = false } })
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(url, bad)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await (await NewMember()).GetAsync(url)).StatusCode);
+        Assert.Empty((await client.GetFromJsonAsync<string[]>(url))!);
+        // No API key in tests. Never fall back to rules and count it as a Claude result.
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(url, request)).StatusCode);
+    }
 
     [PostgresFact]
     public async Task Only_owner_can_read_aggregate_ai_usage()

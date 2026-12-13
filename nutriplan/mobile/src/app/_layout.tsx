@@ -52,6 +52,7 @@ export default function RootLayout() {
               <Stack.Screen name="pantry" options={{ title: 'Pantry' }} />
               <Stack.Screen name="insights" options={{ title: 'Nutrients' }} />
               <Stack.Screen name="targets" options={{ title: 'Targets' }} />
+              <Stack.Screen name="ai-benchmark" options={{ title: 'AI benchmark' }} />
               <Stack.Screen name="settings" options={{ title: 'Settings' }} />
             </Stack>
             </AuthGate>

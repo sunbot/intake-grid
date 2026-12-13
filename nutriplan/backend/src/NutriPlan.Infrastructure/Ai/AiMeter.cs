@@ -7,7 +7,7 @@ using NutriPlan.Infrastructure.Persistence;
 
 namespace NutriPlan.Infrastructure.Ai;
 
-public enum AiFeature { Interpretation, Recipes }
+public enum AiFeature { Interpretation, Recipes, Benchmark }
 
 public sealed record UsageRow(string Feature, string Model, long Calls, long Failures, long ElapsedMs,
     long InputTokens, long OutputTokens, decimal EstimatedUsd, long Unpriced);

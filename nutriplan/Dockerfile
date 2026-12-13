@@ -30,6 +30,7 @@ RUN npx expo export --platform web
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS api
 WORKDIR /src
 COPY backend/ ./backend/
+COPY mobile/src/features/benchmark/cases.json ./mobile/src/features/benchmark/
 RUN dotnet publish backend/src/NutriPlan.Api -c Release -o /app
 
 # ── 3. USDA FoodData Central (public domain) ────────────────────────────────

@@ -1,0 +1,15 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.intakenano'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.intakenano"
+}
+
+dependencies {
+  implementation "com.google.mlkit:genai-prompt:1.0.0"
+}
