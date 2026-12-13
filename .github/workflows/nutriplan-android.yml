@@ -12,7 +12,7 @@ on:
         required: false
         type: string
       release_tag:
-        description: "Release to publish to (blank = android-latest from master, android-phase3 from any other branch)"
+        description: "Release to publish to (blank = android-latest from master, unique android-test tag from other branches)"
         required: false
         type: string
   push:
@@ -44,7 +44,7 @@ jobs:
       EXPO_PUBLIC_FIREBASE_APP_ID: ${{ vars.FIREBASE_APP_ID }}
       EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
       # Test builds from a feature branch never replace the build being tested from master.
-      RELEASE_TAG: ${{ inputs.release_tag || (github.ref == 'refs/heads/master' && 'android-latest' || 'android-phase3') }}
+      RELEASE_TAG: ${{ inputs.release_tag || (github.ref == 'refs/heads/master' && 'android-latest' || format('android-test-{0}-{1}', github.run_id, github.run_attempt)) }}
     steps:
       - uses: actions/checkout@v4
 
@@ -127,7 +127,9 @@ jobs:
         run: |
           SUFFIX=""
           if [ "$RELEASE_TAG" != "android-latest" ]; then SUFFIX=" · test build from ${GITHUB_REF_NAME}"; fi
-          gh release delete "$RELEASE_TAG" --yes --cleanup-tag 2>/dev/null || true
+          if [ "$GITHUB_REF" = "refs/heads/master" ] && [ "$RELEASE_TAG" = "android-latest" ]; then
+            gh release delete "$RELEASE_TAG" --yes --cleanup-tag 2>/dev/null || true
+          fi
           gh release create "$RELEASE_TAG" dist-apk/IntakeGrid.apk \
             --target "$GITHUB_SHA" --prerelease \
             --title "Intake Grid for Android (build ${VERSION_CODE}${SUFFIX})" \
