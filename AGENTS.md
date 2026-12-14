@@ -15,7 +15,7 @@ owner. These rules exist so they never overwrite each other and so "done" means 
 
 ## One gate, everywhere
 
-Before anything reaches `master`, run **`bash nutriplan/scripts/gate.sh`** and report its exact output. It runs the backend suites
+Before you open a pull request, run **`bash nutriplan/scripts/gate.sh`** and report its exact output. It runs the backend suites
 against a disposable PostgreSQL, typecheck, lint, app unit tests and the browser tests, and prints `ALL SUITES PASSED` only if all
 passed. Rules for reporting:
 
@@ -26,22 +26,27 @@ passed. Rules for reporting:
 - If an older .NET runtime than the one pinned in `NutriPlan.Api.csproj` is installed, pass
   `GATE_DOTNET_ARGS="-p:RuntimeFrameworkVersion=<installed>"` and say so. Don't edit the pin to make a local run pass.
 
-## Branches and merging
+## Branches and pull requests (owner's rule, 2026-12-14: pull requests for everything)
 
 - Each agent works on its **own branch**, named `<agent>/<topic>` (`claude/…`, `codex/…`). Never commit to another agent's branch.
-- Before merging: `git fetch`, merge `origin/master` into your branch, run the gate **on that merged result**, then merge to
-  `master`. Never force-push. Never rewrite history that is already on the remote.
-- **Needs a pull request, reviewed by the other agent or the owner before merging:** anything touching authentication or
-  ownership scoping, database migrations, nutrition calculation or units, AI calls, spending or metering, GitHub workflows, secrets
-  handling, or deployment. These are the places where a mistake costs data, money or trust.
-- Anything else (UI, tests, docs, small fixes) may merge straight to `master` once the gate passes.
+  Nothing goes to `master` except through a pull request. Never push to `master`, never force-push, never rewrite history that is
+  already on the remote.
+- Before you open the PR: `git fetch`, merge `origin/master` into your branch, and run the gate **on that merged result**. Put its
+  exact output in the PR (the template asks for it).
+- **Nobody merges their own pull request.** The other agent reviews it (correctness, security, user isolation, the nutrition
+  invariants, tests, cost) and says so on the PR; the owner merges, or the reviewing agent does when the owner has asked it to.
+  CI must be green. A PR touching authentication or ownership scoping, migrations, nutrition calculation or units, AI calls,
+  spending or metering, workflows, secrets or deployment gets a thorough review and a note on what it could break.
+- Keep PRs small and about one thing. Don't mix a refactor with a feature.
 - One migration in flight at a time, additive only, timestamped after the latest. Check `dotnet ef migrations has-pending-model-changes`.
 - Don't both edit the same file at once. Before starting, read the **In flight** list in `docs/DEVELOPMENT_STATUS.md` and add your
-  row (agent, branch, areas/files). Remove it when you merge. Shared hot spots, change them deliberately and merge soon:
+  row (agent, branch, areas/files). Remove it when your PR merges. Shared hot spots, change them deliberately and merge soon:
   `Program.cs`, `DependencyInjection.cs`, `AssistantService.cs`, `mobile/package.json` and its lockfile, `.github/workflows/*`,
   `docs/DEVELOPMENT_STATUS.md` (add at the top of the log; never rewrite another agent's entries).
 - Every commit message ends with a trailer naming the agent (for example `Co-Authored-By: <agent name>`), so history shows who did what.
   Commits otherwise carry the owner's identity.
+- Reviewing is real work: read the diff, run the gate on the branch, and try the risky path. "Looks good" without that isn't a review.
+  Say what you checked and what you did not.
 
 ## Only the owner decides
 
