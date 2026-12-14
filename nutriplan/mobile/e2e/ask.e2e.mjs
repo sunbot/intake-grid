@@ -339,3 +339,25 @@ test('the benchmark works on an older server with no native module and makes no 
   assert.equal(calls.filter(c => c.method === 'POST' || c.path.includes('ai-benchmark')).length, 0);
   await ctx.close();
 });
+
+test('a phone-understood answer shows where it came from, and "Try again with cloud AI" asks the server again', async () => {
+  const ctx = await phone(b);
+  const p = await ctx.newPage();
+  let n = 0;
+  const calls = await mockApi(p, {
+    'POST /api/assistant': () => (++n === 1
+      ? { ...response, interpreter: 'Device' }
+      : { ...response, interpreter: 'Claude', usedLanguageModel: true }),
+  });
+  await p.goto(`${server.url}/assistant`);
+  await p.getByRole('textbox', { name: 'Describe what you ate or ask a question' }).fill('egg and toast');
+  await p.getByRole('button', { name: 'Send' }).click();
+  await p.getByText(/Understood on this phone \(Gemini Nano\)/).waitFor({ timeout: 15000 });
+  await p.getByRole('button', { name: 'Not right? Try again with cloud AI' }).click();
+  await p.getByText(/Understood by Claude/).waitFor({ timeout: 15000 });
+  assert.equal(await p.getByRole('button', { name: 'Not right? Try again with cloud AI' }).count(), 0);
+  const posts = calls.filter(c => c.method === 'POST').map(c => JSON.parse(c.body));
+  assert.equal(posts.length, 2);
+  assert.ok(!('deviceParse' in posts[1]), 'the retry never sends a phone parse');
+  await ctx.close();
+});

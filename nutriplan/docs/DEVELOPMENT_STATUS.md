@@ -13,7 +13,7 @@ API 25, all with PostgreSQL; app unit 242; browser 77; typecheck and lint clean.
 
 | Agent | Branch | Areas / files | Since |
 |---|---|---|---|
-| (none) | | | |
+| Claude | `claude/ask-device-ai-first` | Ask routing, `AssistantService`, `ClaudeOptions` default model, `features/ask`, Settings | 2026-12-14 |
 
 **Independent review of Codex's merged work** (2026-12-14, Claude; code read, suites run, nothing deployed or device-tested):
 - Sound: AI metering (`AiMeter`, table `ai_usage`: month/feature/model totals only, no account ids, prompts or results; additive migration
@@ -100,6 +100,7 @@ Google Play developer account, upload key and first manual upload to Internal te
 
 ## Increment log
 
+- 2026-12-14 — Ask now tries the phone's own AI first (PR, not merged): on Android, when Gemini Nano is `ready` (never downloads it), the app parses the text on the phone (8 s limit) and sends that parse with the text. The server validates and caps it (`DeviceParseValidator`), takes a date or meal the phone left out from the rules, and skips the cloud call. If the parse is missing or unusable the server uses Claude, now **Haiku by default** (`Claude__InterpreterModel`; recipe drafting is still Opus), then the rules. Foods and numbers still come only from the database and nothing saves until you confirm. Settings has an "On-device AI" switch; a response from the phone has a "Not right? Try again with cloud AI" button. Needs a check on a Nano-capable phone.
 - 2026-12-14 — Added root `AGENTS.md` (rules for Claude Code, Codex and Copilot), the shared gate `nutriplan/scripts/gate.sh`, and the agent handoff section above with an independent review of Codex's merged AI-usage, Today-performance and benchmark work.
 - 2026-12-13 — Set a 10.0.16 minimum for Microsoft.Bcl.Cryptography and the shared .NET runtime in the API to resolve CVE-2026-128145
   from the JWT authentication dependency chain. Verify with `dotnet package list --vulnerable --include-transitive`.

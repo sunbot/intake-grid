@@ -263,6 +263,68 @@ public class ReliabilityTests
             throw new SafeDiagnosticException("Anthropic rejected the request: credit balance is too low.");
     }
 
+    private sealed class MustNotBeCalled : ILanguageInterpreter
+    {
+        public bool IsAvailable => true;
+        public Task<InterpretedRequest> InterpretAsync(string text, DateOnly today, CancellationToken ct = default) => throw new InvalidOperationException("cloud must not be called");
+    }
+
+    private static DeviceParse Parse(string intent, params DeviceParseItem[] items) => new(intent, items, null, null, null, null);
+
+    [Fact]
+    public async Task A_valid_phone_parse_is_used_without_calling_the_cloud_model()
+    {
+        _store.AddFood("Egg, whole, raw", 143, 12.6, 0.7, 9.5, portions: new FoodPortion("large", 50));
+        var r = await Assistant(new MustNotBeCalled()).HandleAsync(new AssistantRequest("2 eggs", Sat, DeviceParse:
+            Parse("logfood", new DeviceParseItem("egg", 2, "large", null, null, null))));
+        Assert.Equal("Device", r.Interpreter);
+        Assert.False(r.UsedLanguageModel);
+        Assert.Equal("LogFood", r.Intent);
+        Assert.Single(r.FoodMatches);
+    }
+
+    [Fact]
+    public async Task A_phone_parse_without_a_date_gets_it_from_the_rules()
+    {
+        _store.AddFood("Egg, whole, raw", 143, 12.6, 0.7, 9.5, portions: new FoodPortion("large", 50));
+        var r = await Assistant(new MustNotBeCalled()).HandleAsync(new AssistantRequest("plan 2 eggs for tomorrow", Sat, DeviceParse:
+            Parse("PlanMeal", new DeviceParseItem("egg", 2, "large", null, null, null))));
+        Assert.Equal("Device", r.Interpreter);
+        Assert.Equal(Sat.AddDays(1), r.Date);
+    }
+
+    [Theory]
+    [InlineData("Unknown")]
+    [InlineData("5")]
+    [InlineData("DeleteEverything")]
+    [InlineData("")]
+    public async Task An_unusable_phone_parse_is_ignored_and_the_normal_path_runs(string intent)
+    {
+        _store.AddFood("Egg, whole, raw", 143, 12.6, 0.7, 9.5, portions: new FoodPortion("large", 50));
+        var r = await Assistant(null).HandleAsync(new AssistantRequest("2 eggs", Sat, DeviceParse:
+            Parse(intent, new DeviceParseItem("egg", 2, "large", null, null, null))));
+        Assert.Equal("Rules", r.Interpreter);
+    }
+
+    [Fact]
+    public void Phone_parse_validation_caps_and_cleans_everything()
+    {
+        var many = Enumerable.Range(0, 30).Select(i => new DeviceParseItem(new string('x', 300), i == 0 ? -5 : 1e9, new string('u', 99), null, null, "medium-rare")).ToArray();
+        var v = DeviceParseValidator.Validate(new DeviceParse("LogFood", many, "supper", "tomorrow", "ignored", 99))!;
+        Assert.Equal(12, v.Items.Count);
+        Assert.All(v.Items, i => { Assert.Equal(100, i.FoodQuery.Length); Assert.Null(i.Amount); Assert.Equal(30, i.Unit!.Length); Assert.Null(i.CookedState); });
+        Assert.Null(v.Meal);
+        Assert.Null(v.Date);
+        Assert.Null(v.Reply);
+        Assert.Null(DeviceParseValidator.Validate(new DeviceParse("LogFood", [], null, null, null, null)));
+        Assert.Null(DeviceParseValidator.Validate(new DeviceParse("FindRecipes", [], null, null, " ", null)));
+        var r = DeviceParseValidator.Validate(new DeviceParse("FindRecipes", [], "dinner", "2026-12-20", "high protein", 99))!;
+        Assert.Equal("high protein", r.RecipeQuery);
+        Assert.Null(r.RecipeCount);
+        Assert.Equal(new DateOnly(2026, 12, 20), r.Date);
+        Assert.Equal(NutriPlan.Domain.Diary.MealSlot.Dinner, r.Meal);
+    }
+
     [Fact]
     public async Task A_safe_diagnostic_reason_is_shown_when_claude_fails()
     {

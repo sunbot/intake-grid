@@ -362,6 +362,6 @@ export function useUpdateTargets() {
   });
 }
 
-export const useAssistant = () => useMutation({ mutationFn: (r: { text: string; date: string; generateIdeas?: boolean }) => post<T.AssistantResponse>('/assistant', r) });
+export const useAssistant = () => useMutation({ mutationFn: (r: { text: string; date: string; generateIdeas?: boolean; deviceParse?: unknown }) => post<T.AssistantResponse>('/assistant', r) });
 
 export const useStatus = () => useQuery({ queryKey: ['status'], queryFn: ({ signal }) => get<{ languageModel: boolean; foods: number }>('/status', signal) });

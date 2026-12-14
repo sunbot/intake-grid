@@ -12,10 +12,10 @@ public sealed class ClaudeOptions
     public string? ApiKey { get; set; }
 
     /// <summary>
-    /// Model for understanding chat/voice text. Default is Claude Opus 5.5; set "claude-haiku-5-5"
-    /// for a much cheaper (≈40×) option that is usually good enough for food parsing.
+    /// Model for understanding chat/voice text. Default is Claude Haiku 5.5: cheap and fast, and only the
+    /// second choice after the phone's own AI. Set "claude-opus-5-5" for a stronger (and ≈40× dearer) model.
     /// </summary>
-    public string InterpreterModel { get; set; } = "claude-opus-5-5";
+    public string InterpreterModel { get; set; } = "claude-haiku-5-5";
 
     /// <summary>Model for drafting recipe ideas.</summary>
     public string RecipeModel { get; set; } = "claude-opus-5-5";

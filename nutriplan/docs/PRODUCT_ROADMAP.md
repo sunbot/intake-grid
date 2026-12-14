@@ -231,12 +231,13 @@ licence, stays out without approval). Restaurant items are for logging and plann
 - ✅ Preserve authorization, validation, idempotency, and undo.
 - ✅ Keep AI costs low; deterministic logic where practical (rule-based interpreter first).
 - ✅ Partial selection and adding foods in Ask review (#61).
+- 🟡 Ask tries the phone's own AI first (Gemini Nano on supported Android phones), then Claude Haiku, then the built-in rules (owner decision 2026-12-14). Implemented on a PR; needs a check on a supported phone, and Nano's accuracy on the 150-message benchmark.
 
 ## Phase 6 — UX Improvements and Bug Fixes · Medium (quick fixes earlier) · In Progress
 
 - AI usage is on master with an owner dashboard, monthly threshold and saved recipes before generation.
 - Compare the rules, Gemini Nano and opt-in cloud models on 150 synthetic messages (awaiting device checks).
-  Everyday Ask routing stays unchanged until the quality, speed and cost results have been reviewed.
+  The Ask routing change (device first, then Haiku) was decided by the owner on 2026-12-14; the benchmark still tells us whether to keep it.
 - Today performance (merged): selected-day response, database-ranked Quick Log, Android summary preview, startup timings.
 - ✅ Free-hosting waits: “Still connecting…” banner with bounded read retries, search pause and cancel, compression, slow-request log (2026-12-13).
 - ⬜ Private distribution with automatic updates: Google Play internal testing (developer account, upload key, signed bundle in the build, Play signing key added to Firebase); later TestFlight for iOS (Apple developer account, macOS builds). Owner approved the Play fee 2026-12-14.

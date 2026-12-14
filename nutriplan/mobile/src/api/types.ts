@@ -305,8 +305,8 @@ export type AssistantResponse = {
   intent: string;
   reply: string;
   usedLanguageModel: boolean;
-  /** Which interpreter handled the request: Claude, Rules (Claude not configured) or RulesFallback (Claude failed). */
-  interpreter?: 'Claude' | 'Rules' | 'RulesFallback' | 'RecipeGeneration';
+  /** Which interpreter handled the request: Device (this phone's own AI), Claude, Rules (Claude not configured) or RulesFallback (Claude failed). */
+  interpreter?: 'Device' | 'Claude' | 'Rules' | 'RulesFallback' | 'RecipeGeneration';
   canGenerateIdeas?: boolean;
   interpreterNote?: string | null;
   meal?: Meal | null;

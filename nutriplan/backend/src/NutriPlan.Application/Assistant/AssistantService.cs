@@ -8,7 +8,9 @@ using Microsoft.Extensions.Logging;
 
 namespace NutriPlan.Application.Assistant;
 
-public sealed record AssistantRequest(string Text, DateOnly? Date, bool GenerateIdeas = false);
+public sealed record AssistantRequest(string Text, DateOnly? Date, bool GenerateIdeas = false,
+    /// <summary>What the phone's own AI understood (optional, untrusted). Validated; ignored if unusable.</summary>
+    DeviceParse? DeviceParse = null);
 
 public sealed record RecipeIdeaDto(
     string Name, string Description, double Servings, IReadOnlyList<string> Ingredients, string Directions,
@@ -36,7 +38,7 @@ public sealed record AssistantResponse(
     IReadOnlyList<RecipeIdeaDto> RecipeIdeas,
     IReadOnlyList<CookableRecipeDto> Cookable,
     GapReportDto? Gaps,
-    /// <summary>Which interpreter handled this request: "Claude", "Rules" (Claude isn't configured) or "RulesFallback" (Claude is configured but failed).</summary>
+    /// <summary>Which interpreter handled this request: "Device" (the phone's own AI), "Claude", "Rules" (Claude isn't configured) or "RulesFallback" (Claude is configured but failed).</summary>
     string Interpreter = "Rules",
     /// <summary>A plain, secret-free sentence saying why the rules were used, when they were.</summary>
     string? InterpreterNote = null)
@@ -73,6 +75,13 @@ public sealed class AssistantService(
             // The review button already establishes intent. No second interpretation call.
             interpreted = new InterpretedRequest(AssistantIntent.FindRecipes, [], null, today, request.Text, 2, null);
             info = new InterpreterInfo("RecipeGeneration", null);
+        }
+        else if (DeviceParseValidator.Validate(request.DeviceParse) is { } fromDevice)
+        {
+            // The phone's own model understood it, so no cloud call. Dates and meals it left out are read by the rules.
+            var rules = RuleBasedInterpreter.Interpret(request.Text, today);
+            interpreted = fromDevice with { Date = fromDevice.Date ?? rules.Date, Meal = fromDevice.Meal ?? rules.Meal };
+            info = new InterpreterInfo("Device", null);
         }
         else if (interpreter.IsAvailable)
         {
