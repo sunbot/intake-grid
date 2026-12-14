@@ -239,6 +239,7 @@ licence, stays out without approval). Restaurant items are for logging and plann
   Everyday Ask routing stays unchanged until the quality, speed and cost results have been reviewed.
 - Today performance (merged): selected-day response, database-ranked Quick Log, Android summary preview, startup timings.
 - ✅ Free-hosting waits: “Still connecting…” banner with bounded read retries, search pause and cancel, compression, slow-request log (2026-12-13).
+- ⬜ Private distribution with automatic updates: Google Play internal testing (developer account, upload key, signed bundle in the build, Play signing key added to Firebase); later TestFlight for iOS (Apple developer account, macOS builds). Owner approved the Play fee 2026-12-14.
 - ⬜ Keep the last-seen diary, plan, recipes and targets on the phone (instant open, read-only offline), then queue logging offline with recent and frequent foods cached.
 - ⬜ Smooth sign-out loading and navigation.
 - ⬜ Avoid abrupt screen transitions.

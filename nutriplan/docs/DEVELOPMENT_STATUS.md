@@ -3,6 +3,49 @@
 Updated after every meaningful increment. The requirements live in `docs/PRODUCT_ROADMAP.md`; this file says where work
 stands right now.
 
+## Agent handoff (2026-12-14)
+
+Two agents work here (Claude Code and Codex) plus the owner. Rules: root `AGENTS.md`. Shared check: `bash nutriplan/scripts/gate.sh`.
+Fresh baseline on master `77f86f4` + this change (gate output): backend Domain 299, Application 450, Infrastructure 71 (+2 skipped),
+API 25, all with PostgreSQL; app unit 242; browser 77; typecheck and lint clean. CI on master green; `android-latest` is build 48 (`77f86f4`).
+
+**In flight** (add a row before you start, remove it when you merge):
+
+| Agent | Branch | Areas / files | Since |
+|---|---|---|---|
+| (none) | | | |
+
+**Independent review of Codex's merged work** (2026-12-14, Claude; code read, suites run, nothing deployed or device-tested):
+- Sound: AI metering (`AiMeter`, table `ai_usage`: month/feature/model totals only, no account ids, prompts or results; additive migration
+  with a Down), owner-only usage and benchmark endpoints, the benchmark can only send its 150 curated messages and needs a paid-model
+  confirmation, Quick Log's raw SQL is owner-scoped and re-checked by a join, the Today preview cache is encrypted and cleared on
+  sign-out, account switch, server change and access loss, request-timing logs use route templates (an improvement on the first
+  version, which logged raw paths that can contain ids and barcodes).
+- **Not what "stop relying on Opus" might suggest:** the default models are still `claude-opus-5-5` for interpretation and recipes
+  (`ClaudeOptions`); Codex's note says "existing models unchanged". What exists is measurement and guard rails, plus fewer calls (two
+  recipe ideas by default and only on request, saved recipes first, no second call for the button). The Gemini Nano on-device model
+  is a benchmark screen only; Ask still uses Claude or the built-in rules. Rules matched 113 of 150 synthetic messages.
+  Owner decision needed: which model Ask should use (Haiku is about 40x cheaper per the code's own comment, accuracy unmeasured) and a monthly cap.
+- The monthly cap is off unless `Claude__MonthlyLimitUsd` is set (when set, an unknown model counts as paused). Usage is shared across
+  accounts: no per-user quotas or attribution yet. Check Render's environment for `Claude__InterpreterModel` and `Claude__MonthlyLimitUsd`.
+- The price table in `AiMeter.Estimate` (rates per million tokens, output priced at 5x input for every model) is hard-coded and was not
+  checked against Anthropic's price list; treat dollar figures as estimates until it is.
+- `NutriPlan.Api.csproj` pins the .NET runtime floor to 10.0.16 (CVE fix). That is deliberate and CI/Render pass, but a machine with an
+  older runtime cannot build the API without `-p:RuntimeFrameworkVersion=<installed>` (the gate script takes `GATE_DOTNET_ARGS`).
+- Process: these changes went to master without pull requests, including the AI-cost, migration, auth-dependency and workflow
+  changes that `AGENTS.md` now routes through the other agent's review. Test APKs 43, 44 and 46 were published from `codex/*` branches.
+  The Today preview uses SecureStore on Android only; its size limits have not been checked for iOS.
+
+**Open owner decisions:** the two-agent merge rule (proposed in `AGENTS.md`: own branches, merge after the shared gate, a reviewed
+PR only for risky areas; alternatives: PRs for everything, or direct-to-master for both); default Ask model and monthly AI cap;
+branch protection on master (require green CI).
+
+**Owner items outstanding:** create the `stable-phase3` tag at `429462b` (GitHub Releases → new tag); add the repository secret
+`NUTRIPLAN_DATABASE_URL` so the folate backfill can run; note the Render and Neon regions; phone checks on build 48 (Phase 4, nutrition
+sheet, search layout, Fill the Gaps macro setting, Ask change/remove/no-match, planning your recipe by asking, recipes at one serving,
+the connecting banner, restaurant items R1/R2, Today's instant preview, the AI benchmark and Gemini Nano on a supported phone);
+Google Play developer account, upload key and first manual upload to Internal testing (then Apple developer for TestFlight).
+
 ## Now
 
 - **Phase 4 (Fill the Gaps improvements): Complete** on master 2026-12-07: calories and macros left stay in view while
@@ -57,6 +100,7 @@ stands right now.
 
 ## Increment log
 
+- 2026-12-14 — Added root `AGENTS.md` (rules for Claude Code, Codex and Copilot), the shared gate `nutriplan/scripts/gate.sh`, and the agent handoff section above with an independent review of Codex's merged AI-usage, Today-performance and benchmark work.
 - 2026-12-13 — Set a 10.0.16 minimum for Microsoft.Bcl.Cryptography and the shared .NET runtime in the API to resolve CVE-2026-128145
   from the JWT authentication dependency chain. Verify with `dotnet package list --vulnerable --include-transitive`.
 
