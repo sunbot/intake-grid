@@ -13,6 +13,7 @@ import { colors, font, spacing } from '@/lib/theme';
 import { SecondaryButton, useSnackbar } from '@/components/ds';
 import { Copy, LogOut, Trash2, UserPlus } from '@/components/ds/icons';
 import { AiUsageCard } from '@/features/ask/AiUsageCard';
+import { deviceFirstEnabled, deviceModel, setDeviceFirst } from '@/features/ask/deviceNative';
 import { startupTiming } from '@/features/today/startup';
 import { clearPreview } from '@/features/today/previewStore';
 import { buildInfo } from '@/features/about/buildInfo';
@@ -68,12 +69,29 @@ export default function SettingsScreen() {
         <Field label="Server URL" value={apiUrl} onChangeText={setApiUrl} autoCapitalize="none" keyboardType="url" placeholder="http://192.168.1.20:5154" />
         <Button title="Save & test" onPress={save} loading={testing} />
       </Card>
+      {deviceModel ? <DeviceAiCard /> : null}
       <About />
       <SecondaryButton label="AI benchmark" onPress={() => router.push('/ai-benchmark')} />
       <Text style={font.small}>
         Android emulator: http://10.0.2.2:5154 · Phone on the same Wi-Fi: http://&lt;your PC’s IP&gt;:5154 · Hosted: your https URL.
       </Text>
     </ScrollView>
+  );
+}
+
+/** Ask tries this phone's own AI (Gemini Nano) before the cloud. Shown only where the build includes it. */
+function DeviceAiCard() {
+  const [on, setOn] = useState(true);
+  useEffect(() => { void deviceFirstEnabled().then(setOn); }, []);
+  return (
+    <Card style={{ gap: spacing.sm }}>
+      <Text style={font.heading}>On-device AI</Text>
+      <Text style={font.small}>
+        Ask first tries this phone’s own AI (Gemini Nano) when it is installed and ready, so your text stays on the phone. If it isn’t available, Ask uses Claude, then the built-in rules. Foods and numbers always come from the food database.
+      </Text>
+      <SecondaryButton label={on ? 'On: use on-device AI first' : 'Off: use cloud AI'}
+        accessibilityState={{ checked: on }} onPress={() => { setOn(!on); void setDeviceFirst(!on); }} />
+    </Card>
   );
 }
 

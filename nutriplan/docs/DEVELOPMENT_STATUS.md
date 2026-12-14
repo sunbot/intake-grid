@@ -13,7 +13,8 @@ API 25, all with PostgreSQL; app unit 242; browser 77; typecheck and lint clean.
 
 | Agent | Branch | Areas / files | Since |
 |---|---|---|---|
-| (none) | | | |
+| Claude | `claude/ask-device-recipes` (stacked on `claude/ask-device-ai-first`) | Recipe drafting on the phone: `DeviceRecipeValidator`, `features/ask/deviceInterpreter.ts` | 2026-12-14 |
+| Claude | `claude/ask-device-ai-first` | Ask routing, `AssistantService`, `ClaudeOptions` default model, `features/ask`, Settings | 2026-12-14 |
 
 **Independent review of Codex's merged work** (2026-12-14, Claude; code read, suites run, nothing deployed or device-tested):
 - Sound: AI metering (`AiMeter`, table `ai_usage`: month/feature/model totals only, no account ids, prompts or results; additive migration
@@ -100,6 +101,8 @@ Google Play developer account, upload key and first manual upload to Internal te
 
 ## Increment log
 
+- 2026-12-14 — Recipe ideas can be drafted by the phone's own AI too (PR stacked on the Ask-device-first PR, not merged). One recipe per Nano call (its output limit is short), no nutrition asked for. The server validates and caps each draft (≤4, ≤30 ingredient lines), prices every line from the food database, and **drops a draft with under 70% of its ingredients matched**; if none survive it uses Claude (Opus) as before, or says so when Claude isn't configured. Cards say "drafted on this phone (Gemini Nano)", and "Try again with cloud AI" re-asks without the phone's draft. Whether Nano's recipes are good enough is for the owner to judge on a phone; spend on recipes falls only if they are.
+- 2026-12-14 — Ask now tries the phone's own AI first (PR, not merged): on Android, when Gemini Nano is `ready` (never downloads it), the app parses the text on the phone (8 s limit) and sends that parse with the text. The server validates and caps it (`DeviceParseValidator`), takes a date or meal the phone left out from the rules, and skips the cloud call. If the parse is missing or unusable the server uses Claude, now **Haiku by default** (`Claude__InterpreterModel`; recipe drafting is still Opus), then the rules. Foods and numbers still come only from the database and nothing saves until you confirm. Settings has an "On-device AI" switch; a response from the phone has a "Not right? Try again with cloud AI" button. Needs a check on a Nano-capable phone.
 - 2026-12-14 — Added root `AGENTS.md` (rules for Claude Code, Codex and Copilot), the shared gate `nutriplan/scripts/gate.sh`, and the agent handoff section above with an independent review of Codex's merged AI-usage, Today-performance and benchmark work.
 - 2026-12-13 — Set a 10.0.16 minimum for Microsoft.Bcl.Cryptography and the shared .NET runtime in the API to resolve CVE-2026-128145
   from the JWT authentication dependency chain. Verify with `dotnet package list --vulnerable --include-transitive`.

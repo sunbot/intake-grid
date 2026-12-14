@@ -1,6 +1,6 @@
 // The reference date is pinned in the app, the rules snapshot and the server.
-export function prompt(text: string) {
-  return `Today is Wednesday 2026-12-09. Parse the food message below. Return only one JSON object.
+export function prompt(text: string, today = 'Wednesday 2026-12-09') {
+  return `Today is ${today}. Parse the food message below. Return only one JSON object.
 Intent must be LogFood (ate or drank), FindFood (lookup), PlanMeal (future), ChangeEntry, RemoveEntry, FindRecipes, WhatCanIMake (from ingredients), FillGaps (nutrition targets), or Unknown.
 Use this shape: {"intent":"LogFood","items":[{"foodQuery":"carrot","amount":3,"unit":"oz","cookedState":null,"brand":null}],"meal":"lunch","date":null,"recipeQuery":null,"recipeCount":null}
 Keep separate foods separate and dishes together. Use a generic food name. Use numbers for amounts and g, oz, lb, ml, fl oz, cup, tbsp, tsp or named sizes. For meat, fish, grains, pasta, beans and potatoes include raw or cooked when known. Include only explicit meals and dates (YYYY-MM-DD). Use null for missing fields. Use [] for non-food requests and recipe searches. Never give nutrition values.

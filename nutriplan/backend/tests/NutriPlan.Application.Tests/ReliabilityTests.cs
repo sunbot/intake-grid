@@ -263,6 +263,68 @@ public class ReliabilityTests
             throw new SafeDiagnosticException("Anthropic rejected the request: credit balance is too low.");
     }
 
+    private sealed class MustNotBeCalled : ILanguageInterpreter
+    {
+        public bool IsAvailable => true;
+        public Task<InterpretedRequest> InterpretAsync(string text, DateOnly today, CancellationToken ct = default) => throw new InvalidOperationException("cloud must not be called");
+    }
+
+    private static DeviceParse Parse(string intent, params DeviceParseItem[] items) => new(intent, items, null, null, null, null);
+
+    [Fact]
+    public async Task A_valid_phone_parse_is_used_without_calling_the_cloud_model()
+    {
+        _store.AddFood("Egg, whole, raw", 143, 12.6, 0.7, 9.5, portions: new FoodPortion("large", 50));
+        var r = await Assistant(new MustNotBeCalled()).HandleAsync(new AssistantRequest("2 eggs", Sat, DeviceParse:
+            Parse("logfood", new DeviceParseItem("egg", 2, "large", null, null, null))));
+        Assert.Equal("Device", r.Interpreter);
+        Assert.False(r.UsedLanguageModel);
+        Assert.Equal("LogFood", r.Intent);
+        Assert.Single(r.FoodMatches);
+    }
+
+    [Fact]
+    public async Task A_phone_parse_without_a_date_gets_it_from_the_rules()
+    {
+        _store.AddFood("Egg, whole, raw", 143, 12.6, 0.7, 9.5, portions: new FoodPortion("large", 50));
+        var r = await Assistant(new MustNotBeCalled()).HandleAsync(new AssistantRequest("plan 2 eggs for tomorrow", Sat, DeviceParse:
+            Parse("PlanMeal", new DeviceParseItem("egg", 2, "large", null, null, null))));
+        Assert.Equal("Device", r.Interpreter);
+        Assert.Equal(Sat.AddDays(1), r.Date);
+    }
+
+    [Theory]
+    [InlineData("Unknown")]
+    [InlineData("5")]
+    [InlineData("DeleteEverything")]
+    [InlineData("")]
+    public async Task An_unusable_phone_parse_is_ignored_and_the_normal_path_runs(string intent)
+    {
+        _store.AddFood("Egg, whole, raw", 143, 12.6, 0.7, 9.5, portions: new FoodPortion("large", 50));
+        var r = await Assistant(null).HandleAsync(new AssistantRequest("2 eggs", Sat, DeviceParse:
+            Parse(intent, new DeviceParseItem("egg", 2, "large", null, null, null))));
+        Assert.Equal("Rules", r.Interpreter);
+    }
+
+    [Fact]
+    public void Phone_parse_validation_caps_and_cleans_everything()
+    {
+        var many = Enumerable.Range(0, 30).Select(i => new DeviceParseItem(new string('x', 300), i == 0 ? -5 : 1e9, new string('u', 99), null, null, "medium-rare")).ToArray();
+        var v = DeviceParseValidator.Validate(new DeviceParse("LogFood", many, "supper", "tomorrow", "ignored", 99))!;
+        Assert.Equal(12, v.Items.Count);
+        Assert.All(v.Items, i => { Assert.Equal(100, i.FoodQuery.Length); Assert.Null(i.Amount); Assert.Equal(30, i.Unit!.Length); Assert.Null(i.CookedState); });
+        Assert.Null(v.Meal);
+        Assert.Null(v.Date);
+        Assert.Null(v.Reply);
+        Assert.Null(DeviceParseValidator.Validate(new DeviceParse("LogFood", [], null, null, null, null)));
+        Assert.Null(DeviceParseValidator.Validate(new DeviceParse("FindRecipes", [], null, null, " ", null)));
+        var r = DeviceParseValidator.Validate(new DeviceParse("FindRecipes", [], "dinner", "2026-12-20", "high protein", 99))!;
+        Assert.Equal("high protein", r.RecipeQuery);
+        Assert.Null(r.RecipeCount);
+        Assert.Equal(new DateOnly(2026, 12, 20), r.Date);
+        Assert.Equal(NutriPlan.Domain.Diary.MealSlot.Dinner, r.Meal);
+    }
+
     [Fact]
     public async Task A_safe_diagnostic_reason_is_shown_when_claude_fails()
     {
@@ -394,6 +456,66 @@ public class ReliabilityTests
     {
         public bool IsAvailable => true;
         public Task<IReadOnlyList<RecipeIdea>> GenerateAsync(string request, int count, string? constraints, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<RecipeIdea>>([idea]);
+    }
+
+    private sealed class FailIfCalled : IRecipeIdeaGenerator
+    {
+        public bool IsAvailable => true;
+        public int Calls;
+        public Task<IReadOnlyList<RecipeIdea>> GenerateAsync(string request, int count, string? constraints, CancellationToken ct = default) { Calls++; return Task.FromResult<IReadOnlyList<RecipeIdea>>([]); }
+    }
+
+    private void LentilFoods()
+    {
+        _store.AddFood("Lentils, pink or red, raw", 358, 24, 63, 2.2, portions: new FoodPortion("cup", 192));
+        _store.AddFood("Onions, raw", 40, 1.1, 9, 0.1, portions: new FoodPortion("medium", 110));
+    }
+
+    [Fact]
+    public async Task A_recipe_drafted_on_the_phone_is_priced_from_the_database_and_skips_the_cloud()
+    {
+        LentilFoods();
+        var cloud = new FailIfCalled();
+        var draft = new DeviceRecipe("Lentil soup", "Warm.", 4, ["1 cup red lentils", "1 medium onion"], "Simmer.");
+        var r = await Assistant(null, cloud).HandleAsync(new AssistantRequest("lentil recipes", Sat, GenerateIdeas: true, DeviceRecipes: [draft]));
+        var idea = Assert.Single(r.RecipeIdeas);
+        Assert.Equal("Device", idea.Source);
+        Assert.Equal(0, cloud.Calls);
+        Assert.True(idea.PerServing.Calories > 0);
+        Assert.Contains("drafted on this phone", r.Reply);
+        Assert.Empty(_store.Recipes);
+    }
+
+    [Fact]
+    public async Task A_phone_draft_that_matches_too_little_is_dropped_and_the_cloud_is_used()
+    {
+        LentilFoods();
+        var cloud = new OneIdea(new RecipeIdea("Cloud soup", "x", 2, ["1 cup red lentils", "1 medium onion"], "Simmer."));
+        var draft = new DeviceRecipe("Mystery", "", 2, ["3 zorbles", "1 cup red lentils", "2 blarg"], "Mix.");
+        var r = await Assistant(null, cloud).HandleAsync(new AssistantRequest("lentil recipes", Sat, GenerateIdeas: true, DeviceRecipes: [draft]));
+        Assert.Equal("Cloud soup", Assert.Single(r.RecipeIdeas).Name);
+        Assert.Equal("Claude", r.RecipeIdeas[0].Source);
+    }
+
+    [Fact]
+    public async Task A_dropped_phone_draft_with_no_cloud_says_so()
+    {
+        var draft = new DeviceRecipe("Mystery", "", 2, ["3 zorbles", "2 blarg"], "Mix.");
+        var r = await Assistant(null).HandleAsync(new AssistantRequest("soup recipes", Sat, GenerateIdeas: true, DeviceRecipes: [draft]));
+        Assert.Empty(r.RecipeIdeas);
+        Assert.Contains("didn't match enough", r.Reply);
+    }
+
+    [Fact]
+    public void Phone_recipe_validation_caps_and_rejects_empty_drafts()
+    {
+        var long1 = new string('a', 500);
+        var many = Enumerable.Range(0, 9).Select(_ => new DeviceRecipe(long1, long1, 9999, Enumerable.Repeat(long1, 80).ToList(), long1 + long1)).ToList();
+        var v = DeviceRecipeValidator.Validate(many);
+        Assert.Equal(4, v.Count);
+        Assert.All(v, r => { Assert.Equal(100, r.Name.Length); Assert.Equal(30, r.Ingredients.Count); Assert.Equal(150, r.Ingredients[0].Length); Assert.Equal(2, r.Servings); });
+        Assert.Empty(DeviceRecipeValidator.Validate([new DeviceRecipe("", "", 2, ["1 egg", "1 cup milk"], ""), new DeviceRecipe("One line", "", 2, ["1 egg"], "")]));
+        Assert.Empty(DeviceRecipeValidator.Validate(null));
     }
 
     [Fact]
