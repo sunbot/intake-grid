@@ -36,9 +36,9 @@ API 25, all with PostgreSQL; app unit 242; browser 77; typecheck and lint clean.
   changes that `AGENTS.md` now routes through the other agent's review. Test APKs 43, 44 and 46 were published from `codex/*` branches.
   The Today preview uses SecureStore on Android only; its size limits have not been checked for iOS.
 
-**Open owner decisions:** the two-agent merge rule (proposed in `AGENTS.md`: own branches, merge after the shared gate, a reviewed
-PR only for risky areas; alternatives: PRs for everything, or direct-to-master for both); default Ask model and monthly AI cap;
-branch protection on master (require green CI).
+**Decided 2026-12-14:** every change goes through a pull request, reviewed by the other agent, merged by the owner (`AGENTS.md`);
+Ask tries the on-device model first, then Haiku, then the built-in rules. **Open owner decisions:** monthly AI cap; branch
+protection on master (require a PR and green CI).
 
 **Owner items outstanding:** create the `stable-phase3` tag at `429462b` (GitHub Releases → new tag); add the repository secret
 `NUTRIPLAN_DATABASE_URL` so the folate backfill can run; note the Render and Neon regions; phone checks on build 48 (Phase 4, nutrition
@@ -100,6 +100,7 @@ Google Play developer account, upload key and first manual upload to Internal te
 
 ## Increment log
 
+- 2026-12-14 — Rules changed to pull requests for everything (owner's decision): `AGENTS.md`, `.github/pull_request_template.md`, `CLAUDE.md` workflow line.
 - 2026-12-14 — Added root `AGENTS.md` (rules for Claude Code, Codex and Copilot), the shared gate `nutriplan/scripts/gate.sh`, and the agent handoff section above with an independent review of Codex's merged AI-usage, Today-performance and benchmark work.
 - 2026-12-13 — Set a 10.0.16 minimum for Microsoft.Bcl.Cryptography and the shared .NET runtime in the API to resolve CVE-2026-128145
   from the JWT authentication dependency chain. Verify with `dotnet package list --vulnerable --include-transitive`.

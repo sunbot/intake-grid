@@ -109,7 +109,7 @@ Check current version-specific Expo SDK 58 documentation for native APIs and use
   running the relevant tests (they get no CI on GitHub until approved, so run the suites locally, including Postgres); add
   missing safety tests on master. Leave unsafe, incomplete (WIP) or conflicting ones open and report why. Never interrupt an
   active implementation phase for one. Record merges in `docs/PRODUCT_ROADMAP.md` and `docs/DEVELOPMENT_STATUS.md`.
-- Workflow (owner's choice, 2026-11-23): commit directly to `master` once the relevant tests pass locally; no feature branches or PR approvals needed. When more than one agent is working, the root `AGENTS.md` applies as well (own branches, the shared gate `scripts/gate.sh`, a reviewed PR for risky areas). Stop and ask before destructive migrations, irreversible changes or paid services. Do not publish a release APK until required CI checks pass; use versioned immutable artifacts and protected signing keys.
+- Workflow (owner's choice, 2026-11-23): commit directly to `master` once the relevant tests pass locally; no feature branches or PR approvals needed. Superseded 2026-12-14 by the owner: **every change goes through a pull request** (own branch, the shared gate `scripts/gate.sh`, review by the other agent, merged by the owner); see the root `AGENTS.md`. Stop and ask before destructive migrations, irreversible changes or paid services. Do not publish a release APK until required CI checks pass; use versioned immutable artifacts and protected signing keys.
 - The repo's default branch is `master`: verify actual deployment and CI branch names rather than assuming `main`.
 
 ## Food database extensions
