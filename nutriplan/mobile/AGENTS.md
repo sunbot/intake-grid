@@ -41,6 +41,7 @@ Docs: https://docs.expo.dev/eas/index.md
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
 - `package.json` `overrides` pin vulnerable *indirect* dependencies that have no fixed release in the range their parents ask for
   (added 2026-12 so Dependabot security updates stop failing, which also blocked Render's "deploy when checks pass"):
-  `@grpc/grpc-js` (pulled in by `@firebase/firestore`; the app imports only `firebase/app` and `firebase/auth`, so it is never bundled) and
+  `@grpc/grpc-js` (pulled in by `@firebase/firestore`; the app imports only `firebase/app` and `firebase/auth`, so it is never bundled),
+  `css-what` under `css-select` 5 (used by `react-native-svg`, verified in `svgSelectors.test.ts`), and
   `minimatch` under `@expo/fingerprint` and `@typescript-eslint/typescript-estree`. Keep them until the parents ship fixed ranges, then remove
   each override and check that `npm audit` stays clean.
