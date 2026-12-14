@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseOnDevice, todayLine, usable, type DeviceModel } from './deviceInterpreter.ts';
+import { draftRecipesOnDevice, parseOnDevice, readRecipe, recipePrompt, todayLine, usable, wantsNewRecipes, type DeviceModel } from './deviceInterpreter.ts';
 
 const good = JSON.stringify({ intent: 'LogFood', items: [{ foodQuery: 'egg', amount: 2, unit: 'large' }], meal: null, date: null });
 const fake = (status: string, parse: () => Promise<string>): DeviceModel => ({ status: async () => status, parse });
@@ -44,4 +44,31 @@ test('recipe and nutrition intents need what they need', () => {
   assert.equal(usable({ intent: 'FindRecipes', items: [], recipeQuery: ' ' }), false);
   assert.equal(usable({ intent: 'FillGaps', items: [] }), true);
   assert.equal(usable({ intent: 'Dance', items: [{ foodQuery: 'egg' }] }), false);
+});
+
+const recipe = JSON.stringify({ name: 'Lentil soup', description: 'Warm.', servings: 4, ingredients: ['1 cup red lentils', '1 medium onion'], directions: '1. Simmer.' });
+
+test('recipe drafts: valid JSON in, one recipe per call, no nutrition asked for', async () => {
+  let calls = 0; const prompts: string[] = [];
+  const m = fake('ready', async () => recipe); m.parse = async (t) => { calls++; prompts.push(t); return recipe; };
+  const drafts = await draftRecipesOnDevice(m, 'lentil recipes', 2);
+  assert.equal(drafts.length, 2); assert.equal(calls, 2);
+  assert.match(prompts[0], /Never include calories/);
+  assert.match(prompts[1], /Do not repeat: Lentil soup/);
+});
+
+test('recipe drafts: bad, truncated, slow or unavailable output gives fewer or none (cloud takes over)', async () => {
+  assert.deepEqual(await draftRecipesOnDevice(fake('ready', async () => '{"name":"Soup","ingredients":["1 cup'), 'x', 2), []);
+  assert.deepEqual(await draftRecipesOnDevice(fake('ready', async () => JSON.stringify({ name: 'A', ingredients: ['only one'] })), 'x', 1), []);
+  assert.deepEqual(await draftRecipesOnDevice(fake('ready', () => new Promise<string>((r) => setTimeout(() => r(recipe), 300))), 'x', 1, 30), []);
+  assert.deepEqual(await draftRecipesOnDevice(fake('downloadable', async () => recipe), 'x', 1), []);
+  assert.deepEqual(await draftRecipesOnDevice(null, 'x', 1), []);
+  assert.deepEqual(await draftRecipesOnDevice(fake('ready', async () => { throw new Error('boom'); }), 'x', 1), []);
+  assert.equal(readRecipe('```json\n' + recipe + '\n```')?.servings, 4);
+  assert.ok(recipePrompt('x').includes('x'));
+});
+
+test('new-recipe wording matches the server rule', () => {
+  assert.equal(wantsNewRecipes('new christmas cookie ideas'), true);
+  assert.equal(wantsNewRecipes('my lentil recipes'), false);
 });

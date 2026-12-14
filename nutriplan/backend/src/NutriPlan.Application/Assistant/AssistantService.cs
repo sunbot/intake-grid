@@ -10,13 +10,17 @@ namespace NutriPlan.Application.Assistant;
 
 public sealed record AssistantRequest(string Text, DateOnly? Date, bool GenerateIdeas = false,
     /// <summary>What the phone's own AI understood (optional, untrusted). Validated; ignored if unusable.</summary>
-    DeviceParse? DeviceParse = null);
+    DeviceParse? DeviceParse = null,
+    /// <summary>Recipes the phone's own AI drafted (optional, untrusted). Priced from the food database like any other draft.</summary>
+    IReadOnlyList<DeviceRecipe>? DeviceRecipes = null);
 
 public sealed record RecipeIdeaDto(
     string Name, string Description, double Servings, IReadOnlyList<string> Ingredients, string Directions,
     Common.NutritionDto PerServing, double Coverage, IReadOnlyList<string> Warnings,
     /// <summary>Each line as matched (food, source, grams, nutrition, certainty), for review before saving. Nothing is saved.</summary>
-    IReadOnlyList<Recipes.IngredientDto>? Lines = null);
+    IReadOnlyList<Recipes.IngredientDto>? Lines = null,
+    /// <summary>Who drafted it: "Claude" or "Device" (the phone's own AI).</summary>
+    string Source = "Claude");
 
 /// <summary>One logged entry Ask would change or remove, and (for a change) what it would become. Nothing is saved yet.</summary>
 public sealed record EntryEditCandidateDto(Diary.DiaryEntryDto Entry, Common.ItemDto? After, string? Problem);
@@ -149,7 +153,17 @@ public sealed class AssistantService(
                     System.Text.RegularExpressions.Regex.IsMatch(request.Text, @"\b(new|generate|create|invent|suggest|ideas)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
                 var savedOnly = !wantsNew && System.Text.RegularExpressions.Regex.IsMatch(request.Text,
                     @"\b(my|saved|library)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-                if (ideaGenerator.IsAvailable && !savedOnly && (wantsNew || interpreted.RecipeCount.HasValue || saved.Count == 0))
+                var fromDevice = DeviceRecipeValidator.Validate(request.DeviceRecipes);
+                if ((ideaGenerator.IsAvailable || fromDevice.Count > 0) && !savedOnly && (wantsNew || interpreted.RecipeCount.HasValue || saved.Count == 0))
+                {
+                    // The phone's drafts come first. Each is priced from the database; one that matches too little is dropped.
+                    foreach (var idea in fromDevice)
+                    {
+                        var priced = await PriceIdeaAsync(idea, ct) with { Source = "Device" };
+                        if (priced.Coverage >= DeviceRecipeValidator.MinCoverage) ideas.Add(priced);
+                    }
+                }
+                if (ideas.Count == 0 && ideaGenerator.IsAvailable && !savedOnly && (wantsNew || interpreted.RecipeCount.HasValue || saved.Count == 0))
                 {
                     try
                     {
@@ -164,9 +178,10 @@ public sealed class AssistantService(
 
                 var reply = (saved.Count, ideas.Count) switch
                 {
+                    (0, 0) when request.DeviceRecipes is { Count: > 0 } && !ideaGenerator.IsAvailable => "The recipe drafted on this phone didn't match enough foods in the database, so it was dropped. Try again or import a recipe.",
                     (0, 0) when !ideaGenerator.IsAvailable => "No saved recipes match. Add a Claude API key to get new recipe ideas, or import from Paprika / a link.",
                     (0, 0) => "I couldn't find recipes for that.",
-                    _ => $"{(saved.Count > 0 ? $"{saved.Count} from your recipes" : "")}{(saved.Count > 0 && ideas.Count > 0 ? " and " : "")}{(ideas.Count > 0 ? $"{ideas.Count} new ideas (nutrition calculated from USDA data)" : "")}.",
+                    _ => $"{(saved.Count > 0 ? $"{saved.Count} from your recipes" : "")}{(saved.Count > 0 && ideas.Count > 0 ? " and " : "")}{(ideas.Count > 0 ? $"{ideas.Count} new ideas{(ideas.All(i => i.Source == "Device") ? " drafted on this phone" : "")} (nutrition calculated from USDA data)" : "")}.",
                 };
                 return Response(interpreted, reply, info, meal, date, saved: saved, ideas: ideas)
                     with { CanGenerateIdeas = ideaGenerator.IsAvailable && ideas.Count == 0 };

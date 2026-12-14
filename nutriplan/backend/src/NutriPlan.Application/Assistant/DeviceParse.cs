@@ -65,3 +65,33 @@ public static class DeviceParseValidator
         return t.Length > max ? t[..max] : t;
     }
 }
+
+/// <summary>A recipe the phone's own AI drafted: text only. Nutrition is never read from it.</summary>
+public sealed record DeviceRecipe(string? Name, string? Description, double? Servings, IReadOnlyList<string>? Ingredients, string? Directions);
+
+public static class DeviceRecipeValidator
+{
+    public const int MaxRecipes = 4;
+    /// <summary>A draft needs at least this share of its ingredients matched to real foods, or it is dropped.</summary>
+    public const double MinCoverage = 0.7;
+
+    public static IReadOnlyList<RecipeIdea> Validate(IReadOnlyList<DeviceRecipe>? drafts)
+    {
+        var result = new List<RecipeIdea>();
+        foreach (var d in (drafts ?? []).Take(MaxRecipes))
+        {
+            var name = Cut(d.Name, 100);
+            var lines = (d.Ingredients ?? []).Select(i => Cut(i, 150)).OfType<string>().Take(30).ToList();
+            if (name is null || lines.Count < 2) continue;
+            var servings = d.Servings is { } s && double.IsFinite(s) && s >= 1 && s <= 24 ? s : 2;
+            result.Add(new RecipeIdea(name, Cut(d.Description, 300) ?? "", servings, lines, Cut(d.Directions, 3000) ?? ""));
+        }
+        return result;
+    }
+
+    private static string? Cut(string? s, int max)
+    {
+        var t = s?.Trim();
+        return string.IsNullOrEmpty(t) ? null : t.Length > max ? t[..max] : t;
+    }
+}

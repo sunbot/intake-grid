@@ -297,7 +297,7 @@ export type FoodMatchGroup = { text: string; amount?: number | null; unit?: stri
 };
 /** Servings of one of your recipes, logged with foods in one request. */
 export type RecipeAmount = { recipeId: string; servings: number };
-export type RecipeIdea = { name: string; description: string; servings: number; ingredients: string[]; directions: string; perServing: Nutrition; coverage: number; warnings: string[];
+export type RecipeIdea = { /** Who drafted it: Claude, or Device (this phone's own AI). */ source?: 'Claude' | 'Device'; name: string; description: string; servings: number; ingredients: string[]; directions: string; perServing: Nutrition; coverage: number; warnings: string[];
   /** Each line as matched (food, source, grams, nutrition, certainty), for review before saving. Older servers omit it. */
   lines?: Ingredient[] | null };
 

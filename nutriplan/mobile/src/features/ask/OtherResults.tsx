@@ -93,7 +93,7 @@ function IdeaCard({ idea }: { idea: RecipeIdea }) {
       <AppText variant="cardTitle">{idea.name}</AppText>
       {idea.description ? <AppText variant="secondary" tone="secondary">{idea.description}</AppText> : null}
       <AppText variant="secondary" numeric>{macros(idea.perServing)}</AppText>
-      <AppText variant="caption" tone="muted">per serving · {idea.servings} servings · {Math.round(idea.coverage * 100)}% of ingredients matched (USDA data)</AppText>
+      <AppText variant="caption" tone="muted">per serving · {idea.servings} servings · {Math.round(idea.coverage * 100)}% of ingredients matched (USDA data){idea.source === 'Device' ? ' · drafted on this phone (Gemini Nano)' : ''}</AppText>
       {open ? (
         <View style={{ gap: 2, marginTop: t.space.xs }}>
           {lines.length ? lines.map((l) => {

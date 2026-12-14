@@ -41,3 +41,53 @@ export async function parseOnDevice(
     return usable(parsed) ? parsed : null;
   } catch { return null; }
 }
+
+export type DeviceRecipe = { name: string; description: string; servings: number; ingredients: string[]; directions: string };
+export const RECIPE_TIMEOUT_MS = 45000;
+
+/** One recipe per request keeps the phone's short output limit from cutting a draft off. No nutrition numbers are asked for. */
+export function recipePrompt(request: string, avoid: string[] = []) {
+  return `Write one real, cookable home recipe for this request: ${request}
+Return only one JSON object: {"name":"...","description":"one sentence","servings":4,"ingredients":["1 cup red lentils","1 medium onion, diced"],"directions":"1. ...\n2. ..."}
+Write every ingredient as "<amount> <unit> <ingredient>[, preparation]" with grams or US measures (cup, tbsp, tsp, oz, lb) or counts like "2 large eggs", one per line, named as a grocery database would. Keep directions to at most 6 short steps. Never include calories or nutrition numbers.${avoid.length ? ` Do not repeat: ${avoid.join('; ')}.` : ''}`;
+}
+
+export function readRecipe(raw: string): DeviceRecipe | null {
+  try {
+    const r = JSON.parse(raw.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, '$1'));
+    if (typeof r?.name !== 'string' || !r.name.trim() || !Array.isArray(r.ingredients)) return null;
+    const ingredients = r.ingredients.filter((i: unknown): i is string => typeof i === 'string' && i.trim().length > 0);
+    if (ingredients.length < 2 || ingredients.length !== r.ingredients.length) return null;
+    return {
+      name: r.name.trim(),
+      description: typeof r.description === 'string' ? r.description : '',
+      servings: typeof r.servings === 'number' && Number.isFinite(r.servings) && r.servings >= 1 ? r.servings : 2,
+      ingredients,
+      directions: typeof r.directions === 'string' ? r.directions : Array.isArray(r.directions) ? r.directions.join('\n') : '',
+    };
+  } catch { return null; }
+}
+
+/** Draft up to `count` recipes on the phone. Fewer (or none) is fine: the server prices them and falls back to the cloud. */
+export async function draftRecipesOnDevice(
+  model: DeviceModel | null, request: string, count = 2, timeoutMs = RECIPE_TIMEOUT_MS,
+): Promise<DeviceRecipe[]> {
+  if (!model) return [];
+  const drafts: DeviceRecipe[] = [];
+  try {
+    if ((await model.status()) !== 'ready') return [];
+    for (let i = 0; i < count; i++) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const slow = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), timeoutMs); });
+      const raw = await Promise.race([model.parse(recipePrompt(request, drafts.map((d) => d.name))), slow]);
+      clearTimeout(timer);
+      if (raw == null) break;
+      const recipe = readRecipe(raw);
+      if (recipe) drafts.push(recipe);
+    }
+  } catch { /* keep what was drafted */ }
+  return drafts;
+}
+
+/** Same wording the server uses to decide a request wants brand-new recipe ideas. */
+export const wantsNewRecipes = (text: string) => /\b(new|generate|create|invent|suggest|ideas)\b/i.test(text);

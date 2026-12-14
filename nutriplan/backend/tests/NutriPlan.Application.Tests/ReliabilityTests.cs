@@ -458,6 +458,66 @@ public class ReliabilityTests
         public Task<IReadOnlyList<RecipeIdea>> GenerateAsync(string request, int count, string? constraints, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<RecipeIdea>>([idea]);
     }
 
+    private sealed class FailIfCalled : IRecipeIdeaGenerator
+    {
+        public bool IsAvailable => true;
+        public int Calls;
+        public Task<IReadOnlyList<RecipeIdea>> GenerateAsync(string request, int count, string? constraints, CancellationToken ct = default) { Calls++; return Task.FromResult<IReadOnlyList<RecipeIdea>>([]); }
+    }
+
+    private void LentilFoods()
+    {
+        _store.AddFood("Lentils, pink or red, raw", 358, 24, 63, 2.2, portions: new FoodPortion("cup", 192));
+        _store.AddFood("Onions, raw", 40, 1.1, 9, 0.1, portions: new FoodPortion("medium", 110));
+    }
+
+    [Fact]
+    public async Task A_recipe_drafted_on_the_phone_is_priced_from_the_database_and_skips_the_cloud()
+    {
+        LentilFoods();
+        var cloud = new FailIfCalled();
+        var draft = new DeviceRecipe("Lentil soup", "Warm.", 4, ["1 cup red lentils", "1 medium onion"], "Simmer.");
+        var r = await Assistant(null, cloud).HandleAsync(new AssistantRequest("lentil recipes", Sat, GenerateIdeas: true, DeviceRecipes: [draft]));
+        var idea = Assert.Single(r.RecipeIdeas);
+        Assert.Equal("Device", idea.Source);
+        Assert.Equal(0, cloud.Calls);
+        Assert.True(idea.PerServing.Calories > 0);
+        Assert.Contains("drafted on this phone", r.Reply);
+        Assert.Empty(_store.Recipes);
+    }
+
+    [Fact]
+    public async Task A_phone_draft_that_matches_too_little_is_dropped_and_the_cloud_is_used()
+    {
+        LentilFoods();
+        var cloud = new OneIdea(new RecipeIdea("Cloud soup", "x", 2, ["1 cup red lentils", "1 medium onion"], "Simmer."));
+        var draft = new DeviceRecipe("Mystery", "", 2, ["3 zorbles", "1 cup red lentils", "2 blarg"], "Mix.");
+        var r = await Assistant(null, cloud).HandleAsync(new AssistantRequest("lentil recipes", Sat, GenerateIdeas: true, DeviceRecipes: [draft]));
+        Assert.Equal("Cloud soup", Assert.Single(r.RecipeIdeas).Name);
+        Assert.Equal("Claude", r.RecipeIdeas[0].Source);
+    }
+
+    [Fact]
+    public async Task A_dropped_phone_draft_with_no_cloud_says_so()
+    {
+        var draft = new DeviceRecipe("Mystery", "", 2, ["3 zorbles", "2 blarg"], "Mix.");
+        var r = await Assistant(null).HandleAsync(new AssistantRequest("soup recipes", Sat, GenerateIdeas: true, DeviceRecipes: [draft]));
+        Assert.Empty(r.RecipeIdeas);
+        Assert.Contains("didn't match enough", r.Reply);
+    }
+
+    [Fact]
+    public void Phone_recipe_validation_caps_and_rejects_empty_drafts()
+    {
+        var long1 = new string('a', 500);
+        var many = Enumerable.Range(0, 9).Select(_ => new DeviceRecipe(long1, long1, 9999, Enumerable.Repeat(long1, 80).ToList(), long1 + long1)).ToList();
+        var v = DeviceRecipeValidator.Validate(many);
+        Assert.Equal(4, v.Count);
+        Assert.All(v, r => { Assert.Equal(100, r.Name.Length); Assert.Equal(30, r.Ingredients.Count); Assert.Equal(150, r.Ingredients[0].Length); Assert.Equal(2, r.Servings); });
+        Assert.Empty(DeviceRecipeValidator.Validate([new DeviceRecipe("", "", 2, ["1 egg", "1 cup milk"], ""), new DeviceRecipe("One line", "", 2, ["1 egg"], "")]));
+        Assert.Empty(DeviceRecipeValidator.Validate(null));
+    }
+
     [Fact]
     public async Task A_recipe_idea_shows_each_line_as_matched_for_review_and_saves_nothing()
     {

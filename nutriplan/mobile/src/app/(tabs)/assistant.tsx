@@ -10,7 +10,7 @@ import { EntryEditsCard } from '@/features/ask/EntryEditsCard';
 import { OtherResults } from '@/features/ask/OtherResults';
 import { ReviewCard } from '@/features/ask/ReviewCard';
 import { pendingLabel } from '@/features/ask/loading';
-import { parseOnDevice } from '@/features/ask/deviceInterpreter';
+import { draftRecipesOnDevice, parseOnDevice, wantsNewRecipes } from '@/features/ask/deviceInterpreter';
 import { deviceFirstEnabled, deviceModel } from '@/features/ask/deviceNative';
 import { today } from '@/lib/format';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -40,7 +40,10 @@ export default function AskScreen() {
     try {
       // The phone's own AI goes first (Android, when ready and switched on); the server then uses Claude, then the rules.
       const deviceParse = generateIdeas || cloudOnly || !(await deviceFirstEnabled()) ? null : await parseOnDevice(deviceModel, message, today());
-      const response = await assistant.mutateAsync({ text: message, date: today(), generateIdeas, ...(deviceParse ? { deviceParse } : {}) });
+      // New recipe ideas are drafted on the phone too; the server prices them from the food database and uses Claude if they don't match.
+      const wantsIdeas = generateIdeas || (deviceParse?.intent.toLowerCase() === 'findrecipes' && wantsNewRecipes(message));
+      const deviceRecipes = cloudOnly || !wantsIdeas || !(await deviceFirstEnabled()) ? [] : await draftRecipesOnDevice(deviceModel, message);
+      const response = await assistant.mutateAsync({ text: message, date: today(), generateIdeas, ...(deviceParse ? { deviceParse } : {}), ...(deviceRecipes.length ? { deviceRecipes } : {}) });
       setTurns((prev) => prev.map((x) => (x.id === id ? { ...x, response } : x)));
     } catch (e) {
       setTurns((prev) => prev.map((x) => (x.id === id ? { ...x, error: e instanceof Error ? e.message : String(e) } : x)));
@@ -87,11 +90,11 @@ export default function AskScreen() {
               </AppCard>
             ) : null}
             {turn.response ? <Response r={turn.response} /> : null}
-            {turn.response?.interpreter === 'Device' && turn === turns[turns.length - 1] ? (
+            {(turn.response?.interpreter === 'Device' || turn.response?.recipeIdeas.some((i) => i.source === 'Device')) && turn === turns[turns.length - 1] ? (
               <SecondaryButton label="Not right? Try again with cloud AI" disabled={assistant.isPending}
                 onPress={() => ask(turn.id, turn.text, turn.generateIdeas, true)} />
             ) : null}
-            {turn.response?.canGenerateIdeas && turn === turns[turns.length - 1] ? (
+            {(turn.response?.canGenerateIdeas || (deviceModel && turn.response?.intent === 'FindRecipes' && !turn.response.recipeIdeas.length)) && turn === turns[turns.length - 1] ? (
               <SecondaryButton label="Generate 2 new ideas" disabled={assistant.isPending}
                 onPress={() => send(turn.text, true)} />
             ) : null}
