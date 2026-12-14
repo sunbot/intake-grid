@@ -231,7 +231,7 @@ licence, stays out without approval). Restaurant items are for logging and plann
 - ✅ Preserve authorization, validation, idempotency, and undo.
 - ✅ Keep AI costs low; deterministic logic where practical (rule-based interpreter first).
 - ✅ Partial selection and adding foods in Ask review (#61).
-- 🟡 Ask tries the phone's own AI first (Gemini Nano on supported Android phones), then Claude Haiku, then the built-in rules (owner decision 2026-12-14). Implemented on a PR; needs a check on a supported phone, and Nano's accuracy on the 150-message benchmark.
+- 🟡 Ask tries the phone's own AI first (Gemini Nano on supported Android phones), then Claude Haiku, then the built-in rules (owner decision 2026-12-14). New recipe ideas are drafted on the phone first too (priced from the database, dropped if under 70% matched, then Claude). Implemented on PRs; needs a check on a supported phone, and Nano's accuracy on the 150-message benchmark.
 
 ## Phase 6 — UX Improvements and Bug Fixes · Medium (quick fixes earlier) · In Progress
 
