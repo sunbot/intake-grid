@@ -79,7 +79,7 @@ Counted from the same files production downloads:
 
 - **Single-food plant records are mostly in clear categories.** SR Legacy food categories include Vegetables and Vegetable Products (814 foods), Fruits and Fruit Juices (355), Legumes and Legume Products (290), Nut and Seed Products (137), Cereal Grains and Pasta (181), Spices and Herbs (63): **1,840 foods** that a reviewer can check row by row. That is feasible for a person to review.
 - **Survey (FNDDS) dishes, about 40% of the foods, have ingredient lists.** 5,431 of the 5,432 survey foods list their ingredients (median 3 per dish, up to 20), each with a USDA SR code and gram weight. **14,079 of the 18,584 ingredient rows (76%) point to an SR Legacy food that the app already has.** So a mixed dish such as "chicken stir-fry" can be counted through its ingredients, not skipped. The importer does not read these ingredient files today; reading them is an additive import (not run here).
-- **The remaining 24% of ingredient rows** (4,505 rows) point to codes that are not SR Legacy foods in the app and need a separate decision (for example drop and report as unclassified).
+- **The remaining 24% of ingredient rows** (4,505 rows) point to other survey foods (4,214: counted through their own lists), Foundation foods (74), nutrients added as ingredients (208: not foods) or nothing linkable (9: unclassified). Updated 2026-12-15 when the mapping was built.
 - **Branded products and restaurant items** have no ingredient lists in our data; they stay unclassified (rule 2.12).
 - Not yet measured: how many of the 1,840 are single plants versus mixed or processed items (for example "Snacks, vegetable chips") that need a rule rather than a category.
 
@@ -120,6 +120,8 @@ Proposed classification method: a deterministic draft mapping generated from USD
 8. Who reviews the 1,840-row draft classification, and how disputes are settled.
 
 ## 9. What I recommend building next (after your answers)
+
+Update 2026-12-15: items 2 and 3 are built (draft, see `MAPPING_REVIEW.md` and `RELEASE_GATE.md`); item 1 still needs a reader with access.
 
 1. Read the American Gut method and the Guidelines appendix once a reader with access can paste or fetch them, and record the exact counting rules they use.
 2. A draft `PlantType` list and food-to-plant mapping for the 1,840 single-food records, as a CSV for the reviewer.

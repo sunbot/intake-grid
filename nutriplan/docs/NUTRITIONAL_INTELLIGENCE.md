@@ -126,6 +126,15 @@ Do not build a composite "bioactive score". There is no defensible weighting for
 
 ## 8. Implementation log
 
+- 2026-12-15: **Built out to the Phase 7 gate** (owner's approval to complete the plan). Draft plant mapping
+  (`scripts/nutritional-intelligence/build_reference.py`, summary for the reviewer in `nutritional-intelligence/MAPPING_REVIEW.md`),
+  plant-diversity counter, week service and `GET /api/insights/intelligence`, embedded reference validated on load, app screen
+  "Plant variety & omega-3" (draft label, minimum wording, no targets). An independent script (`reference_check.py`) recomputes a
+  sample week from USDA's raw files and a backend test requires the service to match it. While building it, found and fixed that
+  the first generator dropped 24% of survey ingredient rows (survey-coded and Foundation-coded ingredients), which would have
+  made dishes look fully classified. Found that ALA is absent for 4,977 SR foods (only total 18:3 reported): left as unknown, a
+  reviewer decision. Release gate report: `nutritional-intelligence/RELEASE_GATE.md`. **STOP: awaiting the owner's decision.**
+  Not done: phone check, reviewer, food-group servings, any targets.
 - 2026-12-15: Food-group and plant-diversity counting rules drafted for review (`docs/nutritional-intelligence/COUNTING_RULES.md`). Not approved. The two primary sources it leans on (the American Gut paper's plant-counting method and the Dietary Guidelines food-group appendix) could **not** be read from this environment, so the rules are my design and say so; 8 decisions are listed for the reviewer. Verified from the imported USDA files: 1,840 single-food plant records in clear categories, and 5,431 of 5,432 survey dishes have ingredient lists, 76% of whose rows map to SR Legacy foods the app has.
 - 2026-12-15: Unknown-versus-zero value model built and tested (see 4.2). 21 tests: hand-computed references (120 mg/100 g gives 60, 90, 180 mg for 50, 75, 150 g; salmon EPA and DHA from the USDA values read on 2026-12-14), exact unit conversions, and seeded property tests (doubling, splitting, ordering, equivalent units, monotonic lower bound, unknown never becomes zero). One deliberate break (counting unknown mass as covered) made 3 tests fail, so they do catch that fault. Not done: independent reference script, a reviewer's check of the rules above, CI rule that blocks on invalid reference records (no reference data exists yet).
 - 2026-12-15: Marker coverage measured across the USDA files the app imports (`docs/audit/marker_coverage_2026-12-15.md`, `scripts/audit/marker_coverage.py`). Headline: Survey dishes (about 40% of foods) carry none of the markers; EPA/DHA/ALA are the only set with real coverage; flavonoids, anthocyanins and EGCG have no values in any imported file. Not measured: production database contents, branded products, what people actually eat.

@@ -13,7 +13,7 @@ API 25, all with PostgreSQL; app unit 242; browser 77; typecheck and lint clean.
 
 | Agent | Branch | Areas / files | Since |
 |---|---|---|---|
-| Claude | `feature/nutritional-intelligence-engine` | New `Domain/Intelligence/`, marker reference data, `docs/NUTRITIONAL_INTELLIGENCE.md`; later the USDA importer (marker nutrients) | 2026-12-14 |
+| Claude | `feature/nutritional-intelligence-engine` (PR #107, awaiting owner decision at the Phase 7 gate) | `Domain/Intelligence/`, `Application/Intelligence/`, `Infrastructure/Reference/` (embedded data), `GET /api/insights/intelligence`, app `intelligence.tsx`, `docs/nutritional-intelligence/`. No migration, no importer change | 2026-12-14 |
 
 **Independent review of Codex's merged work** (2026-12-14, Claude; code read, suites run, nothing deployed or device-tested):
 - Sound: AI metering (`AiMeter`, table `ai_usage`: month/feature/model totals only, no account ids, prompts or results; additive migration
