@@ -124,4 +124,5 @@ Do not build a composite "bioactive score". There is no defensible weighting for
 
 ## 8. Implementation log
 
+- 2026-12-15: Marker coverage measured across the USDA files the app imports (`docs/audit/marker_coverage_2026-12-15.md`, `scripts/audit/marker_coverage.py`). Headline: Survey dishes (about 40% of foods) carry none of the markers; EPA/DHA/ALA are the only set with real coverage; flavonoids, anthocyanins and EGCG have no values in any imported file. Not measured: production database contents, branded products, what people actually eat.
 - 2026-12-14: Repository assessed. Branch created from master `dd713d8`. Probed USDA FoodData Central for ten foods. Wrote this document. Nothing implemented. Not verified: marker coverage across the app's own foods; every evidence statement in section 3 other than the nutrient-id and value findings of section 2.
