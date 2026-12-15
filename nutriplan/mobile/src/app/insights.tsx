@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useDay, useHeatmap } from '@/api/hooks';
 import type { Day, Heatmap } from '@/api/types';
 import { AppCard, AppText, EmptyState, FilterChip, PrimaryButton, SecondaryButton, SegmentedControl, Skeleton } from '@/components/ds';
-import { Grid3x3, Sparkles } from '@/components/ds/icons';
+import { Grid3x3, Leaf, Sparkles } from '@/components/ds/icons';
 import { HeatmapLegend, HeatmapView } from '@/features/insights/HeatmapView';
 import { NutrientBar } from '@/features/insights/NutrientBar';
 import { NutrientSummary } from '@/features/insights/NutrientSummary';
@@ -49,6 +49,7 @@ export default function InsightsScreen() {
         ? <Overview heat={h} period={period} setPeriod={setChosen} today={today} weekDays={weekDays} day={day.data} dayLoading={period !== 'week' && day.isLoading} />
         : <HeatmapTab heat={h} today={today} selected={period === 'week' ? null : period} onSelectDay={(d) => { setChosen(d); setView('overview'); }} />}
       <SecondaryButton label="Fill today’s gaps" icon={Sparkles} onPress={() => router.push({ pathname: '/gaps', params: { date: today } })} fullWidth />
+      <SecondaryButton label="Plant variety & omega-3" icon={Leaf} onPress={() => router.push({ pathname: '/intelligence', params: { date: today } })} fullWidth />
     </ScrollView>
   );
 }

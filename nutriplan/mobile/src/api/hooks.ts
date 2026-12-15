@@ -19,6 +19,7 @@ export const keys = {
   pantry: ['pantry'] as const,
   cookable: ['cookable'] as const,
   heatmap: (date: string) => ['heatmap', date] as const,
+  intelligence: (date: string) => ['intelligence', date] as const,
   targets: ['targets'] as const,
   rebalance: (date: string) => ['rebalance', date] as const,
 };
@@ -341,6 +342,9 @@ export function useGroceryExclusions() {
 
 // ── Insights, targets, assistant ──────────────────────────────────────
 export const useHeatmap = (date: string) => useQuery({ queryKey: keys.heatmap(date), queryFn: ({ signal }) => get<T.Heatmap>(`/insights/heatmap?${q({ date, today: today() })}`, signal) });
+
+/** Plant variety and omega-3 over the 7 days ending `date` (draft, not reviewed by a nutrition professional). */
+export const useIntelligence = (date: string) => useQuery({ queryKey: keys.intelligence(date), queryFn: ({ signal }) => get<T.IntelligenceWeek>(`/insights/intelligence?${q({ date, today: today() })}`, signal) });
 
 export const useTargets = (enabled = true) => useQuery({ enabled, staleTime: 5 * 60_000, queryKey: keys.targets, queryFn: ({ signal }) => get<T.Targets>('/targets', signal) });
 

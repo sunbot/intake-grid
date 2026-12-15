@@ -332,3 +332,20 @@ export type AccessState = 'Active' | 'NotInvited' | 'Revoked' | 'EmailNotVerifie
 export type Account = { id: string; displayName: string; email: string | null; role: 'Owner' | 'Member'; isActive: boolean; createdAt: string; lastLoginAt: string | null };
 export type Session = { state: AccessState; message: string; user: Account | null; subject: string };
 export type Invitation = { id: string; createdAt: string; expiresAt: string; accepted: boolean; revoked: boolean };
+
+// ── Nutritional intelligence (draft; docs/NUTRITIONAL_INTELLIGENCE.md) ─────────────────────────────
+export type CountedPlant = { id: string; name: string; category: string; from: string[]; days: string[] };
+export type MarkerWarning = { code: string; message: string; grams: number };
+/** One marker over the window. Amounts are USDA's own values; shares are of the weighed grams. */
+export type MarkerSummary = {
+  id: string; name: string; unit: string;
+  measured: number; estimated: number; imputed: number; lowerBound: number;
+  coverage: number | null; lowConfidenceShare: number | null; unknownShare: number | null; weighedGrams: number;
+  warnings: MarkerWarning[]; sources: string[];
+};
+export type IntelligenceWeek = {
+  from: string; to: string; status: string; rulesVersion: string; datasets: Record<string, string>;
+  plantCount: number; isMinimum: boolean; plants: CountedPlant[]; fungiAndAlgae: CountedPlant[];
+  byCategory: Record<string, number>; unclassified: string[]; belowThreshold: string[]; daysLogged: number;
+  markers: MarkerSummary[]; notWeighed: string[];
+};

@@ -10,12 +10,12 @@ import { NUTRITION_KEYS } from './invalidation.ts';
 const hooks = readFileSync(new URL('./hooks.ts', import.meta.url), 'utf8');
 
 test('every nutrition-summarising query family is invalidated together', () => {
-  for (const key of ['day', 'week', 'quickLog', 'gaps', 'heatmap', 'grocery', 'rebalance']) assert.ok(NUTRITION_KEYS.includes(key as never), key);
+  for (const key of ['day', 'week', 'quickLog', 'gaps', 'heatmap', 'intelligence', 'grocery', 'rebalance']) assert.ok(NUTRITION_KEYS.includes(key as never), key);
 });
 
 test('each query key used for those families is in the invalidation list', () => {
   const used = [...hooks.matchAll(/queryKey: keys\.(\w+)\(/g)].map((m) => m[1]);
-  for (const family of ['day', 'week', 'quickLog', 'gaps', 'heatmap', 'grocery', 'rebalance']) assert.ok(used.includes(family) || family === 'rebalance', family);
+  for (const family of ['day', 'week', 'quickLog', 'gaps', 'heatmap', 'intelligence', 'grocery', 'rebalance']) assert.ok(used.includes(family) || family === 'rebalance', family);
   for (const family of ['day', 'week']) assert.ok(NUTRITION_KEYS.includes(family as never));
 });
 
