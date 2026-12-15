@@ -1,0 +1,22 @@
+{
+  "rules_version": "draft-1 (2026-12-15)",
+  "datasets": {
+    "foundation": "FoodData_Central_foundation_food_csv_2026-04-30",
+    "sr_legacy": "FoodData_Central_sr_legacy_food_csv_2018-04",
+    "survey": "FoodData_Central_survey_food_csv_2024-10-31"
+  },
+  "status": "DRAFT - not reviewed by a qualified nutrition professional",
+  "rows": {
+    "food_plants": 2141,
+    "plant_types": 355,
+    "dish_ingredients": 14079,
+    "markers": 30037
+  },
+  "decisions": {
+    "count": 1590,
+    "fungus_algae": 52,
+    "mixed": 70,
+    "not_counted": 355,
+    "review": 74
+  }
+}
