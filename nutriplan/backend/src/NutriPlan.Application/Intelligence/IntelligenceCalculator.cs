@@ -47,27 +47,60 @@ public sealed class IntelligenceCalculator(
 
     private sealed record Leaf(string Name, Food? Food, decimal? Grams);
 
-    public EntryAnalysis Analyse(DateOnly date, ItemSnapshot item)
+    /// <summary>Largest gram amount taken as a real portion (one tonne). Anything larger is reported as not usable.</summary>
+    public const decimal MaxGrams = 1_000_000m;
+
+    /// <summary>
+    /// Most recipe lines and dish ingredients followed for one diary entry. Nested recipes can repeat a sub-recipe many times
+    /// (5 uses per level over 9 levels is about 2 million lines); past this budget the rest is reported as unresolved.
+    /// </summary>
+    public const int MaxWorkPerEntry = 5_000;
+
+    private int _work;
+    private bool _overBudget;
+    private CancellationToken _ct;
+
+    public EntryAnalysis Analyse(DateOnly date, ItemSnapshot item, CancellationToken ct = default)
     {
+        _ct = ct;
+        try { return AnalyseChecked(date, item); }
+        catch (OverflowException)
+        {
+            // Arithmetic beyond decimal's range somewhere in this entry: report the entry, keep the rest of the week.
+            var name = $"{item.Name} (amount not usable)";
+            return new EntryAnalysis([Unclassified(date, item.Name)],
+                Markers.ToDictionary(m => m.Id, _ => (IReadOnlyList<Contribution>)[]), [name]);
+        }
+    }
+
+    private EntryAnalysis AnalyseChecked(DateOnly date, ItemSnapshot item)
+    {
+        _work = 0;
+        _overBudget = false;
         var leaves = new List<Leaf>();
+        var unusable = new List<string>();
         switch (item.Kind)
         {
             case ItemKind.Food:
                 var food = item.FoodId is { } fid ? foods.GetValueOrDefault(fid) : null;
-                leaves.Add(new Leaf(item.Name, food, ToGrams(item.Grams)));
+                leaves.Add(new Leaf(item.Name, food, Amount(item.Grams, item.Name, unusable)));
                 break;
             case ItemKind.Recipe when item.RecipeId is { } rid && recipes.TryGetValue(rid, out var recipe) && recipe.Servings > 0:
-                decimal? fraction = item.RecipeServings is { } s and > 0 ? (decimal)s / (decimal)recipe.Servings : null;
-                Expand(recipe, item.Name, fraction, 0, leaves);
+                decimal? fraction = null;
+                if (item.RecipeServings is { } s && s > 0)
+                    fraction = ToDecimal(s) is { } servings && ToDecimal(recipe.Servings) is { } yields && yields > 0 ? servings / yields : null;
+                if (item.RecipeServings is > 0 && fraction is null) unusable.Add($"{item.Name} (amount not usable)");
+                Expand(recipe, item.Name, fraction, 0, leaves, unusable);
                 break;
             default:
-                leaves.Add(new Leaf(item.Name, null, ToGrams(item.Grams)));
+                leaves.Add(new Leaf(item.Name, null, Amount(item.Grams, item.Name, unusable)));
                 break;
         }
+        if (_overBudget) leaves.Add(new Leaf($"{item.Name} (too many nested ingredients to follow)", null, null));
 
         var plantLines = new List<DiaryPlantLine>();
         var contributions = Markers.ToDictionary(m => m.Id, _ => new List<Contribution>());
-        var notWeighed = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        var notWeighed = new SortedSet<string>(unusable, StringComparer.OrdinalIgnoreCase);
         foreach (var leaf in leaves)
         {
             plantLines.AddRange(PlantLines(date, leaf));
@@ -78,31 +111,71 @@ public sealed class IntelligenceCalculator(
                 var value = fdc is null ? MarkerValue.Unknown : reference.Marker(fdc, m.Id);
                 contributions[m.Id].Add(MarkerCalculator.Contribute(value, g));
             }
-            if (leaf.Grams is null) notWeighed.Add(leaf.Name);
+            if (leaf.Grams is null && !unusable.Any(u => u.StartsWith(leaf.Name + " (", StringComparison.OrdinalIgnoreCase))) notWeighed.Add(leaf.Name);
         }
         return new EntryAnalysis(plantLines,
             contributions.ToDictionary(kv => kv.Key, kv => (IReadOnlyList<Contribution>)kv.Value), notWeighed.ToList());
     }
 
-    private void Expand(Recipe recipe, string path, decimal? fraction, int depth, List<Leaf> leaves)
+    /// <summary>Counts one unit of work; false once the entry's budget is spent. Also honours cancellation.</summary>
+    private bool Step()
+    {
+        if (++_work % 256 == 0) _ct.ThrowIfCancellationRequested();
+        if (_work <= MaxWorkPerEntry) return true;
+        _overBudget = true;
+        return false;
+    }
+
+    private void Expand(Recipe recipe, string path, decimal? fraction, int depth, List<Leaf> leaves, List<string> unusable)
     {
         if (depth >= MaxRecipeDepth) { leaves.Add(new Leaf(path, null, null)); return; }
+        var before = leaves.Count;
+        var anyCounted = false;
         foreach (var line in recipe.Ingredients)
         {
-            if (line.Status == IngredientMatchStatus.Ignored) continue;
+            if (line.Status == IngredientMatchStatus.Ignored) continue;     // a deliberate exclusion ("salt to taste", water)
+            if (!Step()) return;
+            anyCounted = true;
             var name = $"{path}: {(line.IsRecipe ? line.RecipeName : line.FoodName) ?? line.FoodText}";
             if (!line.CountsTowardNutrition) { leaves.Add(new Leaf(name, null, null)); continue; }
             if (line.IsRecipe)
             {
                 if (!recipes.TryGetValue(line.RecipeId!.Value, out var sub) || sub.Servings <= 0) { leaves.Add(new Leaf(name, null, null)); continue; }
-                decimal? subFraction = fraction is { } f ? f * (decimal)line.Servings!.Value / (decimal)sub.Servings : null;
-                Expand(sub, name, subFraction, depth + 1, leaves);
+                decimal? subFraction = null;
+                if (fraction is { } f)
+                {
+                    subFraction = ToDecimal(line.Servings!.Value) is { } used && ToDecimal(sub.Servings) is { } yields && yields > 0 ? f * used / yields : null;
+                    if (subFraction is null) { unusable.Add($"{name} (amount not usable)"); leaves.Add(new Leaf(name, null, null)); continue; }
+                }
+                Expand(sub, name, subFraction, depth + 1, leaves, unusable);
+                if (_overBudget) return;
                 continue;
             }
             var food = foods.GetValueOrDefault(line.FoodId!.Value);
-            leaves.Add(new Leaf(name, food, fraction is { } fr && ToGrams(line.Grams) is { } lg ? lg * fr : null));
+            decimal? grams = null;
+            if (fraction is { } fr && Amount(line.Grams, name, unusable) is { } lg)
+            {
+                grams = lg * fr;
+                if (grams > MaxGrams || (grams == 0 && lg > 0 && fr > 0)) { unusable.Add($"{name} (amount not usable)"); grams = null; }
+            }
+            leaves.Add(new Leaf(name, food, grams));
         }
+        // Nothing to count (no lines, or only deliberately excluded ones): unresolved, never "no plants".
+        if (!anyCounted || leaves.Count == before) leaves.Add(new Leaf($"{path} (no ingredients to count)", null, null));
     }
+
+    /// <summary>A gram amount as decimal, or null (and named as not usable) when it can't stand for a real portion.</summary>
+    private static decimal? Amount(double? grams, string name, List<string> unusable)
+    {
+        if (grams is not { } g) return null;
+        var d = ToDecimal(g);
+        if (d is null || d > MaxGrams || (d == 0 && g > 0)) { unusable.Add($"{name} (amount not usable)"); return null; }
+        return d;
+    }
+
+    /// <summary>Exact conversion guarded against NaN, infinities, negatives and values outside decimal's range.</summary>
+    private static decimal? ToDecimal(double v) =>
+        double.IsFinite(v) && v >= 0 && v < 7.9e27 ? Math.Round((decimal)v, 6) : null;
 
     private IEnumerable<DiaryPlantLine> PlantLines(DateOnly date, Leaf leaf)
     {
@@ -135,6 +208,7 @@ public sealed class IntelligenceCalculator(
         if (depth >= MaxRecipeDepth || ingredients.Count == 0 || total <= 0) return false;
         foreach (var ing in ingredients)
         {
+            if (!Step()) { partly = true; return true; }
             decimal? share = grams is { } g ? ing.Grams * g / total : null;
             if (ing.SurveyFdcId is { } sub)
             {
@@ -167,6 +241,4 @@ public sealed class IntelligenceCalculator(
 
     private static DiaryPlantLine Unclassified(DateOnly date, string name) => new(date, name, ClassificationStatus.Unclassified, []);
 
-    private static decimal? ToGrams(double? grams) =>
-        grams is { } g && double.IsFinite(g) && g >= 0 ? Math.Round((decimal)g, 4) : null;
 }

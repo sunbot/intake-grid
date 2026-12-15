@@ -51,12 +51,46 @@ Of the counted rows, 1,373 are high confidence, 270 medium, 2 low.
   plant foods is a judgement (18:3 also includes GLA) that I did not make. **Decision for the reviewer.**
 - **Survey dishes carry no marker values** in the reference: their EPA/DHA/ALA are shown as unknown, never estimated from
   ingredients, because cooking and yield factors would be assumptions.
-- USDA's own derivations are kept: "Measured" (lab), "Estimated" (USDA calculation; added to the total and labelled),
-  "Imputed" (copied from a similar food; shown apart, never added), "Assumed zero" (labelled).
+- USDA's own derivation codes decide each value's state, through an explicit table of all 64 codes in
+  `build_reference.py` (`DERIVATION_STATE`), classified from USDA's own descriptions; a code not in the table stops the build:
+  - **Measured** (lab analysis of this food): A, AI, JA, MA. A zero from these is a measured zero.
+  - **Estimated** (USDA calculated it: from components, regression, formulation, recipe, label or standard): AR, AS, DA, PAE,
+    PAK, BD, NC, NP, NR, FL\*, JO, MC, ML, S, LC\*, R\*. Added to the total and labelled.
+  - **Imputed** (borrowed from another or similar food): BF\*, BNA, CA\*, DI, O, PIE, PIK, T. Shown apart, never added.
+  - **Assumed zero**: Z. Labelled, never counted as known.
+  - **Unspecified** (PR #107 review, blocker 2): USDA gave **no** derivation code. These were "Estimated" in the first draft,
+    which overstated them. They are kept for audit, shown apart ("listed by USDA without saying how it was obtained"), and
+    never added to a total or counted as coverage. Examples: FDC 167541 (EPA/DHA 0) and FDC 167694 (DHA 0.021 g).
+- Marker states after the fix (30,037 values): Measured 4,254 (was 5,562), measured zero 2,328 (was 2,736), Estimated 7,184
+  (was 9,397), Unspecified 3,929 (was 0; 3,918 of them omega-3), Imputed 5,486 and Assumed zero 6,856 (unchanged). Moves:
+  Estimated → Unspecified 3,929; Measured → Estimated 1,308 and measured zero → Estimated 408 (codes such as AR, PAE and PAK
+  are calculations, not lab analyses). `manifest.json` records these counts and a SHA-256 of each file; the loader refuses a
+  file whose row count or checksum doesn't match.
+
+## Plant categories (owner decision, PR #107 review)
+
+A plant type has one category. Four types appeared in USDA rows with two categories; `CANONICAL_CATEGORY` in the builder
+settles them: **cilantro → herb, parsley → herb, winged bean → legume, chia seed → seed** (affects FDC 169997, 170070, 170416,
+170478, 170486 and 2710819). Any other clash stops the build, and the loader refuses a `food_plants.csv` row whose category
+differs from its type's. This changes which category row a plant is listed under, never whether it counts.
 
 ## How to review
 
 Open `food_plants.csv` in a spreadsheet, filter `confidence` = medium/low and `decision` = review/mixed first. Change a rule
 in `build_reference.py`, not a row by hand, then run it (usage at the top of the script) and
 `python3 -I scripts/nutritional-intelligence/reference_check.py …` to refresh the cross-check fixture. Backend tests validate
-the files (unknown plant types, bad states, duplicates) and fail CI on any malformed row.
+the files (unknown plant types, bad states, duplicates, row counts, checksums, category agreement) and fail CI on any malformed
+row. Both scripts take the USDA release folder or its single subfolder holding `food.csv`; anything else stops them
+(`test_folders.py`). Running the builder twice gives byte-identical files.
+
+## What the independent check covers (`reference_check.py`)
+
+It recomputes a sample week without the builder's code: marker states from USDA's derivation **descriptions** (keywords, not the
+builder's code table), dish ingredients from USDA's raw `input_food.csv`, and its own recipe expansion. Only `food_plants.csv`
+and `plant_types.csv` (the policy under review) are shared. The week covers: a reliable value plus an imputed food (EPA 732.7 mg
+lower bound, never rounded up), assumed-zero, imputed-zero and unspecified values, a small amount (10 g of FDC 167527), an
+unweighed entry, a survey dish missing an ingredient link, dish 2706749 (an unclassified relish before celery: finding 6), dish
+2708384 (oats through a dish), a recipe used at 1.5 servings that uses half a serving of another, a recipe with an unmatched line
+before valid ones, an empty recipe, and entries one day before and after the window (excluded). It compares per-plant grams
+before aggregation, days, lists, and every marker field including status. Not covered: Foundation-only derivation codes beyond
+A/AS, branded foods (the service has its own tests), and fan-out limits (unit tests).

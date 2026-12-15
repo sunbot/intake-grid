@@ -25,6 +25,11 @@ if [ $rc -ne 0 ] || echo "$out" | grep -q "Failed!"; then
   fail "backend (build + tests)"
 fi
 
+# Reference-builder scripts (folder selection, finding 13). Python 3 only, no packages.
+py=$(python3 -m unittest discover -s "$root/scripts/nutritional-intelligence" -p 'test_*.py' 2>&1) \
+  || { echo "$py" | tail -20; fail "reference script tests"; }
+echo "reference scripts: $(echo "$py" | grep -E '^Ran ')"
+
 cd "$root/mobile"
 [ -d node_modules ] || npm ci >/dev/null 2>&1 || fail "npm ci"
 npx tsc --noEmit || fail "typecheck"

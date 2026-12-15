@@ -4,7 +4,8 @@
 
 ## Recommendation
 
-**Release to the current invite-only group as a labelled draft, or hold for a reviewer: your call.** It is safe in the sense
+**Release to the current invite-only group as a labelled draft, or hold for a reviewer: your call.** The owner tabled the
+expert nutrition review on 2026-12-15 (no reviewer available); the code review findings of PR #107 were fixed first (see below). It is safe in the sense
 that matters most here: every number is USDA's own value or a count, unknowns are shown as unknown, and the screen makes no
 health claims and sets no targets. It is **not** reviewed science: the plant mapping is my rule-based draft, and two primary
 sources behind the counting rules could not be read from this environment. Opening the app beyond the current group should wait
@@ -40,6 +41,16 @@ image and is loaded once on first use.
 Not verified: on an Android phone; against production data (no access from here); Postgres integration tests were skipped
 locally (no `NUTRIPLAN_TEST_DB`), though nothing in this change touches the database.
 
+## Code review fixes (PR #107, 2026-12-15)
+
+All 13 findings of the code review were addressed on `fix/pr107-review`: marker status (nothing logged / unknown / partial /
+complete) decided on the server from exact grams; values with no USDA derivation no longer "Estimated"; empty recipes stay
+visible; rounding never hides a gap or a value, and minimums round down; the loader checks row counts and checksums; the
+independent check was rewritten and widened; recursive work is bounded; unusable amounts are named and the rest of the week
+kept; the plant view refreshes after recipe edits; plant categories settled; unclassified counts described as distinct foods;
+folder selection in the scripts is deterministic. The endpoint is unchanged and older apps keep working (new fields are added,
+none removed).
+
 ## Known limits users will see
 
 1. Foods you entered yourself, branded foods and restaurant items can't be checked for plants: the count then says "at least".
@@ -48,10 +59,14 @@ locally (no `NUTRIPLAN_TEST_DB`), though nothing in this change touches the data
 4. ALA is missing for many SR foods (walnuts included) because USDA reports only total 18:3 for them; ALA totals are often
    "at least" a small number. See MAPPING_REVIEW.md.
 5. Entries without a gram weight (drinks by volume, restaurant items) are listed as "not included" in the omega-3 totals.
+6. 3,929 USDA values (3,918 omega-3) have no stated derivation; they are shown apart and never added, so more totals read
+   "Not known" or "at least" than in the first draft.
+7. A recipe graph larger than 5,000 steps for one entry, or an amount above 1,000 kg, is listed as not usable rather than
+   counted.
 
 ## Open decisions (yours or a reviewer's)
 
-1. Release to the current group as a draft now, or wait for a reviewer.
+1. Release to the current group as a draft now, or wait for a reviewer (expert review tabled by the owner, 2026-12-15).
 2. Who reviews the science, and the 9 judgement calls in `MAPPING_REVIEW.md` (juice, refined grains, soy, fried forms,
    culinary vs botanical types, fungi apart, cereals, sauces, no minimum amount).
 3. Whether total 18:3 may stand in for ALA in plant foods.

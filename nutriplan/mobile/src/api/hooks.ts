@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { del, get, patch, post, put, q, api } from './client';
 import { normalizeGrocery } from './grocery';
-import { NUTRITION_KEYS } from './invalidation';
+import { invalidateAfterRecipeChange, NUTRITION_KEYS } from './invalidation';
 import type * as T from './types';
 import { today, type Meal } from '@/lib/format';
 
@@ -251,13 +251,13 @@ export function useSaveMealAsRecipe() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (r: { date: string; meal: Meal; name: string }) => post<T.RecipeDetail>('/recipes/from-meal', r),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['recipes'] }),
+    onSuccess: () => invalidateAfterRecipeChange(qc),
   });
 }
 
 export function useRecipeMutations() {
   const qc = useQueryClient();
-  const refresh = () => qc.invalidateQueries({ queryKey: ['recipes'] }).then(() => qc.invalidateQueries({ queryKey: ['recipe'] }));
+  const refresh = () => invalidateAfterRecipeChange(qc);
   return {
     importUrl: useMutation({ mutationFn: (url: string) => post<T.RecipeDetail>('/recipes/import/url', { url }), onSuccess: refresh }),
     importPaprika: useMutation({

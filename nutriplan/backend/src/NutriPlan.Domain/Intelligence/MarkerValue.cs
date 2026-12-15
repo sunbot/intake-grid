@@ -20,6 +20,10 @@ public enum ValueState
     AssumedZero,
     /// <summary>Copied or adjusted from a similar food; not measured on this food.</summary>
     Imputed,
+    /// <summary>
+    /// The source gives an amount but not how it was obtained. Kept for audit; never counted as measured, estimated or covered.
+    /// </summary>
+    Unspecified,
 }
 
 public enum CompositionUnit { Gram, Milligram, Microgram }
@@ -80,6 +84,10 @@ public sealed record MarkerValue
 
     public static MarkerValue Imputed(decimal per100g, CompositionUnit unit, Provenance provenance)
         => Make(ValueState.Imputed, per100g, unit, provenance);
+
+    /// <summary>An amount whose method the source doesn't state (e.g. a USDA row with no derivation code).</summary>
+    public static MarkerValue Unspecified(decimal per100g, CompositionUnit unit, Provenance provenance)
+        => Make(ValueState.Unspecified, per100g, unit, provenance);
 
     public static MarkerValue BelowDetection(CompositionUnit unit, Provenance provenance, decimal? limitPer100g = null)
     {

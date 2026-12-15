@@ -1,4 +1,4 @@
-import type { IntelligenceWeek, MarkerSummary } from '../../api/types';
+import type { IntelligenceWeek, MarkerStatus, MarkerSummary } from '../../api/types';
 
 /**
  * Words for the draft plant-variety and omega-3 view. Pure, so the honesty rules are unit-tested: a count with
@@ -24,11 +24,15 @@ export function plantHeadline(w: Pick<IntelligenceWeek, 'plantCount' | 'isMinimu
   return `${w.isMinimum ? 'At least ' : ''}${plural(w.plantCount, 'different plant', 'different plants')}`;
 }
 
-/** Plain-language reason a count is a minimum, or null when it is exact. */
+/**
+ * Plain-language reason a count is a minimum, or null when it is exact. The server lists distinct names (a food logged on
+ * three days appears once), so this counts different foods or ingredients, not log entries.
+ */
 export function minimumReason(w: Pick<IntelligenceWeek, 'unclassified' | 'isMinimum'>): string | null {
   if (!w.isMinimum) return null;
-  const n = w.unclassified.length;
-  return `${plural(n, 'logged item', 'logged items')} couldn’t be checked for plants (your own foods, branded foods, mixed foods or recipe lines without a match), so the real number may be higher.`;
+  const n = new Set(w.unclassified).size;
+  if (n === 0) return 'Some of what you logged couldn’t be checked for plants, so the real number may be higher.';
+  return `${plural(n, 'food or ingredient', 'different foods or ingredients')} couldn’t be checked for plants (your own foods, branded foods, mixed foods or recipe lines without a match), so the real number may be higher.`;
 }
 
 /** Category rows in a stable order, only those with something counted. */
@@ -36,43 +40,93 @@ export function categoryRows(byCategory: Record<string, number>): { id: string; 
   return CATEGORY_ORDER.filter((c) => (byCategory[c] ?? 0) > 0).map((c) => ({ id: c, label: categoryLabel(c), count: byCategory[c] }));
 }
 
-/** Rounds for display without inventing precision: mg as whole numbers, g to 0.1 (0.01 below 1). */
-export function amountText(value: number, unit: string): string {
-  if (unit === 'mg' || unit === 'µg') return `${Math.round(value).toLocaleString('en-US')} ${unit}`;
-  const digits = value !== 0 && Math.abs(value) < 1 ? 2 : 1;
-  return `${Number(value.toFixed(digits))} ${unit}`;
+const isMg = (unit: string) => unit === 'mg' || unit === 'µg';
+
+/** Largest number with `digits` decimals that is not above v. */
+const floorTo = (v: number, digits: number) => {
+  const f = 10 ** digits;
+  return Math.floor(v * f + 1e-9) / f;   // the epsilon absorbs binary noise such as 0.29 * 100 = 28.999…
+};
+
+/**
+ * Rounds for display without inventing precision or hiding a value: mg as whole numbers from 1 mg (one decimal below),
+ * g to 0.1 (0.01 below 1). A positive amount never shows as 0: below the last digit it reads "<0.1 mg" / "<0.01 g".
+ * With `minimum`, the amount is a lower bound, so it is rounded down (732.7 → "732 mg", never "733 mg"); a tiny positive
+ * minimum keeps its first significant digit instead ("0.00005 g").
+ */
+export function amountText(value: number, unit: string, opts: { minimum?: boolean } = {}): string {
+  if (!Number.isFinite(value) || value === 0) return `0 ${unit}`;
+  const digits = isMg(unit) ? (Math.abs(value) >= 1 ? 0 : 1) : (Math.abs(value) >= 1 ? 1 : 2);
+  const shown = opts.minimum ? floorTo(value, digits) : Number(value.toFixed(digits));
+  if (shown === 0) {
+    if (!opts.minimum) return `<${(10 ** -digits).toFixed(digits)} ${unit}`;
+    const e = Math.floor(Math.log10(value));
+    const first = Math.floor(value / 10 ** e + 1e-9) * 10 ** e;
+    return `${first.toFixed(Math.min(20, -e))} ${unit}`;   // e < 0 here: the value is below the last shown digit
+  }
+  return `${shown.toLocaleString('en-US', { maximumFractionDigits: digits })} ${unit}`;
 }
 
 /**
- * The headline amount for a marker: measured plus USDA-calculated values. "At least" when part of the weighed food had no
- * value, or when entries had no gram weight. Copied (imputed) values are shown separately, never added in.
+ * The server decides a marker's status from exact grams. Older servers didn't send it, so it is worked out here from the
+ * rounded fields, erring towards "partial"/"unknown": any low-confidence share, unknown share, coverage below 1 or entry
+ * without a gram weight means the total is not complete, and a zero total with gaps is unknown, never "at least 0".
+ */
+export function markerStatus(m: MarkerSummary, notWeighed: number): MarkerStatus {
+  if (m.status) return m.status;
+  if (m.weighedGrams === 0) return notWeighed > 0 ? 'unknown' : 'nothingLogged';
+  const gaps = (m.unknownShare ?? 0) > 0 || (m.lowConfidenceShare ?? 0) > 0 || (m.coverage ?? 0) < 1 || notWeighed > 0;
+  if (!gaps) return 'complete';
+  return m.lowerBound > 0 ? 'partial' : 'unknown';
+}
+
+/**
+ * The headline amount for a marker: measured plus USDA-calculated values. "At least" (rounded down) when part of the food
+ * had no reliable value or no gram weight; "Not known" when nothing logged has a reliable value. Copied (imputed) values
+ * and values with no stated method are shown separately, never added in.
  */
 export function markerHeadline(m: MarkerSummary, notWeighed: number): string {
-  if (m.weighedGrams === 0) return notWeighed > 0 ? 'Not known: nothing logged had a gram weight' : 'Nothing logged';
-  const partial = (m.unknownShare ?? 0) > 0 || notWeighed > 0;
-  return `${partial ? 'At least ' : ''}${amountText(m.lowerBound, m.unit)}`;
+  switch (markerStatus(m, notWeighed)) {
+    case 'nothingLogged': return 'Nothing logged';
+    case 'unknown':
+      return m.weighedGrams === 0 && (notWeighed > 0 || m.reasons?.includes('not-weighed'))
+        ? 'Not known: nothing logged had a gram weight'
+        : 'Not known: USDA has no reliable value for what you logged';
+    case 'partial':
+      return m.lowerBound > 0 ? `At least ${amountText(m.lowerBound, m.unit, { minimum: true })}` : 'Not known: only part of it has a value, and that part has none';
+    default: return amountText(m.lowerBound, m.unit);
+  }
+}
+
+/** A share as a whole percent that never claims 0% or 100% unless it is exactly that. */
+export function percentText(share: number): string {
+  if (share <= 0) return '0%';
+  if (share >= 1) return '100%';
+  if (share < 0.01) return 'less than 1%';
+  if (share > 0.99) return 'more than 99%';
+  return `${Math.round(share * 100)}%`;
 }
 
 /** What share of the weighed food had a measured or USDA-calculated value. */
 export function coverageText(m: MarkerSummary): string | null {
   if (m.coverage == null) return null;
-  const pct = Math.round(m.coverage * 100);
-  return `USDA has a measured or calculated value for ${pct}% of the weighed food.`;
+  return `USDA has a measured or calculated value for ${percentText(m.coverage)} of the weighed food.`;
 }
 
-/** Extra lines: copied values, assumed zeros, unknowns, and USDA estimates inside the headline. */
+/** Extra lines: copied values, values with no stated method, assumed zeros, unknowns, and USDA estimates inside the headline. */
 export function markerNotes(m: MarkerSummary): string[] {
   const notes: string[] = [];
   if (m.estimated > 0) notes.push(`${amountText(m.estimated, m.unit)} of that is USDA’s calculation rather than a lab measurement.`);
   if (m.imputed > 0) notes.push(`Another ${amountText(m.imputed, m.unit)} comes from values USDA copied from similar foods; not added to the total.`);
+  if ((m.unspecified ?? 0) > 0) notes.push(`Another ${amountText(m.unspecified!, m.unit)} is listed by USDA without saying how it was obtained; not added to the total.`);
   const share = (code: string) => {
     const w = m.warnings.find((x) => x.code === code);
-    return w && m.weighedGrams > 0 ? Math.round((w.grams / m.weighedGrams) * 100) : 0;
+    return w && w.grams > 0 && m.weighedGrams > 0 ? percentText(w.grams / m.weighedGrams) : null;
   };
   const assumed = share('assumed-zero');
-  if (assumed > 0) notes.push(`${assumed}% of the weighed food carries a zero USDA assumed rather than measured.`);
+  if (assumed) notes.push(`${assumed} of the weighed food carries a zero USDA assumed rather than measured.`);
   const unknown = share('unknown');
-  if (unknown > 0) notes.push(`${unknown}% of the weighed food has no value for this at all (counted as unknown, not zero).`);
+  if (unknown) notes.push(`${unknown} of the weighed food has no value for this at all (counted as unknown, not zero).`);
   return notes;
 }
 

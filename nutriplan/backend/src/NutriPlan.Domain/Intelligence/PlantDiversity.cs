@@ -32,7 +32,10 @@ public sealed record DiversityRules
 }
 
 /// <summary>A counted plant type and the entries it came from (for "why is this here?").</summary>
-public sealed record CountedPlant(PlantType Type, IReadOnlyList<string> From, IReadOnlyList<DateOnly> Days);
+/// <param name="KnownGrams">Grams of this plant over the window from portions whose amount is known.</param>
+/// <param name="SomeGramsUnknown">True when at least one portion had no known amount (KnownGrams is then a minimum).</param>
+public sealed record CountedPlant(PlantType Type, IReadOnlyList<string> From, IReadOnlyList<DateOnly> Days,
+    decimal KnownGrams = 0, bool SomeGramsUnknown = false);
 
 public sealed record DiversityResult(
     DateOnly From, DateOnly To,
@@ -62,6 +65,7 @@ public static class PlantDiversity
 
         var inWindow = lines.Where(l => l.Date >= from && l.Date <= to).ToList();
         var found = new Dictionary<string, (PlantType Type, SortedSet<string> From, SortedSet<DateOnly> Days)>();
+        var grams = new Dictionary<string, (decimal Known, bool AnyUnknown)>();
         var unclassified = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
         var below = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -83,12 +87,14 @@ public static class PlantDiversity
                 if (!found.TryGetValue(type.Id, out var f)) found[type.Id] = f = (type, new(StringComparer.OrdinalIgnoreCase), new());
                 foreach (var x in g) f.From.Add(x.Line.EntryName);
                 f.Days.Add(day.Key);
+                var sofar = grams.GetValueOrDefault(type.Id);
+                grams[type.Id] = (sofar.Known + known, sofar.AnyUnknown || anyUnknown);
             }
         }
         foreach (var t in found.Keys) below.Remove(found[t].Type.Name);
 
         var all = found.Values.OrderBy(v => v.Type.Category).ThenBy(v => v.Type.Name, StringComparer.Ordinal)
-            .Select(v => new CountedPlant(v.Type, v.From.ToList(), v.Days.ToList())).ToList();
+            .Select(v => new CountedPlant(v.Type, v.From.ToList(), v.Days.ToList(), grams[v.Type.Id].Known, grams[v.Type.Id].AnyUnknown)).ToList();
         var plants = all.Where(p => p.Type.IsPlant).ToList();
         var byCategory = plants.GroupBy(p => p.Type.Category).ToDictionary(g => g.Key, g => g.Count());
         return new DiversityResult(from, to, plants, all.Where(p => !p.Type.IsPlant).ToList(), byCategory,

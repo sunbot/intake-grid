@@ -18,5 +18,19 @@
     "mixed": 261,
     "not_counted": 356,
     "review": 74
+  },
+  "marker_states": {
+    "AssumedZero": 6856,
+    "Estimated": 7184,
+    "Imputed": 5486,
+    "Measured": 4254,
+    "MeasuredZero": 2328,
+    "Unspecified": 3929
+  },
+  "sha256": {
+    "dish_ingredients.csv": "eed4b92f917857624b095012d68a2e3341058d96275b3a980398542e7cf7b167",
+    "food_plants.csv": "b6013010714ddf5159f648186c2a150d97942f4138880e4d1f0fb078ede7ac8f",
+    "markers.csv": "0624b51347695ebfedd664c957b60fea83b8c15a4f7d969568503941f538f481",
+    "plant_types.csv": "a53c749359475ca73ad3f118792c833fc2a085c20cab0f90d99446cb67371b59"
   }
 }

@@ -126,6 +126,13 @@ Do not build a composite "bioactive score". There is no defensible weighting for
 
 ## 8. Implementation log
 
+- 2026-12-15: **PR #107 code review fixed** (13 findings, branch `fix/pr107-review`; expert nutrition review tabled by the owner).
+  New value state `Unspecified` (USDA gave no derivation: kept, never counted); explicit derivation table for all 64 codes;
+  `MarkerCompleteness` and the API's marker `status`/`reasons`/`unspecified`/`reliableGrams` and plant `grams`; empty recipes,
+  fan-out (5,000 steps per entry, cancellable), unusable amounts (NaN, negative, > 1,000 kg, below decimal precision) handled
+  and named; loader checks manifest row counts and SHA-256; plant categories settled (MAPPING_REVIEW.md); `reference_check.py`
+  rewritten (see its coverage in MAPPING_REVIEW.md); app floors minimums, never shows 0% / 100% / 0 mg for a gap or a value, and
+  refreshes after recipe edits. Phone check not done.
 - 2026-12-15: **Built out to the Phase 7 gate** (owner's approval to complete the plan). Draft plant mapping
   (`scripts/nutritional-intelligence/build_reference.py`, summary for the reviewer in `nutritional-intelligence/MAPPING_REVIEW.md`),
   plant-diversity counter, week service and `GET /api/insights/intelligence`, embedded reference validated on load, app screen

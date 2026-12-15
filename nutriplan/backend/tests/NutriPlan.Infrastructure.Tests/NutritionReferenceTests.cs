@@ -65,8 +65,67 @@ public class NutritionReferenceTests
         return Path.Combine(dir!.FullName, "src", "NutriPlan.Infrastructure", "Reference", name);
     }
 
-    private static Func<string, Stream> With(string file, string content) => name =>
-        name == file ? new MemoryStream(Encoding.UTF8.GetBytes(content)) : File.OpenRead(ReferencePath(name));
+    /// <summary>The shipped files with one replaced. Checksums are dropped from the manifest unless asked for, so each test
+    /// reaches the specific check it is about.</summary>
+    private static Func<string, Stream> With(string file, string content, bool keepChecksums = false) => name =>
+    {
+        if (name == file) return new MemoryStream(Encoding.UTF8.GetBytes(content));
+        if (name == "manifest.json" && !keepChecksums)
+        {
+            var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(ReferencePath(name)))!.AsObject();
+            json.Remove("sha256");
+            return new MemoryStream(Encoding.UTF8.GetBytes(json.ToJsonString()));
+        }
+        return File.OpenRead(ReferencePath(name));
+    };
+
+    /// <summary>The shipped dish_ingredients.csv without the oats row of dish 2708384 (weights 240, 5, 0.4 and 40 g).</summary>
+    private static string WithoutOats()
+    {
+        var lines = File.ReadAllLines(ReferencePath("dish_ingredients.csv"));
+        var oats = lines.Single(l => l.StartsWith("2708384,173904,"));
+        return string.Join("\n", lines.Where(l => l != oats)) + "\n";
+    }
+
+    [Fact]
+    public void A_dish_missing_one_ingredient_row_fails_before_its_weights_are_renormalised()
+    {
+        var byCount = Assert.Throws<InvalidDataException>(() => new EmbeddedNutritionReference(With("dish_ingredients.csv", WithoutOats())));
+        Assert.Contains("dish_ingredients.csv: 18583 rows, but manifest.json says 18584", byCount.Message);
+        var byHash = Assert.Throws<InvalidDataException>(() => new EmbeddedNutritionReference(With("dish_ingredients.csv", WithoutOats(), keepChecksums: true)));
+        Assert.Contains("dish_ingredients.csv: contents don't match manifest.json", byHash.Message);
+    }
+
+    [Theory]
+    [InlineData("plant_types.csv", "id,name,category\n")]
+    [InlineData("food_plants.csv", "fdc_id,dataset,description,usda_category,decision,plant_type,plant_name,plant_category,confidence,rule\n")]
+    [InlineData("dish_ingredients.csv", "dish_fdc_id,ingredient_fdc_id,ingredient_survey_fdc_id,grams,ingredient_usda_category,ingredient_description\n")]
+    [InlineData("markers.csv", "fdc_id,dataset,marker,amount_per_100g,unit,state,derivation\n")]
+    public void A_header_only_file_is_refused_and_named(string file, string headerOnly)
+    {
+        var e = Assert.Throws<InvalidDataException>(() => new EmbeddedNutritionReference(With(file, headerOnly)));
+        Assert.StartsWith(file, e.Message.Replace("food_plants.csv", "food_plants.csv"));
+    }
+
+    [Theory]
+    [InlineData("manifest.json")]
+    [InlineData("markers.csv")]
+    public void A_missing_resource_is_named(string file)
+    {
+        var e = Assert.Throws<InvalidDataException>(() => new EmbeddedNutritionReference(name =>
+            name == file ? throw new FileNotFoundException(name) : File.OpenRead(ReferencePath(name))));
+        Assert.Equal($"Reference file {file} is missing from the build.", e.Message);
+    }
+
+    [Fact]
+    public void The_shipped_files_match_their_checksums_and_categories_agree()
+    {
+        using var manifest = JsonDocument.Parse(File.ReadAllText(ReferencePath("manifest.json")));
+        Assert.Equal(4, manifest.RootElement.GetProperty("sha256").EnumerateObject().Count());
+        var r = Shipped.Value;                                                   // loads with checksums on
+        Assert.Equal(PlantCategory.Herb, r.Food("169997")!.Plant!.Category);    // cilantro: one category everywhere
+        Assert.Equal(PlantCategory.Legume, r.Food("170070")!.Plant!.Category);  // winged bean
+    }
 
     [Theory]
     [InlineData("plant_types.csv", "id,name,category\nkale,kale,vegetable\nkale,kale,vegetable\n", "duplicate id")]
@@ -83,6 +142,8 @@ public class NutritionReferenceTests
     [InlineData("food_plants.csv", "fdc_id,dataset,description,usda_category,decision,plant_type,plant_name,plant_category,confidence,rule\n1,SR Legacy,X,Y,fungus_algae,kale,,,high,r\n", "fungus_algae must be")]
     [InlineData("food_plants.csv", "fdc_id,dataset,description,usda_category,decision,plant_type,plant_name,plant_category,confidence,rule\n1,SR Legacy,X,Y,not_counted,kale,,,high,r\n", "must not name")]
     [InlineData("dish_ingredients.csv", "dish_fdc_id,ingredient_fdc_id,ingredient_survey_fdc_id,grams,ingredient_usda_category,ingredient_description\n1,2,3,10,,x\n", "names both")]
+    [InlineData("food_plants.csv", "fdc_id,dataset,description,usda_category,decision,plant_type,plant_name,plant_category,confidence,rule\n1,SR Legacy,X,Y,count,cilantro,cilantro,vegetable,high,r\n", "is Herb in plant_types.csv")]
+    [InlineData("markers.csv", "fdc_id,dataset,marker,amount_per_100g,unit,state,derivation\n1,SR Legacy,epa,1,g,Guessed,x\n", "does not fit")]
     [InlineData("manifest.json", "{\"rules_version\":\"x\",\"status\":\"y\",\"datasets\":{\"foundation\":\"f\"}}", "is missing")]
     public void Malformed_reference_data_is_refused(string file, string content, string message)
     {
@@ -101,6 +162,7 @@ public class IntelligenceReferenceCheckTests
     {
         public List<DiaryEntry> Diary { get; } = [];
         public List<Food> Foods { get; } = [];
+        public List<Recipe> Recipes { get; } = [];
         public DateOnly Today => today;
         public DateTimeOffset Now => new(today.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
         public Task<IReadOnlyList<DiaryEntry>> GetRangeAsync(DateOnly from, DateOnly to, CancellationToken ct = default) =>
@@ -108,7 +170,7 @@ public class IntelligenceReferenceCheckTests
         public Task<IReadOnlyDictionary<Guid, Food>> GetManyAsync(IEnumerable<Guid> ids, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyDictionary<Guid, Food>>(Foods.Where(f => ids.Contains(f.Id)).ToDictionary(f => f.Id));
         Task<IReadOnlyDictionary<Guid, Recipe>> IRecipeRepository.GetManyAsync(IEnumerable<Guid> ids, CancellationToken ct) =>
-            Task.FromResult<IReadOnlyDictionary<Guid, Recipe>>(new Dictionary<Guid, Recipe>());
+            Task.FromResult<IReadOnlyDictionary<Guid, Recipe>>(Recipes.Where(r => ids.Contains(r.Id)).ToDictionary(r => r.Id));
         public Task<DiaryEntry?> GetAsync(Guid id, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<IReadOnlySet<Guid>> GetLinkedPlanEntryIdsAsync(IReadOnlyCollection<Guid> planEntryIds, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<FrequentItem>> GetFrequentItemsAsync(int days, int limit, CancellationToken ct = default) => throw new NotSupportedException();
@@ -131,26 +193,80 @@ public class IntelligenceReferenceCheckTests
     public async Task The_service_matches_the_independent_python_computation()
     {
         using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "intelligence_reference_check.json")));
-        var store = new Store(new DateOnly(2026, 12, 15));
-        foreach (var e in doc.RootElement.GetProperty("diary").EnumerateArray())
+        var root = doc.RootElement;
+        var end = DateOnly.Parse(root.GetProperty("end").GetString()!, System.Globalization.CultureInfo.InvariantCulture);
+        var store = new Store(end);
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+
+        var foods = new Dictionary<string, Food>();
+        foreach (var f in root.GetProperty("foods").EnumerateObject())
         {
-            var source = e.GetProperty("dataset").GetString() switch
+            var source = f.Value.GetProperty("dataset").GetString() == "Foundation" ? FoodSource.UsdaFoundation : FoodSource.UsdaSrLegacy;
+            foods[f.Name] = new Food(f.Value.GetProperty("name").GetString()!, source, NutrientProfile.Empty, sourceId: f.Name,
+                category: f.Value.GetProperty("category").GetString());
+        }
+        foreach (var f in root.GetProperty("survey").EnumerateObject())
+            foods[f.Name] = new Food(f.Value.GetProperty("name").GetString()!, FoodSource.UsdaSurvey, NutrientProfile.Empty, sourceId: f.Name,
+                category: f.Value.GetProperty("category").GetString());
+        store.Foods.AddRange(foods.Values);
+
+        // Recipes, built in dependency order (a line may use another recipe).
+        var recipeJson = root.GetProperty("recipes").EnumerateObject().ToDictionary(p => p.Name, p => p.Value);
+        var recipes = new Dictionary<string, Recipe>();
+        Recipe Build(string id)
+        {
+            if (recipes.TryGetValue(id, out var done)) return done;
+            var j = recipeJson[id];
+            var r = new Recipe(j.GetProperty("name").GetString()!, j.GetProperty("servings").GetDouble());
+            var lines = new List<RecipeIngredient>();
+            var pos = 1;
+            foreach (var l in j.GetProperty("lines").EnumerateArray())
             {
-                "SR Legacy" => FoodSource.UsdaSrLegacy, "Foundation" => FoodSource.UsdaFoundation, _ => FoodSource.UsdaSurvey,
-            };
-            var food = new Food(e.GetProperty("name").GetString()!, source, NutrientProfile.Empty,
-                sourceId: e.GetProperty("fdcId").GetString(), category: e.GetProperty("category").GetString());
-            store.Foods.Add(food);
-            var date = store.Today.AddDays(-e.GetProperty("daysBeforeEnd").GetInt32());
-            var item = e.GetProperty("grams").GetString() is { } g
-                ? ItemSnapshot.ForFood(food.Id, food.Name, double.Parse(g, System.Globalization.CultureInfo.InvariantCulture), food.NutrientsPer100g)
-                : ItemSnapshot.ForVolumeFood(food.Id, food.Name, 0, food.NutrientsPer100g);  // no gram weight
+                var line = new RecipeIngredient { Position = pos++, Status = IngredientMatchStatus.Confirmed };
+                if (l.TryGetProperty("food", out var fid)) { var f = foods[fid.GetString()!]; line.FoodText = f.Name; line.UseFood(f.Id, f.Name, l.GetProperty("grams").GetDouble()); }
+                else if (l.TryGetProperty("recipe", out var rid)) { var sub = Build(rid.GetString()!); line.FoodText = sub.Name; line.UseRecipe(sub.Id, sub.Name, l.GetProperty("servings").GetDouble(), null); }
+                else if (l.TryGetProperty("unmatched", out var u)) { line.FoodText = u.GetString()!; line.Status = IngredientMatchStatus.Unmatched; }
+                else { line.FoodText = l.GetProperty("ignored").GetString()!; line.Status = IngredientMatchStatus.Ignored; }
+                lines.Add(line);
+            }
+            r.ReplaceIngredients(lines);
+            return recipes[id] = r;
+        }
+        foreach (var id in recipeJson.Keys) Build(id);
+        store.Recipes.AddRange(recipes.Values);
+
+        foreach (var e in root.GetProperty("diary").EnumerateArray())
+        {
+            var date = end.AddDays(-e.GetProperty("daysBeforeEnd").GetInt32());
+            var id = e.GetProperty("id").GetString()!;
+            var amount = e.GetProperty("amount").GetString();
+            ItemSnapshot item;
+            if (e.GetProperty("kind").GetString() == "recipe")
+            {
+                var r = recipes[id];
+                var servings = double.Parse(amount!, inv);
+                item = new ItemSnapshot(ItemKind.Recipe, null, r.Id, r.Name, servings, "serving", null, NutrientProfile.Empty) { Servings = servings };
+            }
+            else
+            {
+                var f = foods[id];
+                item = amount is null ? ItemSnapshot.ForVolumeFood(f.Id, f.Name, 0, f.NutrientsPer100g)   // no gram weight
+                    : ItemSnapshot.ForFood(f.Id, f.Name, double.Parse(amount, inv), f.NutrientsPer100g);
+            }
             store.Diary.Add(new DiaryEntry(date, MealSlot.Lunch, item));
         }
 
-        var week = await new IntelligenceService(store, store, store, new EmbeddedNutritionReference(), store).GetWeekAsync(null);
-        var x = doc.RootElement.GetProperty("expected");
-        Assert.Equal(Strings(x, "plants"), week.Plants.Select(p => p.Id).Order(StringComparer.Ordinal));
+        var week = await new IntelligenceService(store, store, store, new EmbeddedNutritionReference(), store).GetWeekAsync(end);
+        var x = root.GetProperty("expected");
+        var expectedPlants = x.GetProperty("plants").EnumerateArray().ToList();
+        Assert.Equal(expectedPlants.Select(p => p.GetProperty("id").GetString()), week.Plants.Select(p => p.Id).Order(StringComparer.Ordinal));
+        foreach (var p in expectedPlants)
+        {
+            var actual = week.Plants.Single(a => a.Id == p.GetProperty("id").GetString());
+            Assert.Equal(Dec(p, "grams"), actual.Grams);                                   // grams per plant, before any totals
+            Assert.Equal(p.GetProperty("someGramsUnknown").GetBoolean(), actual.SomeGramsUnknown);
+            Assert.Equal(p.GetProperty("days").GetInt32(), actual.Days.Count);
+        }
         Assert.Equal(Strings(x, "fungiAndAlgae"), week.FungiAndAlgae.Select(p => p.Id).Order(StringComparer.Ordinal));
         Assert.Equal(x.GetProperty("plantCount").GetInt32(), week.PlantCount);
         Assert.Equal(Strings(x, "unclassified"), week.Unclassified);
@@ -160,11 +276,14 @@ public class IntelligenceReferenceCheckTests
         foreach (var m in x.GetProperty("markers").EnumerateObject())
         {
             var actual = week.Markers.Single(k => k.Id == m.Name);
+            Assert.Equal(m.Value.GetProperty("status").GetString(), actual.Status);
             Assert.Equal(Dec(m.Value, "measured"), actual.Measured);
             Assert.Equal(Dec(m.Value, "estimated"), actual.Estimated);
             Assert.Equal(Dec(m.Value, "imputed"), actual.Imputed);
+            Assert.Equal(Dec(m.Value, "unspecified"), actual.Unspecified);
             Assert.Equal(Dec(m.Value, "lowerBound"), actual.LowerBound);
             Assert.Equal(Dec(m.Value, "weighedGrams"), actual.WeighedGrams);
+            Assert.Equal(Dec(m.Value, "reliableGrams"), actual.ReliableGrams);
             Assert.Equal(DecOrNull(m.Value, "coverage"), actual.Coverage);
             Assert.Equal(DecOrNull(m.Value, "unknownShare"), actual.UnknownShare);
         }

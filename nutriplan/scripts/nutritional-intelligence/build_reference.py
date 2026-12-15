@@ -15,6 +15,8 @@ Writes (all deterministic, sorted, UTF-8 CSV):
 The classification is produced by explicit name rules below (no AI). Every row records the rule that fired and a
 confidence; anything the rules can't decide is "review". It is a draft for a qualified reviewer, not approved data.
 """
+import hashlib
+from collections import Counter
 import csv, glob, json, os, re, sys
 
 RULES_VERSION = "draft-1 (2026-12-15)"
@@ -205,22 +207,59 @@ def classify(desc, category):
     return "review", "", "", "", "low", "not in the draft lexicon"
 
 def folder(p):
+    """The release directory itself (it holds food.csv), or its one child that does. Anything else is an error, never a guess."""
     if os.path.exists(os.path.join(p, "food.csv")): return p
-    return glob.glob(os.path.join(p, "*", ""))[0]
+    found = sorted(d for d in glob.glob(os.path.join(p, "*", "")) if os.path.exists(os.path.join(d, "food.csv")))
+    if len(found) != 1:
+        sys.exit(f"{p}: expected a USDA release folder (with food.csv) or exactly one such subfolder, found {len(found)}"
+                 + (": " + ", ".join(found) if found else ""))
+    return found[0]
 
 def read(p, name): return csv.DictReader(open(os.path.join(p, name), encoding="utf-8"))
 
 MARKERS = {1278: ("epa", "g"), 1272: ("dha", "g"), 1404: ("ala", "g"), 1122: ("lycopene", "ug"), 1123: ("lutein_zeaxanthin", "ug"),
            1107: ("beta_carotene", "ug"), 2058: ("beta_glucan", "g")}
-MEASURED = {"A", "AI", "AR", "AS", "JA", "MA", "PAE", "PAK", "DA"}
-IMPUTED_PREFIX = ("BF", "BNA", "CA", "DI", "O", "PIE", "PIK", "T")
+# Every derivation code in USDA's food_nutrient_derivation.csv (SR Legacy 2018-04), classified from USDA's own description.
+# Measured: a laboratory analysis of this food. Estimated: USDA calculated it (from analytical components, regression,
+# formulation, recipe, label or standard). Imputed: borrowed from another or similar food. Codes not listed stop the build.
+DERIVATION_STATE = {
+    # "Analytical"; "Analytical data; from the literature or government; incomplete documentation"; "Aggregated data ... only
+    # source codes 1 and 12 and/or 13" (analytical); "Manufacturer supplied, Analytical data, incomplete documentation".
+    "A": "Measured", "AI": "Measured", "JA": "Measured", "MA": "Measured",
+    # Derived by USDA from data rather than analysed directly.
+    "AR": "Estimated",   # Analytical data; derived by linear regression
+    "AS": "Estimated",   # Summed (from analysed components)
+    "DA": "Estimated",   # Concentration adjustment using factor; derived from analytical data
+    "PAE": "Estimated", "PAK": "Estimated",  # Based on physical composition; derived from analytical data
+    "BD": "Estimated",   # Based on same food; drained solids from solids and liquids
+    "NC": "Estimated", "NP": "Estimated", "NR": "Estimated",  # Calculated / based on other nutrients
+    "FLA": "Estimated", "FLC": "Estimated", "FLM": "Estimated",  # Estimated formulation from ingredient list
+    "JO": "Estimated",   # Aggregated data including codes other than analytical ones
+    "MC": "Estimated",   # Manufacturer: calculated, or unknown whether analytical or calculated
+    "ML": "Estimated",   # Manufacturer: value behind a label claim
+    "S": "Estimated",    # Product standard (enrichment level)
+    "LC": "Estimated", "LCCS": "Estimated", "LCSA": "Estimated", "LCSE": "Estimated", "LCSL": "Estimated",
+    "LCSG": "Estimated", "LCCD": "Estimated", "LCGE": "Estimated", "LCGA": "Estimated", "LCGL": "Estimated",  # label claims
+    "RA": "Estimated", "RC": "Estimated", "RF": "Estimated", "RK": "Estimated", "RKA": "Estimated", "RKI": "Estimated",
+    "RP": "Estimated", "RPA": "Estimated", "RPI": "Estimated",  # Recipe calculations
+    # Borrowed from another form of the food, a similar food, a food-category average, imputed data or another table.
+    **{c: "Imputed" for c in ("BFAN", "BFCN", "BFFN", "BFFY", "BFNN", "BFNY", "BFPN", "BFPY", "BFSN", "BFSY", "BFYN", "BFYY",
+                               "BFZN", "BFZY", "BNA", "CAAN", "CAFN", "CASN", "CAZN", "DI", "O", "PIE", "PIK", "T")},
+    "Z": "AssumedZero",  # Assumed zero (insignificant amount or not naturally occurring)
+}
 
 def state(code, amount):
-    if code == "Z": return "AssumedZero", "USDA: assumed zero"
-    if code in MEASURED: return ("MeasuredZero" if amount == 0 else "Measured"), "USDA derivation " + code
-    if code and code.startswith(IMPUTED_PREFIX): return "Imputed", "USDA derivation " + code
-    if code: return "Estimated", "USDA derivation " + code
-    return "Estimated", "USDA did not state a derivation"
+    """(value state, derivation text). A blank derivation is Unspecified: USDA gave the amount but not how it was obtained."""
+    if not code: return "Unspecified", "USDA did not state a derivation"
+    if code not in DERIVATION_STATE: sys.exit(f"Unknown USDA derivation code {code!r}: classify it in DERIVATION_STATE first")
+    st = DERIVATION_STATE[code]
+    if st == "AssumedZero": return st, "USDA derivation Z (assumed zero)"
+    if st == "Measured" and amount == 0: return "MeasuredZero", "USDA derivation " + code
+    return st, "USDA derivation " + code
+
+# Plant types whose foods disagree on a category: the category used for the type everywhere (display choice kept from draft-1).
+# Scientific choice for the reviewer (MAPPING_REVIEW.md). A clash not listed here stops the build.
+CANONICAL_CATEGORY = {"cilantro": "herb", "parsley": "herb", "winged-bean": "legume", "chia-seed": "seed"}
 
 def main(fnd, sr, srv, out):
     fnd, sr, srv = folder(fnd), folder(sr), folder(srv)
@@ -236,18 +275,23 @@ def main(fnd, sr, srv, out):
             if c in PLANT_CATEGORIES:
                 rows.append([r["fdc_id"], label, r["description"], c, *classify(r["description"], c)])
     rows.sort(key=lambda r: int(r[0]))
+    clash = {}
+    for r in rows:
+        if r[5]: clash.setdefault(r[5], set()).add(r[7])
+    for t, cats in clash.items():
+        if len(cats) > 1 and t not in CANONICAL_CATEGORY: sys.exit(f"Plant type {t!r} has categories {sorted(cats)}: add it to CANONICAL_CATEGORY")
+    for r in rows:
+        if r[5] in CANONICAL_CATEGORY: r[7] = CANONICAL_CATEGORY[r[5]]
     os.makedirs(out, exist_ok=True)
     with open(os.path.join(out, "food_plants.csv"), "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f); w.writerow(["fdc_id", "dataset", "description", "usda_category", "decision", "plant_type", "plant_name", "plant_category", "confidence", "rule"]); w.writerows(rows)
     types = sorted({(r[5], r[6], r[7]) for r in rows if r[5]})
-    clash = {}
-    for t, n, c in types: clash.setdefault(t, set()).add(c)
     with open(os.path.join(out, "plant_types.csv"), "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f); w.writerow(["id", "name", "category"])
         seen = set()
         for t, n, c in types:
             if t in seen: continue
-            seen.add(t); w.writerow([t, n, sorted(clash[t])[0]])
+            seen.add(t); w.writerow([t, n, c])
     # survey dishes -> ingredients (USDA's own lists). Ingredient codes are SR NDB numbers; map to SR FDC ids.
     ndb = {r["NDB_number"]: r["fdc_id"] for r in read(sr, "sr_legacy_food.csv")}
     sr_cats = {r["id"]: r["description"] for r in read(sr, "food_category.csv")}
@@ -284,8 +328,13 @@ def main(fnd, sr, srv, out):
     summary = {}
     for r in rows: summary[r[4]] = summary.get(r[4], 0) + 1
     manifest = {"rules_version": RULES_VERSION, "datasets": versions, "status": "DRAFT - not reviewed by a qualified nutrition professional",
-                "rows": {"food_plants": len(rows), "plant_types": len(seen), "dish_ingredients": len(dish), "markers": len(mk)}, "decisions": dict(sorted(summary.items()))}
-    json.dump(manifest, open(os.path.join(out, "manifest.json"), "w"), indent=2)
+                "rows": {"food_plants": len(rows), "plant_types": len(seen), "dish_ingredients": len(dish), "markers": len(mk)},
+                "decisions": dict(sorted(summary.items())),
+                "marker_states": dict(sorted(Counter(r[5] for r in mk).items())),
+                # The loader refuses a file whose bytes differ (truncated, hand-edited or mixed with another build).
+                "sha256": {n: hashlib.sha256(open(os.path.join(out, n), "rb").read()).hexdigest()
+                           for n in ("dish_ingredients.csv", "food_plants.csv", "markers.csv", "plant_types.csv")}}
+    with open(os.path.join(out, "manifest.json"), "w", encoding="utf-8") as f: json.dump(manifest, f, indent=2); f.write("\n")
     print(json.dumps(manifest, indent=2))
 
 if __name__ == "__main__":

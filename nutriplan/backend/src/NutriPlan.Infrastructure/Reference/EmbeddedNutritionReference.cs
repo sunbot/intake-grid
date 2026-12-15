@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Text.Json;
 using CsvHelper;
 using NutriPlan.Application.Intelligence;
@@ -28,24 +29,74 @@ public sealed class EmbeddedNutritionReference : INutritionReference
         .GetManifestResourceStream($"NutriPlan.Infrastructure.Reference.{name}")
         ?? throw new InvalidDataException($"Reference file {name} is missing from the build.")) { }
 
-    /// <summary>Loads from any source of the five files (tests use this to feed broken data).</summary>
+    /// <summary>
+    /// Loads from any source of the five files (tests use this to feed broken data). Each CSV must match the manifest's
+    /// SHA-256 (when it lists one) and its row count, so a truncated or partly replaced file fails here, naming the file,
+    /// instead of silently changing results (a dish missing one ingredient row would otherwise be renormalised).
+    /// </summary>
     public EmbeddedNutritionReference(Func<string, Stream> open)
     {
-        Info = ReadManifest(open("manifest.json"), out var datasets);
-        PlantTypes = ReadPlantTypes(open("plant_types.csv"));
-        _foods = ReadFoods(open("food_plants.csv"), PlantTypes);
-        _dishes = ReadDishes(open("dish_ingredients.csv"));
-        _markers = ReadMarkers(open("markers.csv"), datasets);
+        Info = ReadManifest(Load(open, "manifest.json"), out var datasets, out var rows, out var hashes);
+        Stream Checked(string name)
+        {
+            var bytes = Load(open, name);
+            if (hashes.TryGetValue(name, out var expected) && !string.Equals(Convert.ToHexStringLower(SHA256.HashData(bytes)), expected, StringComparison.Ordinal))
+                throw new InvalidDataException($"{name}: contents don't match manifest.json (truncated, edited, or from another build).");
+            return new MemoryStream(bytes, writable: false);
+        }
+        void Expect(string name, int actual)
+        {
+            if (rows[name] != actual) throw new InvalidDataException($"{name}: {actual} rows, but manifest.json says {rows[name]}.");
+        }
+
+        PlantTypes = ReadPlantTypes(Checked("plant_types.csv"));
+        Expect("plant_types.csv", PlantTypes.Count);
+        _foods = ReadFoods(Checked("food_plants.csv"), PlantTypes);
+        Expect("food_plants.csv", _foods.Count);
+        _dishes = ReadDishes(Checked("dish_ingredients.csv"), out var dishRows);
+        Expect("dish_ingredients.csv", dishRows);
+        _markers = ReadMarkers(Checked("markers.csv"), datasets);
+        Expect("markers.csv", _markers.Count);
+    }
+
+    private static byte[] Load(Func<string, Stream> open, string name)
+    {
+        try
+        {
+            using var s = open(name);
+            using var m = new MemoryStream();
+            s.CopyTo(m);
+            return m.ToArray();
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+        {
+            throw new InvalidDataException($"Reference file {name} is missing from the build.", e);
+        }
     }
 
     public ReferenceFood? Food(string fdcId) => _foods.GetValueOrDefault(fdcId);
     public IReadOnlyList<DishIngredient> DishIngredients(string dishFdcId) => _dishes.TryGetValue(dishFdcId, out var l) ? l : [];
     public MarkerValue Marker(string fdcId, string marker) => _markers.GetValueOrDefault((fdcId, marker)) ?? MarkerValue.Unknown;
 
-    private static ReferenceInfo ReadManifest(Stream s, out Dictionary<string, string> datasets)
+    private static readonly string[] Files = ["plant_types.csv", "food_plants.csv", "dish_ingredients.csv", "markers.csv"];
+
+    private static ReferenceInfo ReadManifest(byte[] bytes, out Dictionary<string, string> datasets,
+        out Dictionary<string, int> rows, out Dictionary<string, string> hashes)
     {
-        using var doc = JsonDocument.Parse(s);
+        using var doc = JsonDocument.Parse(bytes);
         var root = doc.RootElement;
+        rows = [];
+        if (!root.TryGetProperty("rows", out var r)) throw new InvalidDataException("manifest.json: 'rows' is missing.");
+        foreach (var f in Files)
+        {
+            var key = f[..^4];
+            if (!r.TryGetProperty(key, out var n) || n.ValueKind != JsonValueKind.Number || n.GetInt32() <= 0)
+                throw new InvalidDataException($"manifest.json: row count for {f} is missing.");
+            rows[f] = n.GetInt32();
+        }
+        hashes = root.TryGetProperty("sha256", out var h)
+            ? h.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString() ?? "")
+            : [];
         datasets = root.GetProperty("datasets").EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString() ?? "");
         foreach (var key in new[] { "foundation", "sr_legacy", "survey" })
             if (string.IsNullOrWhiteSpace(datasets.GetValueOrDefault(key))) throw new InvalidDataException($"manifest.json: dataset '{key}' is missing.");
@@ -113,6 +164,8 @@ public sealed class EmbeddedNutritionReference : INutritionReference
             if (decision is PlantDecision.Count or PlantDecision.FungusAlgae)
             {
                 if (!types.TryGetValue(typeId, out type)) throw new InvalidDataException($"plant type '{typeId}' is not in plant_types.csv.");
+                if (r.GetField("plant_category") is { Length: > 0 } pc && Category(pc) != type.Category)
+                    throw new InvalidDataException($"plant type '{typeId}' is {type.Category} in plant_types.csv but '{pc}' here.");
                 if ((decision == PlantDecision.FungusAlgae) == type.IsPlant)
                     throw new InvalidDataException($"'{typeId}': fungus_algae must be a fungus or alga, count must be a plant.");
             }
@@ -125,9 +178,10 @@ public sealed class EmbeddedNutritionReference : INutritionReference
         return map;
     }
 
-    private static Dictionary<string, List<DishIngredient>> ReadDishes(Stream s)
+    private static Dictionary<string, List<DishIngredient>> ReadDishes(Stream s, out int rowCount)
     {
         var map = new Dictionary<string, List<DishIngredient>>(StringComparer.Ordinal);
+        rowCount = 0;
         foreach (var (dish, ing) in Rows(s, "dish_ingredients.csv", r =>
                  {
                      string? Opt(string col) => r.GetField(col) is { Length: > 0 } v ? v : null;
@@ -139,6 +193,7 @@ public sealed class EmbeddedNutritionReference : INutritionReference
         {
             if (!map.TryGetValue(dish, out var list)) map[dish] = list = [];
             list.Add(ing);
+            rowCount++;
         }
         return map;
     }
@@ -169,6 +224,7 @@ public sealed class EmbeddedNutritionReference : INutritionReference
                          "MeasuredZero" when amount == 0 => MarkerValue.MeasuredZero(unit, provenance),
                          "Estimated" => MarkerValue.Estimated(amount, unit, provenance),
                          "Imputed" => MarkerValue.Imputed(amount, unit, provenance),
+                         "Unspecified" => MarkerValue.Unspecified(amount, unit, provenance),
                          "AssumedZero" when amount == 0 => MarkerValue.AssumedZero(unit, provenance),
                          var st => throw new InvalidDataException($"state '{st}' does not fit amount {amount}."),
                      };

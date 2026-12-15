@@ -77,7 +77,7 @@ function Plants({ w }: { w: IntelligenceWeek }) {
           Also eaten, counted apart from plants: {w.fungiAndAlgae.map((p) => p.name).join(', ')}.
         </AppText>
       ) : null}
-      {w.unclassified.length ? <Expandable title={`Couldn’t be checked (${w.unclassified.length})`} items={w.unclassified} /> : null}
+      {w.unclassified.length ? <Expandable title={`Couldn’t be checked (${w.unclassified.length} ${w.unclassified.length === 1 ? 'food or ingredient' : 'foods or ingredients'})`} items={w.unclassified} /> : null}
     </AppCard>
   );
 }
