@@ -74,6 +74,8 @@ Each composition record is one marker value for one food, and says what kind of 
 
 `Measured` · `MeasuredZero` · `BelowDetection` (with the limit if known) · `Estimated` (with method) · `AssumedZero` · `Imputed` (from a similar food) · `Unknown` (no record).
 
+**Implemented 2026-12-15** in `Domain/Intelligence/MarkerValue.cs` and `MarkerTotal.cs`, with 21 tests in `NutriPlan.Domain.Tests/Intelligence/MarkerValueTests.cs`. Decisions inside it: amounts are exact `decimal`, so numerical tolerance is zero and results must equal the hand-computed values; `MeasuredZero` is the only zero that counts as known; `AssumedZero` and `Imputed` never enter the lower bound or the coverage; an `Estimated` value must state its method; every value needs a source and dataset version; a detection limit gives an upper bound only when the source states it; a total is in one chosen unit and converts g/mg/µg exactly. Not yet built: recipe aggregation and yields, food-group classification, daily and weekly roll-ups, duplicate-entry handling, targets, and any reference-data loader.
+
 Totals are computed as **known subtotal + coverage**, never as a single number:
 
 - `KnownAmount`: the sum of Measured/Estimated contributions.
@@ -124,5 +126,6 @@ Do not build a composite "bioactive score". There is no defensible weighting for
 
 ## 8. Implementation log
 
+- 2026-12-15: Unknown-versus-zero value model built and tested (see 4.2). 21 tests: hand-computed references (120 mg/100 g gives 60, 90, 180 mg for 50, 75, 150 g; salmon EPA and DHA from the USDA values read on 2026-12-14), exact unit conversions, and seeded property tests (doubling, splitting, ordering, equivalent units, monotonic lower bound, unknown never becomes zero). One deliberate break (counting unknown mass as covered) made 3 tests fail, so they do catch that fault. Not done: independent reference script, a reviewer's check of the rules above, CI rule that blocks on invalid reference records (no reference data exists yet).
 - 2026-12-15: Marker coverage measured across the USDA files the app imports (`docs/audit/marker_coverage_2026-12-15.md`, `scripts/audit/marker_coverage.py`). Headline: Survey dishes (about 40% of foods) carry none of the markers; EPA/DHA/ALA are the only set with real coverage; flavonoids, anthocyanins and EGCG have no values in any imported file. Not measured: production database contents, branded products, what people actually eat.
 - 2026-12-14: Repository assessed. Branch created from master `dd713d8`. Probed USDA FoodData Central for ten foods. Wrote this document. Nothing implemented. Not verified: marker coverage across the app's own foods; every evidence statement in section 3 other than the nutrient-id and value findings of section 2.
