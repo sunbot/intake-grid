@@ -1,0 +1,108 @@
+using NutriPlan.Application.Abstractions;
+using NutriPlan.Domain.Intelligence;
+using NutriPlan.Domain.Recipes;
+
+namespace NutriPlan.Application.Intelligence;
+
+public sealed record CountedPlantDto(string Id, string Name, string Category, IReadOnlyList<string> From, IReadOnlyList<DateOnly> Days);
+
+public sealed record MarkerWarningDto(string Code, string Message, decimal Grams);
+
+/// <summary>
+/// A marker over the window. <see cref="Measured"/> and <see cref="Estimated"/> are USDA's own values (estimated = calculated or
+/// recipe-derived by USDA); <see cref="Imputed"/> was copied by USDA from a similar food. <see cref="LowerBound"/> is
+/// measured + estimated. Shares are of the weighed grams; <see cref="NotWeighed"/> lists entries with no gram weight.
+/// </summary>
+public sealed record MarkerSummaryDto(string Id, string Name, string Unit,
+    decimal Measured, decimal Estimated, decimal Imputed, decimal LowerBound,
+    decimal? Coverage, decimal? LowConfidenceShare, decimal? UnknownShare, decimal WeighedGrams,
+    IReadOnlyList<MarkerWarningDto> Warnings, IReadOnlyList<string> Sources);
+
+public sealed record IntelligenceWeekDto(
+    DateOnly From, DateOnly To,
+    string Status, string RulesVersion, IReadOnlyDictionary<string, string> Datasets,
+    int PlantCount, bool IsMinimum,
+    IReadOnlyList<CountedPlantDto> Plants, IReadOnlyList<CountedPlantDto> FungiAndAlgae,
+    IReadOnlyDictionary<string, int> ByCategory,
+    IReadOnlyList<string> Unclassified, IReadOnlyList<string> BelowThreshold, int DaysLogged,
+    IReadOnlyList<MarkerSummaryDto> Markers, IReadOnlyList<string> NotWeighed);
+
+/// <summary>
+/// Plant variety and omega-3 over the last 7 days of the diary. Draft: built on a mapping not yet reviewed by a qualified
+/// nutrition professional, so it reports counts and amounts only, with no targets or health claims.
+/// </summary>
+public sealed class IntelligenceService(
+    IDiaryRepository diary, IFoodRepository foodsRepo, IRecipeRepository recipesRepo, INutritionReference reference, IClock clock)
+{
+    public const int WindowDays = 7;
+
+    /// <param name="date">The window's last day (default: today).</param>
+    /// <param name="clientToday">The app's own date, used when <paramref name="date"/> is not given.</param>
+    public async Task<IntelligenceWeekDto> GetWeekAsync(DateOnly? date, DateOnly? clientToday = null, CancellationToken ct = default)
+    {
+        var to = date ?? clientToday ?? clock.Today;
+        var from = to.AddDays(-(WindowDays - 1));
+        var entries = await diary.GetRangeAsync(from, to, ct);
+
+        var recipes = await LoadRecipesAsync(entries.Select(e => e.Item.RecipeId), ct);
+        var foodIds = entries.Select(e => e.Item.FoodId)
+            .Concat(recipes.Values.SelectMany(r => r.Ingredients.Select(i => i.FoodId)))
+            .OfType<Guid>().Distinct().ToList();
+        var foods = await foodsRepo.GetManyAsync(foodIds, ct);
+
+        var calc = new IntelligenceCalculator(reference, foods, recipes);
+        var analyses = entries.OrderBy(e => e.Date).ThenBy(e => e.LoggedAt).Select(e => calc.Analyse(e.Date, e.Item)).ToList();
+        var diversity = PlantDiversity.Count(analyses.SelectMany(a => a.PlantLines), from, to);
+
+        var markers = IntelligenceCalculator.Markers.Select(m =>
+        {
+            var total = MarkerTotal.Of(m.Unit, analyses.SelectMany(a => a.Markers[m.Id]));
+            return new MarkerSummaryDto(m.Id, m.Name, UnitLabel(m.Unit),
+                Round(total.MeasuredAmount), Round(total.EstimatedAmount), Round(total.ImputedAmount), Round(total.LowerBound),
+                Share(total.Coverage), Share(total.LowConfidenceShare), Share(total.UnknownShare), Round(total.TotalGrams),
+                total.Warnings.Select(w => new MarkerWarningDto(w.Code, w.Message, Round(w.Grams))).ToList(),
+                total.Sources.Select(s => s.DatasetVersion).Distinct().Order(StringComparer.Ordinal).ToList());
+        }).ToList();
+
+        var info = reference.Info;
+        return new IntelligenceWeekDto(from, to, info.Status, info.RulesVersion, info.Datasets,
+            diversity.PlantCount, diversity.IsMinimum,
+            diversity.Plants.Select(Dto).ToList(), diversity.FungiAndAlgae.Select(Dto).ToList(),
+            diversity.ByCategory.ToDictionary(kv => CategoryName(kv.Key), kv => kv.Value),
+            diversity.Unclassified, diversity.BelowThreshold, diversity.DaysLogged,
+            markers, analyses.SelectMany(a => a.NotWeighed).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList());
+    }
+
+    /// <summary>Loads the logged recipes and every recipe nested in them (bounded by the calculator's depth guard).</summary>
+    private async Task<IReadOnlyDictionary<Guid, Recipe>> LoadRecipesAsync(IEnumerable<Guid?> ids, CancellationToken ct)
+    {
+        var all = new Dictionary<Guid, Recipe>();
+        var next = ids.OfType<Guid>().Distinct().ToList();
+        for (var depth = 0; next.Count > 0 && depth <= IntelligenceCalculator.MaxRecipeDepth; depth++)
+        {
+            var loaded = await recipesRepo.GetManyAsync(next, ct);
+            foreach (var (id, r) in loaded) all[id] = r;
+            next = loaded.Values.SelectMany(r => r.Ingredients.Select(i => i.RecipeId)).OfType<Guid>()
+                .Where(id => !all.ContainsKey(id)).Distinct().ToList();
+        }
+        return all;
+    }
+
+    private static CountedPlantDto Dto(CountedPlant p) => new(p.Type.Id, p.Type.Name, CategoryName(p.Type.Category), p.From, p.Days);
+
+    public static string CategoryName(PlantCategory c) => c switch
+    {
+        PlantCategory.WholeGrain => "wholeGrain",
+        _ => c.ToString().ToLowerInvariant(),
+    };
+
+    private static string UnitLabel(CompositionUnit u) => u switch
+    {
+        CompositionUnit.Gram => "g",
+        CompositionUnit.Milligram => "mg",
+        _ => "µg",
+    };
+
+    private static decimal Round(decimal v) => Math.Round(v, 3, MidpointRounding.AwayFromZero);
+    private static decimal? Share(decimal? v) => v is { } s ? Math.Round(s, 4, MidpointRounding.AwayFromZero) : null;
+}

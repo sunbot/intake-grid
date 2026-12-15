@@ -7,8 +7,9 @@ Usage:
 Writes (all deterministic, sorted, UTF-8 CSV):
   plant_types.csv      every plant type the draft mapping uses: id, name, category
   food_plants.csv      a DRAFT classification of single foods (SR Legacy and Foundation) in plant categories, for review
-  dish_ingredients.csv survey (FNDDS) dish -> ingredient FDC ids, grams and the ingredient's USDA category, from USDA's own input_food lists
-  markers.csv          EPA, DHA, ALA, lycopene, lutein+zeaxanthin, beta-carotene, beta-glucan per 100 g, with value state
+  dish_ingredients.csv survey (FNDDS) dish -> every ingredient row of USDA's own input_food lists: SR FDC id, or the survey
+                       food it names, or neither (a nutrient added as an ingredient, or unclassified); grams; SR category; USDA's description
+  markers.csv          dataset, EPA, DHA, ALA, lycopene, lutein+zeaxanthin, beta-carotene, beta-glucan per 100 g, with value state
   manifest.json        dataset versions, rule version, row counts
 
 The classification is produced by explicit name rules below (no AI). Every row records the rule that fired and a
@@ -18,7 +19,7 @@ import csv, glob, json, os, re, sys
 
 RULES_VERSION = "draft-1 (2026-12-15)"
 PLANT_CATEGORIES = {"Vegetables and Vegetable Products", "Fruits and Fruit Juices", "Legumes and Legume Products",
-                    "Nut and Seed Products", "Cereal Grains and Pasta", "Spices and Herbs"}
+                    "Nut and Seed Products", "Cereal Grains and Pasta", "Spices and Herbs", "Breakfast Cereals"}
 
 # ---- lexicon: name head -> (plant type id, display name, category) --------------------------------------------
 V, F, L, N, S, G, H, SP, FU, AL = "vegetable", "fruit", "legume", "nut", "seed", "whole_grain", "herb", "spice", "fungus", "alga"
@@ -135,6 +136,11 @@ def classify(desc, category):
     if "juice" in h or h.endswith("nectar"): return "not_counted", "", "", "", "medium", "juice or nectar (rule 2.2; reviewer decides)"
     if h == "lemon peel" or h == "orange peel": return "count", pid(h.split()[0]), h.split()[0], F, "medium", "citrus peel counted as the fruit"
     if PROCESSED_ANALOG.search(low): return "not_counted", "", "", "", "high", "processed product or drink (rule 2.3/2.8)"
+    if category == "Breakfast Cereals":
+        plain = not re.search(r"\b(flavor|flavored|sweetened|maple|apple|fruit|raisin|cinnamon|honey|sugar|with|bran)\b", low)
+        if low.startswith("cereals, oats,") and plain: return "count", "oat", "oat", G, "medium", "plain oats (rule 2.4)"
+        if low.startswith("cereals, whole wheat") and plain: return "count", "wheat", "wheat", G, "medium", "plain whole wheat cereal (rule 2.4)"
+        return "mixed", "", "", "", "medium", "breakfast cereal: needs its ingredient list (rule 2.11)"
     if category == "Cereal Grains and Pasta":
         if EXTRACTED.search(low): return "not_counted", "", "", "", "high", "extracted grain fraction or starch (rule 2.3)"
         base = {"rice": ("rice", "rice"), "wheat flour": ("wheat", "wheat"), "wheat": ("wheat", "wheat"), "corn flour": ("corn (grain)", "corn"),
@@ -247,13 +253,23 @@ def main(fnd, sr, srv, out):
     sr_cats = {r["id"]: r["description"] for r in read(sr, "food_category.csv")}
     sr_cat_of = {r["fdc_id"]: sr_cats.get(r["food_category_id"], "") for r in read(sr, "food.csv")}
     survey = {r["fdc_id"] for r in read(srv, "food.csv") if r["data_type"] == "survey_fndds_food"}
+    # Every ingredient row is kept: SR ingredients by SR FDC id, survey-coded ingredients (8-digit FNDDS codes) by the survey
+    # food with that code (counted through its own list), and anything else with neither id so it shows as unclassified.
+    fnd_ndb = {r["NDB_number"]: r["fdc_id"] for r in read(fnd, "foundation_food.csv") if r["NDB_number"]}
+    fnd_cats = {r["id"]: r["description"] for r in read(fnd, "food_category.csv")}
+    sr_cat_of.update({r["fdc_id"]: fnd_cats.get(r["food_category_id"], "") for r in read(fnd, "food.csv")})
+    survey_code = {r["food_code"]: r["fdc_id"] for r in read(srv, "survey_fndds_food.csv") if r["fdc_id"] in survey}
     dish = []
     for r in read(srv, "input_food.csv"):
-        if r["fdc_id"] in survey and r["sr_code"] in ndb:
-            dish.append([r["fdc_id"], ndb[r["sr_code"]], r["gram_weight"] or "", sr_cat_of.get(ndb[r["sr_code"]], "")])
-    dish.sort(key=lambda r: (int(r[0]), int(r[1])))
+        if r["fdc_id"] not in survey: continue
+        sr_id = ndb.get(r["sr_code"]) or fnd_ndb.get(r["sr_code"], "")
+        sv_id = "" if sr_id else survey_code.get(r["sr_code"], "")
+        additive = not sr_id and not sv_id and re.search(r"( as ingredient|composite in cereals)$", r["sr_description"])
+        category = sr_cat_of.get(sr_id, "") if sr_id else ("Nutrient added as ingredient" if additive else "")
+        dish.append([r["fdc_id"], sr_id, sv_id, r["gram_weight"] or "", category, r["sr_description"]])
+    dish.sort(key=lambda r: (int(r[0]), r[1], r[2], r[5]))
     with open(os.path.join(out, "dish_ingredients.csv"), "w", newline="", encoding="utf-8") as f:
-        w = csv.writer(f); w.writerow(["dish_fdc_id", "ingredient_fdc_id", "grams", "ingredient_usda_category"]); w.writerows(dish)
+        w = csv.writer(f); w.writerow(["dish_fdc_id", "ingredient_fdc_id", "ingredient_survey_fdc_id", "grams", "ingredient_usda_category", "ingredient_description"]); w.writerows(dish)
     # markers
     mk = []
     for label, p in (("Foundation", fnd), ("SR Legacy", sr)):
@@ -261,10 +277,10 @@ def main(fnd, sr, srv, out):
             n = int(r["nutrient_id"])
             if n in MARKERS and r["fdc_id"] in foods and foods[r["fdc_id"]] == label and r["amount"] != "":
                 a = float(r["amount"]); s, m = state(deriv_code.get(r["derivation_id"], ""), a)
-                mk.append([r["fdc_id"], MARKERS[n][0], r["amount"], MARKERS[n][1], s, m])
-    mk.sort(key=lambda r: (int(r[0]), r[1]))
+                mk.append([r["fdc_id"], label, MARKERS[n][0], r["amount"], MARKERS[n][1], s, m])
+    mk.sort(key=lambda r: (int(r[0]), r[2]))
     with open(os.path.join(out, "markers.csv"), "w", newline="", encoding="utf-8") as f:
-        w = csv.writer(f); w.writerow(["fdc_id", "marker", "amount_per_100g", "unit", "state", "derivation"]); w.writerows(mk)
+        w = csv.writer(f); w.writerow(["fdc_id", "dataset", "marker", "amount_per_100g", "unit", "state", "derivation"]); w.writerows(mk)
     summary = {}
     for r in rows: summary[r[4]] = summary.get(r[4], 0) + 1
     manifest = {"rules_version": RULES_VERSION, "datasets": versions, "status": "DRAFT - not reviewed by a qualified nutrition professional",

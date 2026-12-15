@@ -183,6 +183,9 @@ public static class InsightEndpoints
     public static void MapInsightEndpoints(this RouteGroupBuilder api)
     {
         api.MapGet("/insights/heatmap", (DateOnly? date, DateOnly? today, InsightsService s, CancellationToken ct) => s.GetHeatmapAsync(date, today, ct)).WithTags("Insights");
+        // Draft nutritional intelligence: plant variety and omega-3 over the 7 days ending `date` (docs/NUTRITIONAL_INTELLIGENCE.md).
+        api.MapGet("/insights/intelligence", (DateOnly? date, DateOnly? today, NutriPlan.Application.Intelligence.IntelligenceService s, CancellationToken ct) =>
+            s.GetWeekAsync(date, today, ct)).WithTags("Insights");
     }
 }
 

@@ -7,16 +7,16 @@
   },
   "status": "DRAFT - not reviewed by a qualified nutrition professional",
   "rows": {
-    "food_plants": 2141,
+    "food_plants": 2336,
     "plant_types": 355,
-    "dish_ingredients": 14079,
+    "dish_ingredients": 18584,
     "markers": 30037
   },
   "decisions": {
-    "count": 1590,
+    "count": 1593,
     "fungus_algae": 52,
-    "mixed": 70,
-    "not_counted": 355,
+    "mixed": 261,
+    "not_counted": 356,
     "review": 74
   }
 }

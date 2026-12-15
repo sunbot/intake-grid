@@ -46,6 +46,8 @@ public static class DependencyInjection
 
         services.Configure<AppOptions>(config.GetSection(AppOptions.Section));
         services.AddSingleton<IClock, SystemClock>();
+        // Built once on first use (about 50k rows); validated on load so bad data fails loudly instead of miscounting.
+        services.AddSingleton<NutriPlan.Application.Intelligence.INutritionReference>(_ => new Reference.EmbeddedNutritionReference());
 
         var appOptions = config.GetSection(AppOptions.Section).Get<AppOptions>() ?? new AppOptions();
         // USDA Branded: text search and barcodes (manufacturer labels). Registered before Open Food Facts so barcode
