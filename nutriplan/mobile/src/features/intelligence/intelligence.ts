@@ -60,6 +60,7 @@ export function amountText(value: number, unit: string, opts: { minimum?: boolea
   const shown = opts.minimum ? floorTo(value, digits) : Number(value.toFixed(digits));
   if (shown === 0) {
     if (!opts.minimum) return `<${(10 ** -digits).toFixed(digits)} ${unit}`;
+    if (value < 1e-9) return `a trace (under 0.000000001 ${unit})`;   // fixed-point would print a row of zeros (review of #108)
     const e = Math.floor(Math.log10(value));
     const first = Math.floor(value / 10 ** e + 1e-9) * 10 ** e;
     return `${first.toFixed(Math.min(20, -e))} ${unit}`;   // e < 0 here: the value is below the last shown digit
@@ -68,16 +69,12 @@ export function amountText(value: number, unit: string, opts: { minimum?: boolea
 }
 
 /**
- * The server decides a marker's status from exact grams. Older servers didn't send it, so it is worked out here from the
- * rounded fields, erring towards "partial"/"unknown": any low-confidence share, unknown share, coverage below 1 or entry
- * without a gram weight means the total is not complete, and a zero total with gaps is unknown, never "at least 0".
+ * The server decides a marker's status from exact grams. A response without it comes from a server older than this app,
+ * whose amounts may include values with no stated method as estimates: the app can't tell, so it shows no total for it
+ * ("legacy") rather than reconstruct one from rounded fields (review of #108).
  */
-export function markerStatus(m: MarkerSummary, notWeighed: number): MarkerStatus {
-  if (m.status) return m.status;
-  if (m.weighedGrams === 0) return notWeighed > 0 ? 'unknown' : 'nothingLogged';
-  const gaps = (m.unknownShare ?? 0) > 0 || (m.lowConfidenceShare ?? 0) > 0 || (m.coverage ?? 0) < 1 || notWeighed > 0;
-  if (!gaps) return 'complete';
-  return m.lowerBound > 0 ? 'partial' : 'unknown';
+export function markerStatus(m: MarkerSummary): MarkerStatus | 'legacy' {
+  return m.status ?? 'legacy';
 }
 
 /**
@@ -85,11 +82,12 @@ export function markerStatus(m: MarkerSummary, notWeighed: number): MarkerStatus
  * had no reliable value or no gram weight; "Not known" when nothing logged has a reliable value. Copied (imputed) values
  * and values with no stated method are shown separately, never added in.
  */
-export function markerHeadline(m: MarkerSummary, notWeighed: number): string {
-  switch (markerStatus(m, notWeighed)) {
+export function markerHeadline(m: MarkerSummary): string {
+  switch (markerStatus(m)) {
+    case 'legacy': return 'Not shown: the server needs an update for this total';
     case 'nothingLogged': return 'Nothing logged';
     case 'unknown':
-      return m.weighedGrams === 0 && (notWeighed > 0 || m.reasons?.includes('not-weighed'))
+      return m.weighedGrams === 0 && m.reasons?.includes('not-weighed')
         ? 'Not known: nothing logged had a gram weight'
         : 'Not known: USDA has no reliable value for what you logged';
     case 'partial':
@@ -109,20 +107,26 @@ export function percentText(share: number): string {
 
 /** What share of the weighed food had a measured or USDA-calculated value. */
 export function coverageText(m: MarkerSummary): string | null {
-  if (m.coverage == null) return null;
+  if (m.coverage == null || markerStatus(m) === 'legacy') return null;
   return `USDA has a measured or calculated value for ${percentText(m.coverage)} of the weighed food.`;
 }
 
 /** Extra lines: copied values, values with no stated method, assumed zeros, unknowns, and USDA estimates inside the headline. */
 export function markerNotes(m: MarkerSummary): string[] {
+  if (markerStatus(m) === 'legacy') return [];
   const notes: string[] = [];
-  if (m.estimated > 0) notes.push(`${amountText(m.estimated, m.unit)} of that is USDA’s calculation rather than a lab measurement.`);
-  if (m.imputed > 0) notes.push(`Another ${amountText(m.imputed, m.unit)} comes from values USDA copied from similar foods; not added to the total.`);
-  if ((m.unspecified ?? 0) > 0) notes.push(`Another ${amountText(m.unspecified!, m.unit)} is listed by USDA without saying how it was obtained; not added to the total.`);
   const share = (code: string) => {
     const w = m.warnings.find((x) => x.code === code);
     return w && w.grams > 0 && m.weighedGrams > 0 ? percentText(w.grams / m.weighedGrams) : null;
   };
+  if (m.estimated > 0) notes.push(`${amountText(m.estimated, m.unit)} of that is USDA’s calculation rather than a lab measurement.`);
+  // Excluded values are named from their grams, so a copied or unstated zero is still disclosed (review of #108).
+  const copied = share('imputed');
+  if (m.imputed > 0) notes.push(`Another ${amountText(m.imputed, m.unit)} comes from values USDA copied from similar foods; not added to the total.`);
+  else if (copied) notes.push(`${copied} of the weighed food has only a value USDA copied from a similar food (zero); not added to the total.`);
+  const unstated = share('unspecified');
+  if ((m.unspecified ?? 0) > 0) notes.push(`Another ${amountText(m.unspecified!, m.unit)} is listed by USDA without saying how it was obtained; not added to the total.`);
+  else if (unstated) notes.push(`${unstated} of the weighed food has only a value USDA lists without saying how it was obtained (zero); not added to the total.`);
   const assumed = share('assumed-zero');
   if (assumed) notes.push(`${assumed} of the weighed food carries a zero USDA assumed rather than measured.`);
   const unknown = share('unknown');

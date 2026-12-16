@@ -1,4 +1,4 @@
-# Phase 7 release gate: Plant variety & omega-3 (draft-1)
+# Phase 7 release gate: Plant variety & omega-3 (draft-2)
 
 **Date:** 2026-12-15 · **Branch:** `feature/nutritional-intelligence-engine` (PR #107) · **Decision needed from:** the owner.
 
@@ -48,8 +48,14 @@ complete) decided on the server from exact grams; values with no USDA derivation
 visible; rounding never hides a gap or a value, and minimums round down; the loader checks row counts and checksums; the
 independent check was rewritten and widened; recursive work is bounded; unusable amounts are named and the rest of the week
 kept; the plant view refreshes after recipe edits; plant categories settled; unclassified counts described as distinct foods;
-folder selection in the scripts is deterministic. The endpoint is unchanged and older apps keep working (new fields are added,
-none removed).
+folder selection in the scripts is deterministic.
+
+**Release boundary (Codex's review of #108).** An app and a server from different sides of these fixes can't interpret each
+other's totals (the #107 app showed a value with no stated method as "0 mg"; the #107 server counted such values as estimates).
+So the endpoint serves only the current schema: the app sends `schema=2`, and a request without it gets **426 "Update Intake
+Grid"** instead of totals. The only builds with the #107 screen are test APKs (`android-test-49449820870-1`); production never had
+the endpoint. A current app talking to an older server gets no marker status and shows plants but no omega-3 totals. Merge #108
+into #107 and release them together.
 
 ## Known limits users will see
 
@@ -75,4 +81,5 @@ none removed).
 ## Rollback
 
 Revert the merge commit: no migration, no stored data. The app shows "Not on this server yet" if it talks to a server
-without the endpoint, so app and server can be rolled back independently.
+without the endpoint, so app and server can be rolled back independently. Rolling back only the server to #107 would leave
+current apps showing plants without omega-3 totals (never wrong numbers).

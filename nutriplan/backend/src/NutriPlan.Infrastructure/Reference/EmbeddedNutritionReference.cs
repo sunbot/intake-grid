@@ -40,7 +40,7 @@ public sealed class EmbeddedNutritionReference : INutritionReference
         Stream Checked(string name)
         {
             var bytes = Load(open, name);
-            if (hashes.TryGetValue(name, out var expected) && !string.Equals(Convert.ToHexStringLower(SHA256.HashData(bytes)), expected, StringComparison.Ordinal))
+            if (!string.Equals(Convert.ToHexStringLower(SHA256.HashData(bytes)), hashes[name], StringComparison.Ordinal))
                 throw new InvalidDataException($"{name}: contents don't match manifest.json (truncated, edited, or from another build).");
             return new MemoryStream(bytes, writable: false);
         }
@@ -94,9 +94,17 @@ public sealed class EmbeddedNutritionReference : INutritionReference
                 throw new InvalidDataException($"manifest.json: row count for {f} is missing.");
             rows[f] = n.GetInt32();
         }
-        hashes = root.TryGetProperty("sha256", out var h)
-            ? h.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString() ?? "")
-            : [];
+        // Every file must carry a digest: a missing one would let an edit of the same length through (review of #108).
+        hashes = [];
+        if (!root.TryGetProperty("sha256", out var h) || h.ValueKind != JsonValueKind.Object)
+            throw new InvalidDataException("manifest.json: 'sha256' is missing.");
+        foreach (var f in Files)
+        {
+            if (!h.TryGetProperty(f, out var d) || d.ValueKind != JsonValueKind.String || d.GetString() is not { Length: 64 } hex
+                || !hex.All(Uri.IsHexDigit))
+                throw new InvalidDataException($"manifest.json: sha256 for {f} is missing or malformed.");
+            hashes[f] = hex.ToLowerInvariant();
+        }
         datasets = root.GetProperty("datasets").EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString() ?? "");
         foreach (var key in new[] { "foundation", "sr_legacy", "survey" })
             if (string.IsNullOrWhiteSpace(datasets.GetValueOrDefault(key))) throw new InvalidDataException($"manifest.json: dataset '{key}' is missing.");

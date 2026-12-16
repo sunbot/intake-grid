@@ -8,7 +8,7 @@ let server, b;
 before(async () => { server = await serve(); b = await browser(); });
 after(async () => { await b?.close(); await server?.close(); });
 
-// The response shape of servers before the PR #107 fixes: no marker status, the app works it out.
+// A current-schema week (server-decided marker status).
 const WEEK = {
   from: '2026-12-09', to: '2026-12-15', status: 'DRAFT - not reviewed by a qualified nutrition professional', rulesVersion: 'draft-1 (2026-12-15)',
   datasets: { foundation: 'Foundation 2026-04', sr_legacy: 'SR Legacy 2018-04', survey: 'FNDDS 2024-10' },
@@ -21,14 +21,14 @@ const WEEK = {
   fungiAndAlgae: [{ id: 'mushroom-shiitake', name: 'mushroom (shiitake)', category: 'fungus', from: ['Shiitake'], days: ['2026-12-13'] }],
   byCategory: { vegetable: 2, wholeGrain: 1 }, unclassified: ["Grandma's granola"], belowThreshold: [], daysLogged: 4,
   markers: [
-    { id: 'epa', name: 'EPA (omega-3)', unit: 'mg', measured: 732.7, estimated: 0, imputed: 0, lowerBound: 732.7, coverage: 0.6097, lowConfidenceShare: 0, unknownShare: 0.3903, weighedGrams: 743, warnings: [{ code: 'unknown', message: '', grams: 290 }], sources: ['SR'] },
-    { id: 'dha', name: 'DHA (omega-3)', unit: 'mg', measured: 938.4, estimated: 0, imputed: 0, lowerBound: 938.4, coverage: 1, lowConfidenceShare: 0, unknownShare: 0, weighedGrams: 743, warnings: [], sources: ['SR'] },
-    { id: 'ala', name: 'ALA (plant omega-3)', unit: 'g', measured: 0.14, estimated: 0, imputed: 0.05, lowerBound: 0.14, coverage: 0.149, lowConfidenceShare: 0.1, unknownShare: 0.751, weighedGrams: 743, warnings: [{ code: 'imputed', message: '', grams: 74 }], sources: ['SR'] },
+    { id: 'epa', name: 'EPA (omega-3)', unit: 'mg', measured: 732.7, estimated: 0, imputed: 0, lowerBound: 732.7, coverage: 0.6097, lowConfidenceShare: 0, unknownShare: 0.3903, weighedGrams: 743, warnings: [{ code: 'unknown', message: '', grams: 290 }], sources: ['SR'], status: 'partial', reasons: ['unknown'], unspecified: 0, reliableGrams: 453 },
+    { id: 'dha', name: 'DHA (omega-3)', unit: 'mg', measured: 938.4, estimated: 0, imputed: 0, lowerBound: 938.4, coverage: 1, lowConfidenceShare: 0, unknownShare: 0, weighedGrams: 743, warnings: [], sources: ['SR'], status: 'partial', reasons: ['not-weighed'], unspecified: 0, reliableGrams: 743 },
+    { id: 'ala', name: 'ALA (plant omega-3)', unit: 'g', measured: 0.14, estimated: 0, imputed: 0.05, lowerBound: 0.14, coverage: 0.149, lowConfidenceShare: 0.1, unknownShare: 0.751, weighedGrams: 743, warnings: [{ code: 'imputed', message: '', grams: 74 }], sources: ['SR'], status: 'partial', reasons: ['unknown', 'imputed'], unspecified: 0, reliableGrams: 111 },
   ],
   notWeighed: ['Kale, raw'],
 };
 
-test('the draft view shows minimum counts, category details and honest omega-3 totals (older server shape)', async () => {
+test('the draft view shows minimum counts, category details and honest omega-3 totals', async () => {
   const ctx = await phone(b);
   const p = await ctx.newPage();
   const calls = await mockApi(p, { 'GET /api/insights/intelligence': () => WEEK });
@@ -39,6 +39,7 @@ test('the draft view shows minimum counts, category details and honest omega-3 t
   assert.match(await p.getByTestId('plant-minimum').innerText(), /1 food or ingredient couldn’t be checked/);
   const call = calls.find((c) => c.path === '/api/insights/intelligence');
   assert.equal(call.query.get('today'), today());
+  assert.equal(call.query.get('schema'), '2');
 
   const veg = p.getByRole('button', { name: /Vegetables: 2/ });
   // Expanded state must reach the browser's accessibility tree, not only React Native's (web: aria-expanded).
@@ -94,6 +95,32 @@ test('the server status decides: unknown is never "at least 0", a measured zero 
   assert.match(ala, /At least 0\.00005 g/);
   assert.match(ala, /more than 99% of the weighed food/);
   assert.doesNotMatch(ala, /100%/);
+  await ctx.close();
+});
+
+test('a response without marker status (older server) shows plants but no omega-3 totals', async () => {
+  const ctx = await phone(b);
+  const p = await ctx.newPage();
+  const legacy = { ...WEEK, markers: WEEK.markers.map(({ status, reasons, unspecified, reliableGrams, ...m }) => m) };
+  await mockApi(p, { 'GET /api/insights/intelligence': () => legacy });
+  await p.goto(server.url + '/intelligence');
+  await p.getByTestId('marker-epa').waitFor({ timeout: 10000 });
+  assert.equal(await p.getByTestId('plant-headline').innerText(), 'At least 3 different plants');
+  for (const id of ['epa', 'dha', 'ala']) {
+    const text = await p.getByTestId(`marker-${id}`).innerText();
+    assert.match(text, /Not shown: the server needs an update/);
+    assert.doesNotMatch(text, /\d+(\.\d+)? (mg|g)\b|%/);   // no amount, no coverage
+  }
+  await ctx.close();
+});
+
+test('a server that serves a newer schema asks for an app update instead of showing numbers', async () => {
+  const ctx = await phone(b);
+  const p = await ctx.newPage();
+  await mockApi(p, { 'GET /api/insights/intelligence': () => [426, { title: 'Update Intake Grid', detail: 'Update Intake Grid to see plant variety & omega-3.' }] });
+  await p.goto(server.url + '/intelligence');
+  await p.getByText('Update Intake Grid', { exact: true }).waitFor({ timeout: 10000 });
+  assert.equal(await p.getByText(/Request failed/).count(), 0);
   await ctx.close();
 });
 

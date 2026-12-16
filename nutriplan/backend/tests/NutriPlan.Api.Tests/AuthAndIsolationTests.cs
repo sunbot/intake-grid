@@ -234,6 +234,32 @@ public sealed class AuthAndIsolationTests(ApiFixture api) : IClassFixture<ApiFix
     }
 
     [PostgresFact]
+    public async Task Plant_variety_is_per_owner_needs_the_current_app_and_rejects_bad_dates()
+    {
+        var (a, b) = (await NewMember(), await NewMember());
+        (await a.PostAsJsonAsync("/api/diary/quick", new { date = Day, meal = "Breakfast", name = "Granola of A", calories = 100 })).EnsureSuccessStatusCode();
+        var url = $"/api/insights/intelligence?date={Day:yyyy-MM-dd}&today={Day:yyyy-MM-dd}";
+
+        var aWeek = await Json(await a.GetAsync(url + "&schema=2"));
+        Assert.Equal(1, (int)aWeek["daysLogged"]!);
+        Assert.Contains("Granola of A", aWeek["unclassified"]!.AsArray().Select(n => (string?)n));
+        var bWeek = await Json(await b.GetAsync(url + "&schema=2"));                  // B sees nothing of A's diary
+        Assert.Equal(0, (int)bWeek["daysLogged"]!);
+        Assert.Empty(bWeek["unclassified"]!.AsArray());
+        Assert.DoesNotContain("granola", bWeek.ToJsonString());
+
+        // An app that doesn't ask for the current schema is told to update, never shown totals it would misread.
+        var old = await a.GetAsync(url);
+        Assert.Equal((HttpStatusCode)426, old.StatusCode);
+        Assert.StartsWith("Update Intake Grid", (string?)(await old.Content.ReadFromJsonAsync<JsonObject>())!["detail"]);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.GetAsync("/api/insights/intelligence?date=not-a-date&schema=2")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await api.Client(null).GetAsync(url + "&schema=2")).StatusCode);
+        var again = (await Json(await a.GetAsync($"/api/diary/{Day:yyyy-MM-dd}"))).ToJsonString();
+        Assert.Contains("Granola of A", again);                                           // reading the week changed no diary data
+    }
+
+    [PostgresFact]
     public async Task A_member_cannot_nest_see_or_learn_about_another_members_recipe()
     {
         var a = await NewMember();

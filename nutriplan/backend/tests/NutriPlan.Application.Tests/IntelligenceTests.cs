@@ -431,11 +431,79 @@ public class IntelligenceTests
     }
 
     [Fact]
+    public async Task A_tiny_lower_bound_is_returned_exactly_never_rounded_up()
+    {
+        // Review of #108: 0.05 g at 0.001 g ALA/100 g = 0.0000005 g; 6-place rounding returned 0.000001 g (double the support).
+        _ref.Values[("24", "ala")] = MarkerValue.Measured(0.001m, CompositionUnit.Gram, Sr);
+        Log(Usda("Trace seed", "24", "Nut and Seed Products"), 0.05);
+        Log(Usda("Crackers, wheat", "901", "Baked Products"), 50);
+        var ala = (await Week()).Markers.Single(m => m.Id == "ala");
+        Assert.Equal("partial", ala.Status);
+        Assert.Equal(0.0000005m, ala.LowerBound);
+    }
+
+    [Fact]
+    public async Task A_nested_portion_below_decimal_precision_keeps_its_plants_and_is_never_complete()
+    {
+        // Review of #108: five links of 0.0001 of a 500-serving recipe made the oats' grams exactly 0 before any guard ran,
+        // so the week showed no plants, nothing unresolved and complete EPA.
+        var current = AddRecipe("Level 5", 500, FoodLine(1, Usda("Oats", "2"), 40));
+        for (var level = 4; level >= 0; level--)
+        {
+            var l = new RecipeIngredient { Position = 1, FoodText = current.Name, Status = IngredientMatchStatus.Confirmed };
+            l.UseRecipe(current.Id, current.Name, 0.0001, null);
+            current = AddRecipe($"Level {level}", level == 0 ? 1 : 500, l);
+        }
+        LogRecipe(current, 1);
+        Log(Usda("Salmon, Atlantic, farmed, cooked", "10"), 85);
+        var w = await Week();
+        var oat = Assert.Single(w.Plants, p => p.Id == "oat");
+        Assert.True(oat.SomeGramsUnknown);
+        Assert.Contains(w.NotWeighed, n => n.EndsWith("(amount not usable)"));
+        Assert.Equal("partial", w.Markers.Single(m => m.Id == "epa").Status);
+    }
+
+    [Fact]
+    public async Task Many_unusable_leaves_stay_cheap_and_are_each_named_once()
+    {
+        // Review of #108: 20 sub-recipes × 100 lines of 50 kg at 30 servings each made 2,000 unusable leaves, and a prefix
+        // search per leaf allocated about 146 MB for one entry.
+        var lines = Enumerable.Range(1, 20).Select(i =>
+        {
+            var sub = AddRecipe($"Bulk {i}", 1, Enumerable.Range(1, 100).Select(j => FoodLine(j, Usda($"Oats {i}-{j}", "2"), 50_000)).ToArray());
+            var l = new RecipeIngredient { Position = i, FoodText = sub.Name, Status = IngredientMatchStatus.Confirmed };
+            l.UseRecipe(sub.Id, sub.Name, 30, null);
+            return l;
+        }).ToArray();
+        LogRecipe(AddRecipe("Huge batch", 1, lines), 1);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var w = await Week();
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.True(allocated < 30_000_000, $"allocated {allocated:N0} bytes");
+        Assert.Equal(2000, w.NotWeighed.Count(n => n.EndsWith("(amount not usable)")));
+        Assert.Equal(2000, w.NotWeighed.Count);                 // never listed a second time as merely unweighed
+    }
+
+    [Fact]
+    public async Task A_sub_recipe_used_twice_at_a_fraction_gives_hand_calculated_grams()
+    {
+        // Child: 4 servings, 10 g oats → 2.5 g per serving. Parent: 2 servings, two lines of 1 child serving each.
+        // Half a parent serving uses a quarter of each line: 0.25 child servings × 2.5 g = 0.625 g, twice: 1.25 g of oats.
+        var child = AddRecipe("Oat crumble", 4, FoodLine(1, Usda("Oats", "2"), 10));
+        RecipeIngredient Use(int pos) { var l = new RecipeIngredient { Position = pos, FoodText = child.Name, Status = IngredientMatchStatus.Confirmed }; l.UseRecipe(child.Id, child.Name, 1, null); return l; }
+        LogRecipe(AddRecipe("Double crumble", 2, Use(1), Use(2)), 0.5);
+        var oat = Assert.Single((await Week()).Plants, p => p.Id == "oat");
+        Assert.Equal(1.25m, oat.Grams);
+        Assert.False(oat.SomeGramsUnknown);
+    }
+
+    [Fact]
     public void Rounding_never_turns_a_gap_into_full_coverage_or_a_positive_value_into_zero()
     {
         Assert.Equal(0.9999999m, IntelligenceService.Share(0.9999999m));
         Assert.Equal(0.0000001m, IntelligenceService.Share(0.0000001m));
         Assert.Equal(0.0000001m, IntelligenceService.Amount(0.0000001m));
+        Assert.Equal(732.7123456789m, IntelligenceService.Amount(732.7123456789m));   // amounts are never rounded
         Assert.Equal(0.333333m, IntelligenceService.Share(1m / 3m));
     }
 }

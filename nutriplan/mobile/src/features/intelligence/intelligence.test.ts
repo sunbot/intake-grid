@@ -5,7 +5,7 @@ import { amountText, categoryRows, coverageText, markerHeadline, markerNotes, ma
 
 const marker = (over: Partial<MarkerSummary> = {}): MarkerSummary => ({
   id: 'epa', name: 'EPA (omega-3)', unit: 'mg', measured: 732.7, estimated: 0, imputed: 0, lowerBound: 732.7,
-  coverage: 1, lowConfidenceShare: 0, unknownShare: 0, weighedGrams: 85, warnings: [], sources: ['SR'], ...over,
+  coverage: 1, lowConfidenceShare: 0, unknownShare: 0, weighedGrams: 85, warnings: [], sources: ['SR'], status: 'complete', ...over,
 });
 
 test('the plant count says "at least" only when something could not be classified', () => {
@@ -23,27 +23,21 @@ test('categories come in a fixed order and empty ones are left out', () => {
   assert.deepEqual(categoryRows({ fruit: 2, vegetable: 3, nut: 0, wholeGrain: 1 }).map((r) => r.label), ['Vegetables', 'Fruit', 'Whole grains']);
 });
 
-test('marker totals are minimums when values or gram weights are missing, never padded with copied values (old server shape)', () => {
-  assert.equal(markerHeadline(marker(), 0), '733 mg');                          // complete: ordinary rounding
-  assert.equal(markerHeadline(marker({ unknownShare: 0.39, coverage: 0.61 }), 0), 'At least 732 mg');  // a minimum is never rounded up
-  assert.equal(markerHeadline(marker(), 1), 'At least 732 mg');
-  assert.equal(markerHeadline(marker({ weighedGrams: 0, coverage: null }), 2), 'Not known: nothing logged had a gram weight');
-  assert.equal(markerHeadline(marker({ weighedGrams: 0, coverage: null, lowerBound: 0, measured: 0 }), 0), 'Nothing logged');
-  // A consistent fixture: 50 mg copied from similar foods means part of the food is low-confidence, so coverage is below 1.
-  const withCopies = marker({ measured: 100, lowerBound: 100, imputed: 50, weighedGrams: 185, coverage: 85 / 185,
-    lowConfidenceShare: 100 / 185, warnings: [{ code: 'imputed', message: '', grams: 100 }] });
-  assert.equal(markerHeadline(withCopies, 0), 'At least 100 mg');
-  assert.ok(markerNotes(withCopies).some((n) => n.includes('50 mg') && n.includes('not added')));
-  // Old shape, everything assumed/imputed zero: unknown, never "At least 0 mg".
-  const onlyGaps = marker({ measured: 0, lowerBound: 0, coverage: 0, lowConfidenceShare: 1, unknownShare: 0, weighedGrams: 100 });
-  assert.equal(markerStatus(onlyGaps, 0), 'unknown');
-  assert.doesNotMatch(markerHeadline(onlyGaps, 0), /At least 0/);
-  // Old shape, a rounded coverage of 1 with a low-confidence share is still partial.
-  assert.equal(markerStatus(marker({ coverage: 1, lowConfidenceShare: 0.000001 }), 0), 'partial');
+test('an older server without marker status gets no total, notes or coverage: the app never rebuilds one (review of #108)', () => {
+  // 3,000 g salmon + 0.1 g unknown: an old payload rounds coverage to 1 while its warning still holds 0.1 g. Showing
+  // "25,860 mg" and "100%" would contradict it, and old amounts may count values with no stated method as estimates.
+  const old = marker({ status: undefined, lowerBound: 25860, measured: 25860, coverage: 1, unknownShare: 0, weighedGrams: 3000.1,
+    warnings: [{ code: 'unknown', message: '', grams: 0.1 }] });
+  assert.equal(markerStatus(old), 'legacy');
+  assert.equal(markerHeadline(old), 'Not shown: the server needs an update for this total');
+  assert.equal(coverageText(old), null);
+  assert.deepEqual(markerNotes(old), []);
+  // The #107 server's 21 mg of "estimated" DHA with no stated method: not shown as complete.
+  assert.doesNotMatch(markerHeadline(marker({ status: undefined, id: 'dha', lowerBound: 21, estimated: 21, measured: 0 })), /21 mg/);
 });
 
 test('the server status wins over anything worked out from rounded fields (new server shape)', () => {
-  const s = (over: Partial<MarkerSummary>) => markerHeadline(marker(over), 0);
+  const s = (over: Partial<MarkerSummary>) => markerHeadline(marker(over));
   assert.equal(s({ status: 'nothingLogged', weighedGrams: 0, lowerBound: 0, coverage: null }), 'Nothing logged');
   assert.equal(s({ status: 'unknown', reasons: ['not-weighed'], weighedGrams: 0, lowerBound: 0, coverage: null }), 'Not known: nothing logged had a gram weight');
   assert.equal(s({ status: 'unknown', reasons: ['assumed-zero'], lowerBound: 0, measured: 0, coverage: 0, weighedGrams: 100 }),
@@ -51,6 +45,17 @@ test('the server status wins over anything worked out from rounded fields (new s
   assert.equal(s({ status: 'unknown', reasons: ['unknown'], lowerBound: 0, measured: 0, coverage: 0 }), 'Not known: USDA has no reliable value for what you logged');
   assert.equal(s({ status: 'complete', lowerBound: 0, measured: 0 }), '0 mg');                      // a genuine measured zero
   assert.equal(s({ status: 'partial', reasons: ['imputed'], coverage: 85 / 185, imputed: 500 }), 'At least 732 mg');
+  // Copied values: kept apart and named, with the amount when positive and from their grams when zero (FDC 167540).
+  const withCopies = marker({ status: 'partial', measured: 100, lowerBound: 100, imputed: 50, weighedGrams: 185, coverage: 85 / 185,
+    lowConfidenceShare: 100 / 185, warnings: [{ code: 'imputed', message: '', grams: 100 }] });
+  assert.equal(markerHeadline(withCopies), 'At least 100 mg');
+  assert.ok(markerNotes(withCopies).some((n) => n.includes('50 mg') && n.includes('not added')));
+  const copiedZero = marker({ status: 'unknown', measured: 0, lowerBound: 0, imputed: 0, weighedGrams: 100, coverage: 0,
+    lowConfidenceShare: 1, warnings: [{ code: 'imputed', message: '', grams: 100 }] });
+  assert.ok(markerNotes(copiedZero).some((n) => n.startsWith('100% of the weighed food has only a value USDA copied') && n.includes('not added')));
+  const unstatedZero = marker({ status: 'unknown', measured: 0, lowerBound: 0, weighedGrams: 100, coverage: 0, unspecified: 0,
+    warnings: [{ code: 'unspecified', message: '', grams: 100 }] });
+  assert.ok(markerNotes(unstatedZero).some((n) => n.includes('without saying how it was obtained (zero)')));
   assert.equal(s({ status: 'partial', coverage: 1 }), 'At least 732 mg');                           // rounded coverage of 1, still partial
   // Server says complete although the rounded coverage looks short: trust the server's exact grams.
   assert.equal(s({ status: 'complete', coverage: 0.999999 }), '733 mg');
@@ -59,7 +64,7 @@ test('the server status wins over anything worked out from rounded fields (new s
 });
 
 test('notes turn warnings into shares of the weighed food, and say unknown is not zero', () => {
-  const m = marker({ weighedGrams: 200, unknownShare: 0.25, coverage: 0.5,
+  const m = marker({ status: 'partial', weighedGrams: 200, unknownShare: 0.25, coverage: 0.5,
     warnings: [{ code: 'unknown', message: '', grams: 50 }, { code: 'assumed-zero', message: '', grams: 50 }] });
   const notes = markerNotes(m);
   assert.ok(notes.some((n) => n.startsWith('25% of the weighed food has no value') && n.includes('not zero')));
@@ -82,6 +87,8 @@ test('amounts are rounded without false precision, and a positive amount never s
   assert.equal(amountText(0.00005, 'g', { minimum: true }), '0.00005 g');
   assert.equal(amountText(0.29, 'g', { minimum: true }), '0.29 g');   // no binary-noise floor to 0.28
   assert.equal(amountText(0.999, 'g', { minimum: true }), '0.99 g');
+  assert.equal(amountText(0.0000005, 'g', { minimum: true }), '0.0000005 g');   // the exact lower bound the API now returns
+  assert.equal(amountText(1e-21, 'g', { minimum: true }), 'a trace (under 0.000000001 g)');
 });
 
 test('percentages never claim 0% or 100% unless exact', () => {

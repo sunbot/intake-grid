@@ -65,19 +65,53 @@ public class NutritionReferenceTests
         return Path.Combine(dir!.FullName, "src", "NutriPlan.Infrastructure", "Reference", name);
     }
 
-    /// <summary>The shipped files with one replaced. Checksums are dropped from the manifest unless asked for, so each test
-    /// reaches the specific check it is about.</summary>
+    /// <summary>The shipped files with one replaced. By default the manifest's digest for that file is recomputed, so each test
+    /// reaches the specific check it is about; <paramref name="keepChecksums"/> keeps the shipped digest (the edit must be caught).</summary>
     private static Func<string, Stream> With(string file, string content, bool keepChecksums = false) => name =>
     {
         if (name == file) return new MemoryStream(Encoding.UTF8.GetBytes(content));
-        if (name == "manifest.json" && !keepChecksums)
+        if (name == "manifest.json" && !keepChecksums && file != "manifest.json")
         {
             var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(ReferencePath(name)))!.AsObject();
-            json.Remove("sha256");
+            json["sha256"]![file] = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(content)));
             return new MemoryStream(Encoding.UTF8.GetBytes(json.ToJsonString()));
         }
         return File.OpenRead(ReferencePath(name));
     };
+
+    /// <summary>The shipped manifest edited by <paramref name="edit"/>; every other file as shipped.</summary>
+    private static Func<string, Stream> WithManifest(Action<System.Text.Json.Nodes.JsonObject> edit, string? file = null, string? content = null) => name =>
+    {
+        if (name == file) return new MemoryStream(Encoding.UTF8.GetBytes(content!));
+        if (name != "manifest.json") return File.OpenRead(ReferencePath(name));
+        var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(ReferencePath(name)))!.AsObject();
+        edit(json);
+        return new MemoryStream(Encoding.UTF8.GetBytes(json.ToJsonString()));
+    };
+
+    [Theory]
+    [InlineData("markers.csv")]
+    [InlineData("food_plants.csv")]
+    public void A_file_without_a_digest_is_refused_even_when_its_row_count_matches(string file)
+    {
+        // Review of #108: with the markers.csv digest removed, salmon EPA edited from 0.862 to 0.962 loaded.
+        var markers = File.ReadAllText(ReferencePath("markers.csv"));
+        var edited = markers.Replace(",epa,0.862,", ",epa,0.962,");
+        Assert.NotEqual(markers, edited);
+        var e = Assert.Throws<InvalidDataException>(() => new EmbeddedNutritionReference(
+            WithManifest(j => j["sha256"]!.AsObject().Remove(file), "markers.csv", edited)));
+        Assert.Equal($"manifest.json: sha256 for {file} is missing or malformed.", e.Message);
+        var noDigests = Assert.Throws<InvalidDataException>(() => new EmbeddedNutritionReference(WithManifest(j => j.Remove("sha256"))));
+        Assert.Equal("manifest.json: 'sha256' is missing.", noDigests.Message);
+    }
+
+    [Fact]
+    public void A_same_length_edit_is_caught_by_the_digest()
+    {
+        var edited = File.ReadAllText(ReferencePath("markers.csv")).Replace(",epa,0.862,", ",epa,0.962,");
+        var e = Assert.Throws<InvalidDataException>(() => new EmbeddedNutritionReference(With("markers.csv", edited, keepChecksums: true)));
+        Assert.Equal("markers.csv: contents don't match manifest.json (truncated, edited, or from another build).", e.Message);
+    }
 
     /// <summary>The shipped dish_ingredients.csv without the oats row of dish 2708384 (weights 240, 5, 0.4 and 40 g).</summary>
     private static string WithoutOats()
@@ -235,61 +269,76 @@ public class IntelligenceReferenceCheckTests
         foreach (var id in recipeJson.Keys) Build(id);
         store.Recipes.AddRange(recipes.Values);
 
-        foreach (var e in root.GetProperty("diary").EnumerateArray())
+        var reference = new EmbeddedNutritionReference();
+        var weeks = root.GetProperty("weeks").EnumerateArray().ToList();
+        Assert.Equal(["mixed", "complete"], weeks.Select(w => w.GetProperty("name").GetString()));
+        foreach (var wk in weeks)       // the same foods and recipes, a fresh diary per week
         {
-            var date = end.AddDays(-e.GetProperty("daysBeforeEnd").GetInt32());
-            var id = e.GetProperty("id").GetString()!;
-            var amount = e.GetProperty("amount").GetString();
-            ItemSnapshot item;
-            if (e.GetProperty("kind").GetString() == "recipe")
+            store.Diary.Clear();
+            foreach (var e in wk.GetProperty("diary").EnumerateArray())
             {
-                var r = recipes[id];
-                var servings = double.Parse(amount!, inv);
-                item = new ItemSnapshot(ItemKind.Recipe, null, r.Id, r.Name, servings, "serving", null, NutrientProfile.Empty) { Servings = servings };
+                var date = end.AddDays(-e.GetProperty("daysBeforeEnd").GetInt32());
+                var id = e.GetProperty("id").GetString()!;
+                var amount = e.GetProperty("amount").GetString();
+                ItemSnapshot item;
+                if (e.GetProperty("kind").GetString() == "recipe")
+                {
+                    var r = recipes[id];
+                    var servings = double.Parse(amount!, inv);
+                    item = new ItemSnapshot(ItemKind.Recipe, null, r.Id, r.Name, servings, "serving", null, NutrientProfile.Empty) { Servings = servings };
+                }
+                else
+                {
+                    var f = foods[id];
+                    item = amount is null ? ItemSnapshot.ForVolumeFood(f.Id, f.Name, 0, f.NutrientsPer100g)   // no gram weight
+                        : ItemSnapshot.ForFood(f.Id, f.Name, double.Parse(amount, inv), f.NutrientsPer100g);
+                }
+                store.Diary.Add(new DiaryEntry(date, MealSlot.Lunch, item));
             }
-            else
-            {
-                var f = foods[id];
-                item = amount is null ? ItemSnapshot.ForVolumeFood(f.Id, f.Name, 0, f.NutrientsPer100g)   // no gram weight
-                    : ItemSnapshot.ForFood(f.Id, f.Name, double.Parse(amount, inv), f.NutrientsPer100g);
-            }
-            store.Diary.Add(new DiaryEntry(date, MealSlot.Lunch, item));
-        }
 
-        var week = await new IntelligenceService(store, store, store, new EmbeddedNutritionReference(), store).GetWeekAsync(end);
-        var x = root.GetProperty("expected");
-        var expectedPlants = x.GetProperty("plants").EnumerateArray().ToList();
-        Assert.Equal(expectedPlants.Select(p => p.GetProperty("id").GetString()), week.Plants.Select(p => p.Id).Order(StringComparer.Ordinal));
-        foreach (var p in expectedPlants)
-        {
-            var actual = week.Plants.Single(a => a.Id == p.GetProperty("id").GetString());
-            Assert.Equal(Dec(p, "grams"), actual.Grams);                                   // grams per plant, before any totals
-            Assert.Equal(p.GetProperty("someGramsUnknown").GetBoolean(), actual.SomeGramsUnknown);
-            Assert.Equal(p.GetProperty("days").GetInt32(), actual.Days.Count);
-        }
-        Assert.Equal(Strings(x, "fungiAndAlgae"), week.FungiAndAlgae.Select(p => p.Id).Order(StringComparer.Ordinal));
-        Assert.Equal(x.GetProperty("plantCount").GetInt32(), week.PlantCount);
-        Assert.Equal(Strings(x, "unclassified"), week.Unclassified);
-        Assert.Equal(x.GetProperty("isMinimum").GetBoolean(), week.IsMinimum);
-        Assert.Equal(Strings(x, "notWeighed"), week.NotWeighed);
-        Assert.Equal(x.GetProperty("daysLogged").GetInt32(), week.DaysLogged);
-        foreach (var m in x.GetProperty("markers").EnumerateObject())
-        {
-            var actual = week.Markers.Single(k => k.Id == m.Name);
-            Assert.Equal(m.Value.GetProperty("status").GetString(), actual.Status);
-            Assert.Equal(Dec(m.Value, "measured"), actual.Measured);
-            Assert.Equal(Dec(m.Value, "estimated"), actual.Estimated);
-            Assert.Equal(Dec(m.Value, "imputed"), actual.Imputed);
-            Assert.Equal(Dec(m.Value, "unspecified"), actual.Unspecified);
-            Assert.Equal(Dec(m.Value, "lowerBound"), actual.LowerBound);
-            Assert.Equal(Dec(m.Value, "weighedGrams"), actual.WeighedGrams);
-            Assert.Equal(Dec(m.Value, "reliableGrams"), actual.ReliableGrams);
-            Assert.Equal(DecOrNull(m.Value, "coverage"), actual.Coverage);
-            Assert.Equal(DecOrNull(m.Value, "unknownShare"), actual.UnknownShare);
+            var week = await new IntelligenceService(store, store, store, reference, store).GetWeekAsync(end);
+            var x = wk.GetProperty("expected");
+            var expectedPlants = x.GetProperty("plants").EnumerateArray().ToList();
+            Assert.Equal(expectedPlants.Select(p => p.GetProperty("id").GetString()), week.Plants.Select(p => p.Id).Order(StringComparer.Ordinal));
+            foreach (var p in expectedPlants)
+            {
+                var actual = week.Plants.Single(a => a.Id == p.GetProperty("id").GetString());
+                Assert.Equal(Dec(p, "grams"), Six(actual.Grams));                                   // grams per plant, before any totals
+                Assert.Equal(p.GetProperty("someGramsUnknown").GetBoolean(), actual.SomeGramsUnknown);
+                Assert.Equal(p.GetProperty("days").GetInt32(), actual.Days.Count);
+            }
+            Assert.Equal(Strings(x, "fungiAndAlgae"), week.FungiAndAlgae.Select(p => p.Id).Order(StringComparer.Ordinal));
+            Assert.Equal(x.GetProperty("plantCount").GetInt32(), week.PlantCount);
+            Assert.Equal(Strings(x, "unclassified"), week.Unclassified);
+            Assert.Equal(x.GetProperty("isMinimum").GetBoolean(), week.IsMinimum);
+            Assert.Equal(Strings(x, "notWeighed"), week.NotWeighed);
+            Assert.Equal(x.GetProperty("daysLogged").GetInt32(), week.DaysLogged);
+            foreach (var m in x.GetProperty("markers").EnumerateObject())
+            {
+                var actual = week.Markers.Single(k => k.Id == m.Name);
+                Assert.Equal(m.Value.GetProperty("status").GetString(), actual.Status);
+                Assert.Equal(Dec(m.Value, "measured"), Six(actual.Measured));
+                Assert.Equal(Dec(m.Value, "estimated"), Six(actual.Estimated));
+                Assert.Equal(Dec(m.Value, "imputed"), Six(actual.Imputed));
+                Assert.Equal(Dec(m.Value, "unspecified"), Six(actual.Unspecified));
+                Assert.Equal(Dec(m.Value, "lowerBound"), Six(actual.LowerBound));
+                Assert.Equal(Dec(m.Value, "weighedGrams"), Six(actual.WeighedGrams));
+                Assert.Equal(Dec(m.Value, "reliableGrams"), Six(actual.ReliableGrams));
+                Assert.Equal(DecOrNull(m.Value, "coverage"), actual.Coverage);
+                Assert.Equal(DecOrNull(m.Value, "unknownShare"), actual.UnknownShare);
+            }
         }
     }
 
     private static List<string> Strings(JsonElement e, string name) => e.GetProperty(name).EnumerateArray().Select(v => v.GetString()!).ToList();
+    /// <summary>The fixture's six-place convention (reference_check.py q6), applied here only: the API returns exact amounts,
+    /// and a quotient such as a dish share has more digits than the two languages agree on. A positive value is never rounded to 0.</summary>
+    private static decimal Six(decimal v)
+    {
+        var r = Math.Round(v, 6, MidpointRounding.AwayFromZero);
+        return r == 0 && v != 0 ? v : r;
+    }
+
     private static decimal Dec(JsonElement e, string name) => decimal.Parse(e.GetProperty(name).GetString()!, System.Globalization.CultureInfo.InvariantCulture);
     private static decimal? DecOrNull(JsonElement e, string name) => e.GetProperty(name).ValueKind == JsonValueKind.Null ? null : Dec(e, name);
 }

@@ -344,7 +344,9 @@ export function useGroceryExclusions() {
 export const useHeatmap = (date: string) => useQuery({ queryKey: keys.heatmap(date), queryFn: ({ signal }) => get<T.Heatmap>(`/insights/heatmap?${q({ date, today: today() })}`, signal) });
 
 /** Plant variety and omega-3 over the 7 days ending `date` (draft, not reviewed by a nutrition professional). */
-export const useIntelligence = (date: string) => useQuery({ queryKey: keys.intelligence(date), queryFn: ({ signal }) => get<T.IntelligenceWeek>(`/insights/intelligence?${q({ date, today: today() })}`, signal) });
+/** Response schema this app understands (server-decided marker status). The server refuses other versions with 426. */
+export const INTELLIGENCE_SCHEMA = 2;
+export const useIntelligence = (date: string) => useQuery({ queryKey: keys.intelligence(date), queryFn: ({ signal }) => get<T.IntelligenceWeek>(`/insights/intelligence?${q({ date, today: today(), schema: INTELLIGENCE_SCHEMA })}`, signal) });
 
 export const useTargets = (enabled = true) => useQuery({ enabled, staleTime: 5 * 60_000, queryKey: keys.targets, queryFn: ({ signal }) => get<T.Targets>('/targets', signal) });
 

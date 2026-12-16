@@ -125,14 +125,13 @@ public sealed class IntelligenceService(
     };
 
     /// <summary>
-    /// Amounts keep 6 decimal places (0.2 mg of EPA and 0.000 1 g of ALA survive) and never round a positive value to zero.
-    /// Formatting for people is the app's job.
+    /// Amounts are returned exactly as calculated (decimal sums of USDA values × grams), never rounded: rounding a lower bound
+    /// up would overstate it (0.0000005 g must not become 0.000001 g). Rounding down for display is the app's job.
     /// </summary>
-    public static decimal Amount(decimal v)
-    {
-        var r = Math.Round(v, 6, MidpointRounding.AwayFromZero);
-        return r == 0 && v != 0 ? v : r;
-    }
+    public static decimal Amount(decimal v) => v;
+
+    /// <summary>Response schema the endpoint serves; the app asks for it with <c>schema=2</c> (server-decided marker status).</summary>
+    public const int Schema = 2;
 
     /// <summary>Shares keep 6 places and never round a gap up to 1 or a positive share down to 0.</summary>
     public static decimal? Share(decimal? v)

@@ -1,5 +1,5 @@
 {
-  "rules_version": "draft-1 (2026-12-15)",
+  "rules_version": "draft-2 (2026-12-16)",
   "datasets": {
     "foundation": "FoodData_Central_foundation_food_csv_2026-04-30",
     "sr_legacy": "FoodData_Central_sr_legacy_food_csv_2018-04",
@@ -21,16 +21,16 @@
   },
   "marker_states": {
     "AssumedZero": 6856,
-    "Estimated": 6837,
+    "Estimated": 6856,
     "Imputed": 5486,
-    "Measured": 4254,
-    "MeasuredZero": 2328,
+    "Measured": 4242,
+    "MeasuredZero": 2321,
     "Unspecified": 4276
   },
   "sha256": {
     "dish_ingredients.csv": "eed4b92f917857624b095012d68a2e3341058d96275b3a980398542e7cf7b167",
     "food_plants.csv": "b6013010714ddf5159f648186c2a150d97942f4138880e4d1f0fb078ede7ac8f",
-    "markers.csv": "548b3f672c2051293ae4b48f35b879f96037dca39b73f9b3d1d58c8235dea4b8",
+    "markers.csv": "8fa224b79cbb113fa8ff2fa2459f736af9312a1d371775d816e535b9db05b754",
     "plant_types.csv": "a53c749359475ca73ad3f118792c833fc2a085c20cab0f90d99446cb67371b59"
   }
 }

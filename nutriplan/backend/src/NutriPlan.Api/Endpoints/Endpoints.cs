@@ -184,8 +184,15 @@ public static class InsightEndpoints
     {
         api.MapGet("/insights/heatmap", (DateOnly? date, DateOnly? today, InsightsService s, CancellationToken ct) => s.GetHeatmapAsync(date, today, ct)).WithTags("Insights");
         // Draft nutritional intelligence: plant variety and omega-3 over the 7 days ending `date` (docs/NUTRITIONAL_INTELLIGENCE.md).
-        api.MapGet("/insights/intelligence", (DateOnly? date, DateOnly? today, NutriPlan.Application.Intelligence.IntelligenceService s, CancellationToken ct) =>
-            s.GetWeekAsync(date, today, ct)).WithTags("Insights");
+        // `schema=2`: the app understands server-decided marker status (PR #108). Without it, an older build would show totals
+        // it can't interpret (a value with no stated method as "0 mg"), so it is told to update instead of shown numbers.
+        api.MapGet("/insights/intelligence", async (DateOnly? date, DateOnly? today, int? schema,
+                NutriPlan.Application.Intelligence.IntelligenceService s, CancellationToken ct) =>
+            schema == NutriPlan.Application.Intelligence.IntelligenceService.Schema
+                ? Results.Ok(await s.GetWeekAsync(date, today, ct))
+                : Results.Problem(title: "Update Intake Grid to see plant variety & omega-3.",
+                    detail: "Update Intake Grid to see plant variety & omega-3: this version of the app can't show the server's totals correctly.",
+                    statusCode: StatusCodes.Status426UpgradeRequired)).WithTags("Insights");
     }
 }
 

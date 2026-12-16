@@ -19,7 +19,7 @@ import hashlib
 from collections import Counter
 import csv, glob, json, os, re, sys
 
-RULES_VERSION = "draft-1 (2026-12-15)"
+RULES_VERSION = "draft-2 (2026-12-16)"   # draft-2: derivation states (Unspecified, NR/MC/JO, JA), category clashes
 PLANT_CATEGORIES = {"Vegetables and Vegetable Products", "Fruits and Fruit Juices", "Legumes and Legume Products",
                     "Nut and Seed Products", "Cereal Grains and Pasta", "Spices and Herbs", "Breakfast Cereals"}
 
@@ -225,7 +225,10 @@ MARKERS = {1278: ("epa", "g"), 1272: ("dha", "g"), 1404: ("ala", "g"), 1122: ("l
 DERIVATION_STATE = {
     # "Analytical"; "Analytical data; from the literature or government; incomplete documentation"; "Aggregated data ... only
     # source codes 1 and 12 and/or 13" (analytical); "Manufacturer supplied, Analytical data, incomplete documentation".
-    "A": "Measured", "AI": "Measured", "JA": "Measured", "MA": "Measured",
+    "A": "Measured", "AI": "Measured", "MA": "Measured",
+    # "Aggregated data involving combinations of data with only source codes 1, 12, and/or 13": source 1 is "analytical or
+    # derived from analytical", so the aggregate isn't shown to be a direct measurement (review of #108). Counted, as an estimate.
+    "JA": "Estimated",
     # Derived by USDA from data rather than analysed directly.
     "AR": "Estimated",   # Analytical data; derived by linear regression
     "AS": "Estimated",   # Summed (from analysed components)
@@ -324,7 +327,10 @@ def main(fnd, sr, srv, out):
         for r in read(p, "food_nutrient.csv"):
             n = int(r["nutrient_id"])
             if n in MARKERS and r["fdc_id"] in foods and foods[r["fdc_id"]] == label and r["amount"] != "":
-                a = float(r["amount"]); s, m = state(deriv_code.get(r["derivation_id"], ""), a)
+                did = r["derivation_id"]
+                if did and did not in deriv_code:   # a broken link is an error, never a blank (Unspecified) method
+                    sys.exit(f"{label} FDC {r['fdc_id']} nutrient {n}: derivation_id {did!r} is not in food_nutrient_derivation.csv")
+                a = float(r["amount"]); s, m = state(deriv_code.get(did, ""), a)
                 mk.append([r["fdc_id"], label, MARKERS[n][0], r["amount"], MARKERS[n][1], s, m])
     mk.sort(key=lambda r: (int(r[0]), r[2]))
     with open(os.path.join(out, "markers.csv"), "w", newline="", encoding="utf-8") as f:

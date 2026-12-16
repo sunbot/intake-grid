@@ -3510,7 +3510,7 @@ fdc_id,dataset,marker,amount_per_100g,unit,state,derivation
 168398,SR Legacy,epa,0,g,Unspecified,USDA did not state a derivation
 168398,SR Legacy,lutein_zeaxanthin,672,ug,Imputed,USDA derivation BFSY
 168398,SR Legacy,lycopene,0,ug,Imputed,USDA derivation BFSY
-168399,SR Legacy,beta_carotene,50,ug,Measured,USDA derivation JA
+168399,SR Legacy,beta_carotene,50,ug,Estimated,USDA derivation JA
 168399,SR Legacy,dha,0,g,Unspecified,USDA did not state a derivation
 168399,SR Legacy,epa,0,g,Unspecified,USDA did not state a derivation
 168399,SR Legacy,lutein_zeaxanthin,684,ug,Measured,USDA derivation A
@@ -3975,11 +3975,11 @@ fdc_id,dataset,marker,amount_per_100g,unit,state,derivation
 168549,SR Legacy,epa,0,g,Imputed,USDA derivation BFSN
 168549,SR Legacy,lutein_zeaxanthin,31,ug,Imputed,USDA derivation BFSN
 168549,SR Legacy,lycopene,0,ug,Imputed,USDA derivation BFSN
-168550,SR Legacy,beta_carotene,1570,ug,Measured,USDA derivation JA
+168550,SR Legacy,beta_carotene,1570,ug,Estimated,USDA derivation JA
 168550,SR Legacy,dha,0,g,MeasuredZero,USDA derivation A
 168550,SR Legacy,epa,0,g,MeasuredZero,USDA derivation A
-168550,SR Legacy,lutein_zeaxanthin,106,ug,Measured,USDA derivation JA
-168550,SR Legacy,lycopene,484,ug,Measured,USDA derivation JA
+168550,SR Legacy,lutein_zeaxanthin,106,ug,Estimated,USDA derivation JA
+168550,SR Legacy,lycopene,484,ug,Estimated,USDA derivation JA
 168554,SR Legacy,beta_carotene,48,ug,Unspecified,USDA derivation NR (method not reliably known)
 168554,SR Legacy,dha,0,g,Unspecified,USDA did not state a derivation
 168554,SR Legacy,epa,0,g,Unspecified,USDA did not state a derivation
@@ -6588,7 +6588,7 @@ fdc_id,dataset,marker,amount_per_100g,unit,state,derivation
 169227,SR Legacy,epa,0,g,Unspecified,USDA did not state a derivation
 169227,SR Legacy,lutein_zeaxanthin,9158,ug,Imputed,USDA derivation BFSY
 169227,SR Legacy,lycopene,0,ug,Imputed,USDA derivation BFSY
-169228,SR Legacy,beta_carotene,14,ug,Measured,USDA derivation JA
+169228,SR Legacy,beta_carotene,14,ug,Estimated,USDA derivation JA
 169228,SR Legacy,dha,0,g,Unspecified,USDA did not state a derivation
 169228,SR Legacy,epa,0,g,Unspecified,USDA did not state a derivation
 169228,SR Legacy,lutein_zeaxanthin,36,ug,Measured,USDA derivation A
@@ -6793,7 +6793,7 @@ fdc_id,dataset,marker,amount_per_100g,unit,state,derivation
 169290,SR Legacy,lutein_zeaxanthin,250,ug,Imputed,USDA derivation BFSN
 169290,SR Legacy,lycopene,0,ug,Imputed,USDA derivation BFSN
 169291,SR Legacy,ala,0.061,g,Measured,USDA derivation A
-169291,SR Legacy,beta_carotene,120,ug,Measured,USDA derivation JA
+169291,SR Legacy,beta_carotene,120,ug,Estimated,USDA derivation JA
 169291,SR Legacy,dha,0,g,MeasuredZero,USDA derivation A
 169291,SR Legacy,epa,0,g,MeasuredZero,USDA derivation A
 169291,SR Legacy,lutein_zeaxanthin,2125,ug,Measured,USDA derivation A
@@ -6941,7 +6941,7 @@ fdc_id,dataset,marker,amount_per_100g,unit,state,derivation
 169347,SR Legacy,beta_carotene,33,ug,Imputed,USDA derivation BFSN
 169347,SR Legacy,lutein_zeaxanthin,1045,ug,Imputed,USDA derivation BFSN
 169347,SR Legacy,lycopene,0,ug,Imputed,USDA derivation BFSN
-169348,SR Legacy,beta_carotene,50,ug,Measured,USDA derivation JA
+169348,SR Legacy,beta_carotene,50,ug,Estimated,USDA derivation JA
 169348,SR Legacy,lutein_zeaxanthin,730,ug,Measured,USDA derivation A
 169348,SR Legacy,lycopene,0,ug,Imputed,USDA derivation BFSN
 169349,SR Legacy,beta_carotene,58,ug,Imputed,USDA derivation BFSN
@@ -9303,7 +9303,7 @@ fdc_id,dataset,marker,amount_per_100g,unit,state,derivation
 169996,SR Legacy,epa,0,g,Unspecified,USDA did not state a derivation
 169996,SR Legacy,lutein_zeaxanthin,10898,ug,Imputed,USDA derivation BFSN
 169996,SR Legacy,lycopene,0,ug,Imputed,USDA derivation BFSN
-169997,SR Legacy,beta_carotene,3930,ug,Measured,USDA derivation JA
+169997,SR Legacy,beta_carotene,3930,ug,Estimated,USDA derivation JA
 169997,SR Legacy,dha,0,g,Unspecified,USDA did not state a derivation
 169997,SR Legacy,epa,0,g,Unspecified,USDA did not state a derivation
 169997,SR Legacy,lutein_zeaxanthin,865,ug,Measured,USDA derivation A
@@ -9311,7 +9311,7 @@ fdc_id,dataset,marker,amount_per_100g,unit,state,derivation
 169998,SR Legacy,ala,0.014,g,Measured,USDA derivation A
 169998,SR Legacy,beta_carotene,47,ug,Imputed,USDA derivation BFSN
 169998,SR Legacy,dha,0,g,MeasuredZero,USDA derivation A
-169998,SR Legacy,epa,0,g,MeasuredZero,USDA derivation JA
+169998,SR Legacy,epa,0,g,Estimated,USDA derivation JA
 169998,SR Legacy,lutein_zeaxanthin,644,ug,Imputed,USDA derivation BFSN
 169998,SR Legacy,lycopene,0,ug,Imputed,USDA derivation BFSN
 169999,SR Legacy,beta_carotene,66,ug,Imputed,USDA derivation BFSN
@@ -10777,7 +10777,7 @@ fdc_id,dataset,marker,amount_per_100g,unit,state,derivation
 170426,SR Legacy,epa,0,g,Unspecified,USDA did not state a derivation
 170426,SR Legacy,lutein_zeaxanthin,444,ug,Imputed,USDA derivation BFSN
 170426,SR Legacy,lycopene,0,ug,Imputed,USDA derivation BFSN
-170427,SR Legacy,beta_carotene,208,ug,Measured,USDA derivation JA
+170427,SR Legacy,beta_carotene,208,ug,Estimated,USDA derivation JA
 170427,SR Legacy,dha,0,g,MeasuredZero,USDA derivation A
 170427,SR Legacy,epa,0,g,MeasuredZero,USDA derivation A
 170427,SR Legacy,lutein_zeaxanthin,341,ug,Imputed,USDA derivation T
@@ -10940,7 +10940,7 @@ fdc_id,dataset,marker,amount_per_100g,unit,state,derivation
 170480,SR Legacy,lycopene,0,ug,Imputed,USDA derivation BFSN
 170484,SR Legacy,dha,0,g,Unspecified,USDA did not state a derivation
 170484,SR Legacy,epa,0,g,Unspecified,USDA did not state a derivation
-170487,SR Legacy,beta_carotene,120,ug,Measured,USDA derivation JA
+170487,SR Legacy,beta_carotene,120,ug,Estimated,USDA derivation JA
 170487,SR Legacy,dha,0,g,Unspecified,USDA did not state a derivation
 170487,SR Legacy,epa,0,g,Unspecified,USDA did not state a derivation
 170487,SR Legacy,lutein_zeaxanthin,2125,ug,Measured,USDA derivation A
@@ -13130,8 +13130,8 @@ fdc_id,dataset,marker,amount_per_100g,unit,state,derivation
 171028,SR Legacy,lycopene,0,ug,AssumedZero,USDA derivation Z (assumed zero)
 171029,SR Legacy,ala,1.161,g,Measured,USDA derivation A
 171029,SR Legacy,beta_carotene,0,ug,AssumedZero,USDA derivation Z (assumed zero)
-171029,SR Legacy,dha,0,g,MeasuredZero,USDA derivation JA
-171029,SR Legacy,epa,0,g,MeasuredZero,USDA derivation JA
+171029,SR Legacy,dha,0,g,Estimated,USDA derivation JA
+171029,SR Legacy,epa,0,g,Estimated,USDA derivation JA
 171029,SR Legacy,lutein_zeaxanthin,0,ug,AssumedZero,USDA derivation Z (assumed zero)
 171029,SR Legacy,lycopene,0,ug,AssumedZero,USDA derivation Z (assumed zero)
 171030,SR Legacy,beta_carotene,0,ug,AssumedZero,USDA derivation Z (assumed zero)
@@ -14828,7 +14828,7 @@ fdc_id,dataset,marker,amount_per_100g,unit,state,derivation
 171414,SR Legacy,epa,0.001,g,Measured,USDA derivation A
 171414,SR Legacy,lutein_zeaxanthin,0,ug,Unspecified,USDA derivation NR (method not reliably known)
 171414,SR Legacy,lycopene,373,ug,Measured,USDA derivation A
-171415,SR Legacy,ala,2.2,g,Measured,USDA derivation JA
+171415,SR Legacy,ala,2.2,g,Estimated,USDA derivation JA
 171415,SR Legacy,beta_carotene,610,ug,Imputed,USDA derivation CAZN
 171415,SR Legacy,dha,0,g,MeasuredZero,USDA derivation A
 171415,SR Legacy,epa,0,g,MeasuredZero,USDA derivation A
@@ -23430,7 +23430,7 @@ fdc_id,dataset,marker,amount_per_100g,unit,state,derivation
 173588,SR Legacy,ala,2.073,g,Measured,USDA derivation A
 173588,SR Legacy,dha,0,g,MeasuredZero,USDA derivation A
 173588,SR Legacy,epa,0,g,MeasuredZero,USDA derivation A
-173589,SR Legacy,ala,2.386,g,Measured,USDA derivation JA
+173589,SR Legacy,ala,2.386,g,Estimated,USDA derivation JA
 173589,SR Legacy,dha,0,g,MeasuredZero,USDA derivation A
 173589,SR Legacy,epa,0.002,g,Measured,USDA derivation A
 173590,SR Legacy,beta_carotene,40,ug,Measured,USDA derivation A
@@ -23949,8 +23949,8 @@ fdc_id,dataset,marker,amount_per_100g,unit,state,derivation
 173732,SR Legacy,lycopene,83,ug,Measured,USDA derivation A
 173733,SR Legacy,ala,0.039,g,Measured,USDA derivation A
 173733,SR Legacy,beta_carotene,50,ug,Measured,USDA derivation A
-173733,SR Legacy,dha,0,g,MeasuredZero,USDA derivation JA
-173733,SR Legacy,epa,0,g,MeasuredZero,USDA derivation JA
+173733,SR Legacy,dha,0,g,Estimated,USDA derivation JA
+173733,SR Legacy,epa,0,g,Estimated,USDA derivation JA
 173733,SR Legacy,lutein_zeaxanthin,14,ug,Measured,USDA derivation A
 173733,SR Legacy,lycopene,322,ug,Measured,USDA derivation A
 173734,SR Legacy,beta_carotene,0,ug,Imputed,USDA derivation BFSN
@@ -29298,8 +29298,8 @@ fdc_id,dataset,marker,amount_per_100g,unit,state,derivation
 175181,SR Legacy,epa,0.069,g,Measured,USDA derivation A
 175182,SR Legacy,ala,0.051,g,Measured,USDA derivation A
 175182,SR Legacy,beta_carotene,65,ug,Measured,USDA derivation A
-175182,SR Legacy,dha,0,g,MeasuredZero,USDA derivation JA
-175182,SR Legacy,epa,0,g,MeasuredZero,USDA derivation JA
+175182,SR Legacy,dha,0,g,Estimated,USDA derivation JA
+175182,SR Legacy,epa,0,g,Estimated,USDA derivation JA
 175182,SR Legacy,lutein_zeaxanthin,16,ug,Measured,USDA derivation A
 175182,SR Legacy,lycopene,511,ug,Measured,USDA derivation A
 175184,SR Legacy,beta_carotene,52,ug,Estimated,USDA derivation RF

@@ -11,6 +11,7 @@ plant mapping itself (food_plants.csv), which is the reviewed policy rather than
   * recipe portions (nested, fractional servings), the 7-day window (day 6 in, day 7 and future days out), empty recipes,
     unresolved lines followed by valid ones, all calculated here by hand-written arithmetic.
 
+Two weeks: a mixed one (every kind of gap, positive estimated and imputed values) and one where every marker is complete.
 It writes a JSON fixture that backend test IntelligenceReferenceCheckTests replays through the C# service and compares:
 plant grams per type (before anything is summed into totals), marker amounts and states, coverage and every list.
 
@@ -41,6 +42,8 @@ SINGLE = {  # fdc id -> (dataset, display name); categories are read from the ra
     "171711": ("SR Legacy", "Blueberries, raw"),
     "170000": ("SR Legacy", "Onions, raw"),
     "172421": ("SR Legacy", "Lentils, cooked"),
+    "167814": ("SR Legacy", "Pork leg, raw"),                  # ALA/DHA estimated (PAK), positive
+    "167823": ("SR Legacy", "Pork loin, braised"),             # ALA/DHA imputed (PIK), positive
 }
 SURVEY = {"2708384": "Oatmeal made with milk, fat added", "2706749": "Beef salad"}
 RECIPES = {
@@ -53,7 +56,8 @@ RECIPES = {
 DIARY = [  # (daysBeforeEnd, kind, id, grams for foods / servings for recipes)
     (0, "food", "175167", "85"), (0, "food", "169705", "40"),
     (1, "food", "168462", "60"), (1, "food", "170187", "28"),
-    (2, "food", "169998", "100"), (2, "food", "170285", "150"),
+    (1, "food", "167814", "100"),       # positive estimated values
+    (2, "food", "169998", "100"), (2, "food", "170285", "150"), (2, "food", "167823", "100"),   # positive imputed values
     (3, "food", "168421", None), (3, "survey", "2708384", "250"),
     (4, "survey", "2706749", "200"), (4, "food", "167565", "100"),
     (5, "food", "167540", "100"), (5, "food", "167694", "50"), (5, "food", "167527", "10"),
@@ -61,6 +65,9 @@ DIARY = [  # (daysBeforeEnd, kind, id, grams for foods / servings for recipes)
     (7, "food", "171711", "100"),       # day 7: outside the window
     (-1, "food", "168462", "500"),      # tomorrow: outside the window
 ]
+# A second week where every marker is complete: all food weighed, every value measured or estimated (some estimates positive).
+COMPLETE_DIARY = [(0, "food", "175167", "85"), (3, "food", "167814", "100")]
+WEEKS = [("mixed", DIARY), ("complete", COMPLETE_DIARY)]
 MARKERS = {"epa": ("1278", "mg"), "dha": ("1272", "mg"), "ala": ("1404", "g")}
 NON_PLANT = {"Beef Products", "Pork Products", "Poultry Products", "Lamb, Veal, and Game Products", "Finfish and Shellfish Products",
              "Dairy and Egg Products", "Sausages and Luncheon Meats", "Fats and Oils", "Beverages", "Alcoholic Beverages"}
@@ -77,8 +84,8 @@ def state_from_description(code, desc, amount):
                 "other procedure used from imputing", "based on another form of the same food")
     if any(b in d for b in borrowed): return "Imputed"
     direct = d in ("analytical",) or d.startswith("analytical data; from the literature") \
-        or d.startswith("manufacturer supplied(industry or trade association), analytical data") \
-        or d.startswith("aggregated data involving combinations of data with only source codes 1 and 12")
+        or d.startswith("manufacturer supplied(industry or trade association), analytical data")
+    # Aggregates of sources 1/12/13 fall through to Estimated: source 1 allows "derived from analytical" (review of #108).
     if direct: return "MeasuredZero" if amount == 0 else "Measured"
     return "Estimated"   # regression, summing, formulation, recipes, labels, standards: USDA calculations
 
@@ -127,128 +134,142 @@ def main(fnd, sr, srv, ref, out):
     for p in (fnd, sr):
         for r in rows(p, "food_nutrient.csv"):
             if r["fdc_id"] in wanted and r["amount"] != "":
-                code, desc = descs.get(r["derivation_id"], ("", "")) if r["derivation_id"] else ("", "")
+                did = r["derivation_id"]
+                if did and did not in descs:
+                    sys.exit(f"FDC {r['fdc_id']} nutrient {r['nutrient_id']}: derivation_id {did!r} is not in food_nutrient_derivation.csv")
+                code, desc = descs[did] if did else ("", "")
                 raw[(r["fdc_id"], r["nutrient_id"])] = (dec(r["amount"]), code, desc)
 
-    days = {}            # day -> list of (entry name, classified?, [(plant, grams or None)])
-    leaves = []          # (name, fdc or None, kind, grams or None) for markers
-    not_weighed = set()
+    def compute(diary):
+        days = {}            # day -> list of (entry name, classified?, [(plant, grams or None)])
+        leaves = []          # (name, fdc or None, kind, grams or None) for markers
+        not_weighed = set()
 
-    def single(fdc, cat, grams):
-        """(classified, plant or None) for one single food."""
-        r = plants.get(fdc)
-        if r is None: return (cat in NON_PLANT), None
-        if r["decision"] in ("count", "fungus_algae"): return True, (r["plant_type"], grams)
-        return r["decision"] == "not_counted", None
+        def single(fdc, cat, grams):
+            """(classified, plant or None) for one single food."""
+            r = plants.get(fdc)
+            if r is None: return (cat in NON_PLANT), None
+            if r["decision"] in ("count", "fungus_algae"): return True, (r["plant_type"], grams)
+            return r["decision"] == "not_counted", None
 
-    def dish(fdc, grams, hits, depth=0):
-        """Adds hits; returns (usable, partly). Every ingredient is evaluated before the flags are combined."""
-        items = dish_rows.get(fdc, [])
-        total = sum(dec(i["gram_weight"]) for i in items)
-        if depth >= 10 or not items or total <= 0: return False, False
-        partly_flags = []
-        for i in sorted(items, key=lambda i: int(i["seq_num"])):
-            share = dec(i["gram_weight"]) * grams / total if grams is not None else None
-            code = i["sr_code"]
-            fdc_i = ndb.get(code) or fnd_ndb.get(code)
-            if fdc_i:
-                ok, hit = single(fdc_i, category.get(fdc_i, ""), share)
-                if hit: hits.append(hit)
-                partly_flags.append(not ok)
-            elif code in survey_code:
-                ok, sub_partly = dish(survey_code[code], share, hits, depth + 1)
-                partly_flags.append((not ok) or sub_partly)
-            else:
-                additive = i["sr_description"].endswith(" as ingredient") or i["sr_description"].endswith("composite in cereals")
-                partly_flags.append(not additive)
-        return True, any(partly_flags)
-
-    def expand(rid, path, fraction, lines_out):
-        recipe = RECIPES[rid]
-        before, counted = len(lines_out), False
-        for line in recipe["lines"]:
-            if "ignored" in line: continue
-            counted = True
-            if "unmatched" in line: lines_out.append((f"{path}: {line['unmatched']}", None, None)); continue
-            if "recipe" in line:
-                sub = RECIPES[line["recipe"]]
-                f = fraction * dec(line["servings"]) / dec(sub["servings"]) if fraction is not None else None
-                expand(line["recipe"], f"{path}: {sub['name']}", f, lines_out); continue
-            g = dec(line["grams"]) * fraction if fraction is not None else None
-            lines_out.append((f"{path}: {SINGLE[line['food']][1]}", line["food"], g))
-        if not counted or len(lines_out) == before: lines_out.append((f"{path} (no ingredients to count)", None, None))
-
-    entries_in_window = [e for e in DIARY if 0 <= e[0] <= 6]
-    for day, kind, ident, amount in entries_in_window:
-        lines = days.setdefault(day, [])
-        if kind == "food":
-            name = SINGLE[ident][1]
-            g = dec(amount) if amount is not None else None
-            ok, hit = single(ident, category[ident], g)
-            lines.append((name, ok, [hit] if hit else []))
-            leaves.append((name, ident, g))
-        elif kind == "survey":
-            name, g = SURVEY[ident], dec(amount)
-            hits = []
-            ok, partly = dish(ident, g, hits)
-            if not ok: lines.append((name, False, []))
-            else:
-                lines.append((name, True, hits))
-                if partly: lines.append((f"{name} (some ingredients)", False, []))
-            leaves.append((name, None, g))      # survey dishes carry no marker values: unknown
-        else:
-            recipe = RECIPES[ident]
-            fraction = dec(amount) / dec(recipe["servings"])
-            out_lines = []
-            expand(ident, recipe["name"], fraction, out_lines)
-            for name, fdc, g in out_lines:
-                if fdc is None: lines.append((name, False, []))
+        def dish(fdc, grams, hits, depth=0):
+            """Adds hits; returns (usable, partly). Every ingredient is evaluated before the flags are combined."""
+            items = dish_rows.get(fdc, [])
+            total = sum(dec(i["gram_weight"]) for i in items)
+            if depth >= 10 or not items or total <= 0: return False, False
+            partly_flags = []
+            for i in sorted(items, key=lambda i: int(i["seq_num"])):
+                share = dec(i["gram_weight"]) * grams / total if grams is not None else None
+                code = i["sr_code"]
+                fdc_i = ndb.get(code) or fnd_ndb.get(code)
+                if fdc_i:
+                    ok, hit = single(fdc_i, category.get(fdc_i, ""), share)
+                    if hit: hits.append(hit)
+                    partly_flags.append(not ok)
+                elif code in survey_code:
+                    ok, sub_partly = dish(survey_code[code], share, hits, depth + 1)
+                    partly_flags.append((not ok) or sub_partly)
                 else:
-                    ok, hit = single(fdc, category[fdc], g)
-                    lines.append((name, ok, [hit] if hit else []))
-                leaves.append((name, fdc, g))
+                    additive = i["sr_description"].endswith(" as ingredient") or i["sr_description"].endswith("composite in cereals")
+                    partly_flags.append(not additive)
+            return True, any(partly_flags)
 
-    # Plants (no minimum amount: rule 2.7 default)
-    plant_grams, plant_unknown, plant_days, plant_from, unclassified = {}, {}, {}, {}, set()
-    for day, lines in days.items():
-        for name, ok, hits in lines:
-            if not ok: unclassified.add(name); continue
-            for p, g in hits:
-                plant_days.setdefault(p, set()).add(day)
-                plant_from.setdefault(p, set()).add(name)
-                plant_grams[p] = plant_grams.get(p, Decimal(0)) + (g if g is not None else 0)
-                plant_unknown[p] = plant_unknown.get(p, False) or g is None
-    for name, fdc, g in leaves:
-        if g is None: not_weighed.add(name)
+        def expand(rid, path, fraction, lines_out):
+            recipe = RECIPES[rid]
+            before, counted = len(lines_out), False
+            for line in recipe["lines"]:
+                if "ignored" in line: continue
+                counted = True
+                if "unmatched" in line: lines_out.append((f"{path}: {line['unmatched']}", None, None)); continue
+                if "recipe" in line:
+                    sub = RECIPES[line["recipe"]]
+                    f = fraction * dec(line["servings"]) / dec(sub["servings"]) if fraction is not None else None
+                    expand(line["recipe"], f"{path}: {sub['name']}", f, lines_out); continue
+                g = dec(line["grams"]) * fraction if fraction is not None else None
+                lines_out.append((f"{path}: {SINGLE[line['food']][1]}", line["food"], g))
+            if not counted or len(lines_out) == before: lines_out.append((f"{path} (no ingredients to count)", None, None))
 
-    plant_list = sorted(p for p in plant_grams if plant_cat[p] not in ("fungus", "alga"))
-    markers = {}
-    for m, (nid, unit) in MARKERS.items():
-        grams_by_state, amounts = {}, {"Measured": Decimal(0), "Estimated": Decimal(0), "Imputed": Decimal(0), "Unspecified": Decimal(0)}
+        entries_in_window = [e for e in diary if 0 <= e[0] <= 6]
+        for day, kind, ident, amount in entries_in_window:
+            lines = days.setdefault(day, [])
+            if kind == "food":
+                name = SINGLE[ident][1]
+                g = dec(amount) if amount is not None else None
+                ok, hit = single(ident, category[ident], g)
+                lines.append((name, ok, [hit] if hit else []))
+                leaves.append((name, ident, g))
+            elif kind == "survey":
+                name, g = SURVEY[ident], dec(amount)
+                hits = []
+                ok, partly = dish(ident, g, hits)
+                if not ok: lines.append((name, False, []))
+                else:
+                    lines.append((name, True, hits))
+                    if partly: lines.append((f"{name} (some ingredients)", False, []))
+                leaves.append((name, None, g))      # survey dishes carry no marker values: unknown
+            else:
+                recipe = RECIPES[ident]
+                fraction = dec(amount) / dec(recipe["servings"])
+                out_lines = []
+                expand(ident, recipe["name"], fraction, out_lines)
+                for name, fdc, g in out_lines:
+                    if fdc is None: lines.append((name, False, []))
+                    else:
+                        ok, hit = single(fdc, category[fdc], g)
+                        lines.append((name, ok, [hit] if hit else []))
+                    leaves.append((name, fdc, g))
+
+        # Plants (no minimum amount: rule 2.7 default)
+        plant_grams, plant_unknown, plant_days, plant_from, unclassified = {}, {}, {}, {}, set()
+        for day, lines in days.items():
+            for name, ok, hits in lines:
+                if not ok: unclassified.add(name); continue
+                for p, g in hits:
+                    plant_days.setdefault(p, set()).add(day)
+                    plant_from.setdefault(p, set()).add(name)
+                    plant_grams[p] = plant_grams.get(p, Decimal(0)) + (g if g is not None else 0)
+                    plant_unknown[p] = plant_unknown.get(p, False) or g is None
         for name, fdc, g in leaves:
-            if g is None: continue
-            if fdc is None or (fdc, nid) not in raw: grams_by_state["Unknown"] = grams_by_state.get("Unknown", 0) + g; continue
-            amount, code, desc = raw[(fdc, nid)]
-            st = state_from_description(code, desc, amount)
-            grams_by_state[st] = grams_by_state.get(st, 0) + g
-            value = amount * g / 100 * (1000 if unit == "mg" else 1)    # USDA stores these fatty acids in g per 100 g
-            key = "Measured" if st in ("Measured", "MeasuredZero") else st
-            if key in amounts: amounts[key] += value
-        total = sum(grams_by_state.values(), Decimal(0))
-        reliable = sum(grams_by_state.get(s, 0) for s in ("Measured", "MeasuredZero", "Estimated"))
-        if not entries_in_window: status = "nothingLogged"
-        elif total == 0 or reliable == 0: status = "unknown"
-        elif reliable < total or not_weighed: status = "partial"
-        else: status = "complete"
-        markers[m] = {
-            "status": status,
-            "measured": str(q6(amounts["Measured"])), "estimated": str(q6(amounts["Estimated"])),
-            "imputed": str(q6(amounts["Imputed"])), "unspecified": str(q6(amounts["Unspecified"])),
-            "lowerBound": str(q6(amounts["Measured"] + amounts["Estimated"])),
-            "weighedGrams": str(q6(total)), "reliableGrams": str(q6(reliable)),
-            "coverage": str(share6(reliable / total)) if total else None,
-            "unknownShare": str(share6(grams_by_state.get("Unknown", Decimal(0)) / total)) if total else None,
-        }
+            if g is None: not_weighed.add(name)
+
+        plant_list = sorted(p for p in plant_grams if plant_cat[p] not in ("fungus", "alga"))
+        markers = {}
+        for m, (nid, unit) in MARKERS.items():
+            grams_by_state, amounts = {}, {"Measured": Decimal(0), "Estimated": Decimal(0), "Imputed": Decimal(0), "Unspecified": Decimal(0)}
+            for name, fdc, g in leaves:
+                if g is None: continue
+                if fdc is None or (fdc, nid) not in raw: grams_by_state["Unknown"] = grams_by_state.get("Unknown", 0) + g; continue
+                amount, code, desc = raw[(fdc, nid)]
+                st = state_from_description(code, desc, amount)
+                grams_by_state[st] = grams_by_state.get(st, 0) + g
+                value = amount * g / 100 * (1000 if unit == "mg" else 1)    # USDA stores these fatty acids in g per 100 g
+                key = "Measured" if st in ("Measured", "MeasuredZero") else st
+                if key in amounts: amounts[key] += value
+            total = sum(grams_by_state.values(), Decimal(0))
+            reliable = sum(grams_by_state.get(s, 0) for s in ("Measured", "MeasuredZero", "Estimated"))
+            if not entries_in_window: status = "nothingLogged"
+            elif total == 0 or reliable == 0: status = "unknown"
+            elif reliable < total or not_weighed: status = "partial"
+            else: status = "complete"
+            markers[m] = {
+                "status": status,
+                "measured": str(q6(amounts["Measured"])), "estimated": str(q6(amounts["Estimated"])),
+                "imputed": str(q6(amounts["Imputed"])), "unspecified": str(q6(amounts["Unspecified"])),
+                "lowerBound": str(q6(amounts["Measured"] + amounts["Estimated"])),
+                "weighedGrams": str(q6(total)), "reliableGrams": str(q6(reliable)),
+                "coverage": str(share6(reliable / total)) if total else None,
+                "unknownShare": str(share6(grams_by_state.get("Unknown", Decimal(0)) / total)) if total else None,
+            }
+
+        return {
+        "plants": [{"id": p, "grams": str(q6(plant_grams[p])), "someGramsUnknown": plant_unknown[p],
+                    "days": len(plant_days[p])} for p in plant_list],
+        "fungiAndAlgae": sorted(p for p in plant_grams if plant_cat[p] in ("fungus", "alga")),
+        "plantCount": len(plant_list),
+        "unclassified": sorted(unclassified, key=str.upper), "isMinimum": bool(unclassified),
+        "notWeighed": sorted(not_weighed, key=str.upper), "daysLogged": len({e[0] for e in entries_in_window}),
+        "markers": markers,
+    }
 
     result = {
         "note": "Generated by scripts/nutritional-intelligence/reference_check.py from USDA raw files; do not edit by hand.",
@@ -256,19 +277,11 @@ def main(fnd, sr, srv, ref, out):
         "foods": {k: {"dataset": v[0], "name": v[1], "category": category[k]} for k, v in SINGLE.items()},
         "survey": {k: {"name": v, "category": category.get(k, "")} for k, v in SURVEY.items()},
         "recipes": RECIPES,
-        "diary": [{"daysBeforeEnd": d, "kind": k, "id": i, "amount": a} for d, k, i, a in DIARY],
-        "expected": {
-            "plants": [{"id": p, "grams": str(q6(plant_grams[p])), "someGramsUnknown": plant_unknown[p],
-                        "days": len(plant_days[p])} for p in plant_list],
-            "fungiAndAlgae": sorted(p for p in plant_grams if plant_cat[p] in ("fungus", "alga")),
-            "plantCount": len(plant_list),
-            "unclassified": sorted(unclassified, key=str.upper), "isMinimum": bool(unclassified),
-            "notWeighed": sorted(not_weighed, key=str.upper), "daysLogged": len({e[0] for e in entries_in_window}),
-            "markers": markers,
-        },
+        "weeks": [{"name": n, "diary": [{"daysBeforeEnd": d, "kind": k, "id": i, "amount": a} for d, k, i, a in diary],
+                   "expected": compute(diary)} for n, diary in WEEKS],
     }
     with open(out, "w", encoding="utf-8") as f: json.dump(result, f, indent=2); f.write("\n")
-    print(json.dumps(result["expected"], indent=2))
+    print(json.dumps([w["expected"] for w in result["weeks"]], indent=2))
 
 if __name__ == "__main__":
     if len(sys.argv) != 6: sys.exit(__doc__)

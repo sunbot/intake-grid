@@ -71,6 +71,16 @@
       "dataset": "SR Legacy",
       "name": "Lentils, cooked",
       "category": "Legumes and Legume Products"
+    },
+    "167814": {
+      "dataset": "SR Legacy",
+      "name": "Pork leg, raw",
+      "category": "Pork Products"
+    },
+    "167823": {
+      "dataset": "SR Legacy",
+      "name": "Pork loin, braised",
+      "category": "Pork Products"
     }
   },
   "survey": {
@@ -134,227 +144,308 @@
       "lines": []
     }
   },
-  "diary": [
+  "weeks": [
     {
-      "daysBeforeEnd": 0,
-      "kind": "food",
-      "id": "175167",
-      "amount": "85"
-    },
-    {
-      "daysBeforeEnd": 0,
-      "kind": "food",
-      "id": "169705",
-      "amount": "40"
-    },
-    {
-      "daysBeforeEnd": 1,
-      "kind": "food",
-      "id": "168462",
-      "amount": "60"
-    },
-    {
-      "daysBeforeEnd": 1,
-      "kind": "food",
-      "id": "170187",
-      "amount": "28"
-    },
-    {
-      "daysBeforeEnd": 2,
-      "kind": "food",
-      "id": "169998",
-      "amount": "100"
-    },
-    {
-      "daysBeforeEnd": 2,
-      "kind": "food",
-      "id": "170285",
-      "amount": "150"
-    },
-    {
-      "daysBeforeEnd": 3,
-      "kind": "food",
-      "id": "168421",
-      "amount": null
-    },
-    {
-      "daysBeforeEnd": 3,
-      "kind": "survey",
-      "id": "2708384",
-      "amount": "250"
-    },
-    {
-      "daysBeforeEnd": 4,
-      "kind": "survey",
-      "id": "2706749",
-      "amount": "200"
-    },
-    {
-      "daysBeforeEnd": 4,
-      "kind": "food",
-      "id": "167565",
-      "amount": "100"
-    },
-    {
-      "daysBeforeEnd": 5,
-      "kind": "food",
-      "id": "167540",
-      "amount": "100"
-    },
-    {
-      "daysBeforeEnd": 5,
-      "kind": "food",
-      "id": "167694",
-      "amount": "50"
-    },
-    {
-      "daysBeforeEnd": 5,
-      "kind": "food",
-      "id": "167527",
-      "amount": "10"
-    },
-    {
-      "daysBeforeEnd": 6,
-      "kind": "recipe",
-      "id": "parfait",
-      "amount": "1.5"
-    },
-    {
-      "daysBeforeEnd": 6,
-      "kind": "recipe",
-      "id": "stew",
-      "amount": "1"
-    },
-    {
-      "daysBeforeEnd": 6,
-      "kind": "recipe",
-      "id": "empty",
-      "amount": "1"
-    },
-    {
-      "daysBeforeEnd": 7,
-      "kind": "food",
-      "id": "171711",
-      "amount": "100"
-    },
-    {
-      "daysBeforeEnd": -1,
-      "kind": "food",
-      "id": "168462",
-      "amount": "500"
-    }
-  ],
-  "expected": {
-    "plants": [
-      {
-        "id": "blueberry",
-        "grams": "75.000000",
-        "someGramsUnknown": false,
-        "days": 1
-      },
-      {
-        "id": "celery",
-        "grams": "45.272341",
-        "someGramsUnknown": false,
-        "days": 1
-      },
-      {
-        "id": "kale",
-        "grams": "0.000000",
-        "someGramsUnknown": true,
-        "days": 1
-      },
-      {
-        "id": "lentil",
-        "grams": "100.000000",
-        "someGramsUnknown": false,
-        "days": 1
-      },
-      {
-        "id": "oat",
-        "grams": "75.038542",
-        "someGramsUnknown": false,
-        "days": 2
-      },
-      {
-        "id": "onion",
-        "grams": "50.000000",
-        "someGramsUnknown": false,
-        "days": 1
-      },
-      {
-        "id": "spinach",
-        "grams": "60.000000",
-        "someGramsUnknown": false,
-        "days": 1
-      },
-      {
-        "id": "sweet-corn",
-        "grams": "100.000000",
-        "someGramsUnknown": false,
-        "days": 1
-      },
-      {
-        "id": "walnut",
-        "grams": "35.500000",
-        "someGramsUnknown": false,
-        "days": 2
+      "name": "mixed",
+      "diary": [
+        {
+          "daysBeforeEnd": 0,
+          "kind": "food",
+          "id": "175167",
+          "amount": "85"
+        },
+        {
+          "daysBeforeEnd": 0,
+          "kind": "food",
+          "id": "169705",
+          "amount": "40"
+        },
+        {
+          "daysBeforeEnd": 1,
+          "kind": "food",
+          "id": "168462",
+          "amount": "60"
+        },
+        {
+          "daysBeforeEnd": 1,
+          "kind": "food",
+          "id": "170187",
+          "amount": "28"
+        },
+        {
+          "daysBeforeEnd": 1,
+          "kind": "food",
+          "id": "167814",
+          "amount": "100"
+        },
+        {
+          "daysBeforeEnd": 2,
+          "kind": "food",
+          "id": "169998",
+          "amount": "100"
+        },
+        {
+          "daysBeforeEnd": 2,
+          "kind": "food",
+          "id": "170285",
+          "amount": "150"
+        },
+        {
+          "daysBeforeEnd": 2,
+          "kind": "food",
+          "id": "167823",
+          "amount": "100"
+        },
+        {
+          "daysBeforeEnd": 3,
+          "kind": "food",
+          "id": "168421",
+          "amount": null
+        },
+        {
+          "daysBeforeEnd": 3,
+          "kind": "survey",
+          "id": "2708384",
+          "amount": "250"
+        },
+        {
+          "daysBeforeEnd": 4,
+          "kind": "survey",
+          "id": "2706749",
+          "amount": "200"
+        },
+        {
+          "daysBeforeEnd": 4,
+          "kind": "food",
+          "id": "167565",
+          "amount": "100"
+        },
+        {
+          "daysBeforeEnd": 5,
+          "kind": "food",
+          "id": "167540",
+          "amount": "100"
+        },
+        {
+          "daysBeforeEnd": 5,
+          "kind": "food",
+          "id": "167694",
+          "amount": "50"
+        },
+        {
+          "daysBeforeEnd": 5,
+          "kind": "food",
+          "id": "167527",
+          "amount": "10"
+        },
+        {
+          "daysBeforeEnd": 6,
+          "kind": "recipe",
+          "id": "parfait",
+          "amount": "1.5"
+        },
+        {
+          "daysBeforeEnd": 6,
+          "kind": "recipe",
+          "id": "stew",
+          "amount": "1"
+        },
+        {
+          "daysBeforeEnd": 6,
+          "kind": "recipe",
+          "id": "empty",
+          "amount": "1"
+        },
+        {
+          "daysBeforeEnd": 7,
+          "kind": "food",
+          "id": "171711",
+          "amount": "100"
+        },
+        {
+          "daysBeforeEnd": -1,
+          "kind": "food",
+          "id": "168462",
+          "amount": "500"
+        }
+      ],
+      "expected": {
+        "plants": [
+          {
+            "id": "blueberry",
+            "grams": "75.000000",
+            "someGramsUnknown": false,
+            "days": 1
+          },
+          {
+            "id": "celery",
+            "grams": "45.272341",
+            "someGramsUnknown": false,
+            "days": 1
+          },
+          {
+            "id": "kale",
+            "grams": "0.000000",
+            "someGramsUnknown": true,
+            "days": 1
+          },
+          {
+            "id": "lentil",
+            "grams": "100.000000",
+            "someGramsUnknown": false,
+            "days": 1
+          },
+          {
+            "id": "oat",
+            "grams": "75.038542",
+            "someGramsUnknown": false,
+            "days": 2
+          },
+          {
+            "id": "onion",
+            "grams": "50.000000",
+            "someGramsUnknown": false,
+            "days": 1
+          },
+          {
+            "id": "spinach",
+            "grams": "60.000000",
+            "someGramsUnknown": false,
+            "days": 1
+          },
+          {
+            "id": "sweet-corn",
+            "grams": "100.000000",
+            "someGramsUnknown": false,
+            "days": 1
+          },
+          {
+            "id": "walnut",
+            "grams": "35.500000",
+            "someGramsUnknown": false,
+            "days": 2
+          }
+        ],
+        "fungiAndAlgae": [],
+        "plantCount": 9,
+        "unclassified": [
+          "Beef salad (some ingredients)",
+          "Butterfinger bar",
+          "Empty soup (no ingredients to count)",
+          "Fruit leather pieces",
+          "Pound cake bread",
+          "Stew: mystery spice"
+        ],
+        "isMinimum": true,
+        "notWeighed": [
+          "Empty soup (no ingredients to count)",
+          "Kale, raw",
+          "Stew: mystery spice"
+        ],
+        "daysLogged": 7,
+        "markers": {
+          "epa": {
+            "status": "partial",
+            "measured": "732.900000",
+            "estimated": "0.000000",
+            "imputed": "0.000000",
+            "unspecified": "0.000000",
+            "lowerBound": "732.900000",
+            "weighedGrams": "1605.500000",
+            "reliableGrams": "380.500000",
+            "coverage": "0.236998",
+            "unknownShare": "0.305201"
+          },
+          "dha": {
+            "status": "partial",
+            "measured": "939.100000",
+            "estimated": "3.000000",
+            "imputed": "1.000000",
+            "unspecified": "10.500000",
+            "lowerBound": "942.100000",
+            "weighedGrams": "1605.500000",
+            "reliableGrams": "480.500000",
+            "coverage": "0.299284",
+            "unknownShare": "0.305201"
+          },
+          "ala": {
+            "status": "partial",
+            "measured": "0.255600",
+            "estimated": "0.082000",
+            "imputed": "0.066000",
+            "unspecified": "0.000000",
+            "lowerBound": "0.337600",
+            "weighedGrams": "1605.500000",
+            "reliableGrams": "295.000000",
+            "coverage": "0.183743",
+            "unknownShare": "0.753971"
+          }
+        }
       }
-    ],
-    "fungiAndAlgae": [],
-    "plantCount": 9,
-    "unclassified": [
-      "Beef salad (some ingredients)",
-      "Butterfinger bar",
-      "Empty soup (no ingredients to count)",
-      "Fruit leather pieces",
-      "Pound cake bread",
-      "Stew: mystery spice"
-    ],
-    "isMinimum": true,
-    "notWeighed": [
-      "Empty soup (no ingredients to count)",
-      "Kale, raw",
-      "Stew: mystery spice"
-    ],
-    "daysLogged": 7,
-    "markers": {
-      "epa": {
-        "status": "partial",
-        "measured": "732.900000",
-        "estimated": "0.000000",
-        "imputed": "0.000000",
-        "unspecified": "0.000000",
-        "lowerBound": "732.900000",
-        "weighedGrams": "1405.500000",
-        "reliableGrams": "280.500000",
-        "coverage": "0.199573",
-        "unknownShare": "0.348630"
-      },
-      "dha": {
-        "status": "partial",
-        "measured": "939.100000",
-        "estimated": "0.000000",
-        "imputed": "0.000000",
-        "unspecified": "10.500000",
-        "lowerBound": "939.100000",
-        "weighedGrams": "1405.500000",
-        "reliableGrams": "380.500000",
-        "coverage": "0.270722",
-        "unknownShare": "0.348630"
-      },
-      "ala": {
-        "status": "partial",
-        "measured": "0.255600",
-        "estimated": "0.000000",
-        "imputed": "0.000000",
-        "unspecified": "0.000000",
-        "lowerBound": "0.255600",
-        "weighedGrams": "1405.500000",
-        "reliableGrams": "195.000000",
-        "coverage": "0.138741",
-        "unknownShare": "0.861259"
+    },
+    {
+      "name": "complete",
+      "diary": [
+        {
+          "daysBeforeEnd": 0,
+          "kind": "food",
+          "id": "175167",
+          "amount": "85"
+        },
+        {
+          "daysBeforeEnd": 3,
+          "kind": "food",
+          "id": "167814",
+          "amount": "100"
+        }
+      ],
+      "expected": {
+        "plants": [],
+        "fungiAndAlgae": [],
+        "plantCount": 0,
+        "unclassified": [],
+        "isMinimum": false,
+        "notWeighed": [],
+        "daysLogged": 2,
+        "markers": {
+          "epa": {
+            "status": "complete",
+            "measured": "732.700000",
+            "estimated": "0.000000",
+            "imputed": "0.000000",
+            "unspecified": "0.000000",
+            "lowerBound": "732.700000",
+            "weighedGrams": "185.000000",
+            "reliableGrams": "185.000000",
+            "coverage": "1.000000",
+            "unknownShare": "0.000000"
+          },
+          "dha": {
+            "status": "complete",
+            "measured": "938.400000",
+            "estimated": "3.000000",
+            "imputed": "0.000000",
+            "unspecified": "0.000000",
+            "lowerBound": "941.400000",
+            "weighedGrams": "185.000000",
+            "reliableGrams": "185.000000",
+            "coverage": "1.000000",
+            "unknownShare": "0.000000"
+          },
+          "ala": {
+            "status": "complete",
+            "measured": "0.125800",
+            "estimated": "0.082000",
+            "imputed": "0.000000",
+            "unspecified": "0.000000",
+            "lowerBound": "0.207800",
+            "weighedGrams": "185.000000",
+            "reliableGrams": "185.000000",
+            "coverage": "1.000000",
+            "unknownShare": "0.000000"
+          }
+        }
       }
     }
-  }
+  ]
 }
