@@ -70,6 +70,9 @@ def state_from_description(code, desc, amount):
     if not code: return "Unspecified"
     d = desc.lower()
     if d.startswith("assumed zero"): return "AssumedZero"
+    uncertain = ("unknown if analytical or calculated", "based on other nutrient/s; value used directly",
+                 "when at least one code is not")
+    if any(u in d for u in uncertain): return "Unspecified"
     borrowed = ("based on another form", "calculated from different food", "imputed", "taken from another source",
                 "other procedure used from imputing", "based on another form of the same food")
     if any(b in d for b in borrowed): return "Imputed"

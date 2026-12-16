@@ -87,7 +87,7 @@ function CategoryGroup({ label, plants }: { label: string; plants: CountedPlant[
   const [open, setOpen] = useState(false);
   return (
     <View>
-      <Pressable onPress={() => setOpen(!open)} accessibilityRole="button" accessibilityState={{ expanded: open }}
+      <Pressable onPress={() => setOpen(!open)} accessibilityRole="button" accessibilityState={{ expanded: open }} aria-expanded={open}
         accessibilityLabel={`${label}: ${plants.length}. ${open ? 'Hide' : 'Show'} which`}
         style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: t.space.sm }}>
         <AppText variant="body" style={{ flex: 1 }}>{label}</AppText>
@@ -109,7 +109,7 @@ function Expandable({ title, items }: { title: string; items: string[] }) {
   const [open, setOpen] = useState(false);
   return (
     <View>
-      <Pressable onPress={() => setOpen(!open)} accessibilityRole="button" accessibilityState={{ expanded: open }}
+      <Pressable onPress={() => setOpen(!open)} accessibilityRole="button" accessibilityState={{ expanded: open }} aria-expanded={open}
         style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: t.space.sm }}>
         <AppText variant="secondary" tone="secondary" style={{ flex: 1 }}>{title}</AppText>
         {open ? <ChevronUp size={20} color={t.colors.textMuted} /> : <ChevronDown size={20} color={t.colors.textMuted} />}

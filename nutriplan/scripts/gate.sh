@@ -34,6 +34,8 @@ cd "$root/mobile"
 [ -d node_modules ] || npm ci >/dev/null 2>&1 || fail "npm ci"
 npx tsc --noEmit || fail "typecheck"
 npm run lint >/dev/null 2>&1 || { npm run lint 2>&1 | tail -20; fail "lint"; }
+# TAP output on every Node version: newer Node defaults to the "spec" reporter, which has no "# pass" summary lines.
+export NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--test-reporter=tap"
 unit=$(npm test 2>&1); echo "$unit" | grep -E "^# (pass|fail)"
 echo "$unit" | grep -q "^# fail 0" || { echo "$unit" | grep -E "^not ok" | head; fail "app unit tests"; }
 npm run e2e:build >/dev/null 2>&1 || fail "browser-test web build (npm run e2e:build)"

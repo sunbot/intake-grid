@@ -41,10 +41,15 @@ test('the draft view shows minimum counts, category details and honest omega-3 t
   assert.equal(call.query.get('today'), today());
 
   const veg = p.getByRole('button', { name: /Vegetables: 2/ });
+  // Expanded state must reach the browser's accessibility tree, not only React Native's (web: aria-expanded).
+  assert.equal(await veg.getAttribute('aria-expanded'), 'false');
   const box = await veg.boundingBox();
   assert.ok(box && box.height >= 48, `category row is ${box?.height}px tall`);
   await veg.click();
   await p.getByText('From Spinach, raw').waitFor();
+  assert.equal(await veg.getAttribute('aria-expanded'), 'true');
+  const notWeighedToggle = p.getByRole('button', { name: /No gram weight, not included/ });
+  assert.equal(await notWeighedToggle.getAttribute('aria-expanded'), 'false');
   await p.getByText(/counted apart from plants: mushroom \(shiitake\)/).waitFor();
 
   assert.match(await p.getByTestId('marker-epa').innerText(), /At least 732 mg/);

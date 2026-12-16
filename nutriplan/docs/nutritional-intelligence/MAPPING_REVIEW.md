@@ -55,15 +55,19 @@ Of the counted rows, 1,373 are high confidence, 270 medium, 2 low.
   `build_reference.py` (`DERIVATION_STATE`), classified from USDA's own descriptions; a code not in the table stops the build:
   - **Measured** (lab analysis of this food): A, AI, JA, MA. A zero from these is a measured zero.
   - **Estimated** (USDA calculated it: from components, regression, formulation, recipe, label or standard): AR, AS, DA, PAE,
-    PAK, BD, NC, NP, NR, FL\*, JO, MC, ML, S, LC\*, R\*. Added to the total and labelled.
+    PAK, BD, NC, NP, FL\*, ML, S, LC\*, R\*. Added to the total and labelled.
   - **Imputed** (borrowed from another or similar food): BF\*, BNA, CA\*, DI, O, PIE, PIK, T. Shown apart, never added.
   - **Assumed zero**: Z. Labelled, never counted as known.
   - **Unspecified** (PR #107 review, blocker 2): USDA gave **no** derivation code. These were "Estimated" in the first draft,
     which overstated them. They are kept for audit, shown apart ("listed by USDA without saying how it was obtained"), and
     never added to a total or counted as coverage. Examples: FDC 167541 (EPA/DHA 0) and FDC 167694 (DHA 0.021 g).
-- Marker states after the fix (30,037 values): Measured 4,254 (was 5,562), measured zero 2,328 (was 2,736), Estimated 7,184
-  (was 9,397), Unspecified 3,929 (was 0; 3,918 of them omega-3), Imputed 5,486 and Assumed zero 6,856 (unchanged). Moves:
-  Estimated → Unspecified 3,929; Measured → Estimated 1,308 and measured zero → Estimated 408 (codes such as AR, PAE and PAK
+    Three codes whose method isn't reliably known are treated the same way (adopted from the parallel Codex review):
+    **NR** ("based on other nutrient/s; value used directly", which for ALA likely means total 18:3, the open question
+    below), **MC** ("calculated by manufacturer or unknown if analytical or calculated") and **JO** (aggregated with at least
+    one non-analytical source).
+- Marker states after the fix (30,037 values): Measured 4,254 (was 5,562), measured zero 2,328 (was 2,736), Estimated 6,837
+  (was 9,397), Unspecified 4,276 (was 0; 3,993 of them omega-3: 3,918 with no code, 75 NR/MC/JO), Imputed 5,486 and Assumed
+  zero 6,856 (unchanged). Moves: Estimated → Unspecified 4,276; Measured → Estimated 1,308 and measured zero → Estimated 408 (codes such as AR, PAE and PAK
   are calculations, not lab analyses). `manifest.json` records these counts and a SHA-256 of each file; the loader refuses a
   file whose row count or checksum doesn't match.
 

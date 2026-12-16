@@ -127,7 +127,8 @@ Do not build a composite "bioactive score". There is no defensible weighting for
 ## 8. Implementation log
 
 - 2026-12-15: **PR #107 code review fixed** (13 findings, branch `fix/pr107-review`; expert nutrition review tabled by the owner).
-  New value state `Unspecified` (USDA gave no derivation: kept, never counted); explicit derivation table for all 64 codes;
+  New value state `Unspecified` (USDA gave no derivation, or codes NR/MC/JO whose method isn't reliably known: kept, never
+  counted); explicit derivation table for all 64 codes;
   `MarkerCompleteness` and the API's marker `status`/`reasons`/`unspecified`/`reliableGrams` and plant `grams`; empty recipes,
   fan-out (5,000 steps per entry, cancellable), unusable amounts (NaN, negative, > 1,000 kg, below decimal precision) handled
   and named; loader checks manifest row counts and SHA-256; plant categories settled (MAPPING_REVIEW.md); `reference_check.py`

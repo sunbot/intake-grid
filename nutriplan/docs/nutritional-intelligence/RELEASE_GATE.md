@@ -59,7 +59,7 @@ none removed).
 4. ALA is missing for many SR foods (walnuts included) because USDA reports only total 18:3 for them; ALA totals are often
    "at least" a small number. See MAPPING_REVIEW.md.
 5. Entries without a gram weight (drinks by volume, restaurant items) are listed as "not included" in the omega-3 totals.
-6. 3,929 USDA values (3,918 omega-3) have no stated derivation; they are shown apart and never added, so more totals read
+6. 4,276 USDA values (3,993 omega-3) have no stated or reliably known derivation; they are shown apart and never added, so more totals read
    "Not known" or "at least" than in the first draft.
 7. A recipe graph larger than 5,000 steps for one entry, or an amount above 1,000 kg, is listed as not usable rather than
    counted.

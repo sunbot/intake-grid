@@ -232,10 +232,13 @@ DERIVATION_STATE = {
     "DA": "Estimated",   # Concentration adjustment using factor; derived from analytical data
     "PAE": "Estimated", "PAK": "Estimated",  # Based on physical composition; derived from analytical data
     "BD": "Estimated",   # Based on same food; drained solids from solids and liquids
-    "NC": "Estimated", "NP": "Estimated", "NR": "Estimated",  # Calculated / based on other nutrients
+    "NC": "Estimated", "NP": "Estimated",  # Calculated from other nutrients / by difference
     "FLA": "Estimated", "FLC": "Estimated", "FLM": "Estimated",  # Estimated formulation from ingredient list
-    "JO": "Estimated",   # Aggregated data including codes other than analytical ones
-    "MC": "Estimated",   # Manufacturer: calculated, or unknown whether analytical or calculated
+    # Method not reliably known (PR #107 review, adopted from the parallel review): kept for audit, never counted.
+    "NR": "Unspecified",  # "Nutrient that is based on other nutrient/s; value used directly" (for ALA: likely total 18:3,
+                          # which is the open reviewer question in MAPPING_REVIEW.md)
+    "MC": "Unspecified",  # "Calculated by manufacturer or unknown if analytical or calculated"
+    "JO": "Unspecified",  # "Aggregated data ... when at least one code is not 1, 6, 12, or 13": mixed, partly unknown sources
     "ML": "Estimated",   # Manufacturer: value behind a label claim
     "S": "Estimated",    # Product standard (enrichment level)
     "LC": "Estimated", "LCCS": "Estimated", "LCSA": "Estimated", "LCSE": "Estimated", "LCSL": "Estimated",
@@ -254,6 +257,7 @@ def state(code, amount):
     if code not in DERIVATION_STATE: sys.exit(f"Unknown USDA derivation code {code!r}: classify it in DERIVATION_STATE first")
     st = DERIVATION_STATE[code]
     if st == "AssumedZero": return st, "USDA derivation Z (assumed zero)"
+    if st == "Unspecified": return st, f"USDA derivation {code} (method not reliably known)"
     if st == "Measured" and amount == 0: return "MeasuredZero", "USDA derivation " + code
     return st, "USDA derivation " + code
 
