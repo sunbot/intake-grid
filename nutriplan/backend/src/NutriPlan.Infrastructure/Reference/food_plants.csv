@@ -938,7 +938,7 @@ fdc_id,dataset,description,usda_category,decision,plant_type,plant_name,plant_ca
 169994,SR Legacy,"Chives, raw",Vegetables and Vegetable Products,count,chives,chives,vegetable,high,named plant food
 169995,SR Legacy,"Chrysanthemum, garland, raw",Vegetables and Vegetable Products,count,chrysanthemum,chrysanthemum,vegetable,high,named plant food
 169996,SR Legacy,"Collards, frozen, chopped, cooked, boiled, drained, without salt",Vegetables and Vegetable Products,count,collards,collards,vegetable,high,named plant food
-169997,SR Legacy,"Coriander (cilantro) leaves, raw",Vegetables and Vegetable Products,count,cilantro,cilantro,vegetable,high,named plant food
+169997,SR Legacy,"Coriander (cilantro) leaves, raw",Vegetables and Vegetable Products,count,cilantro,cilantro,herb,high,named plant food
 169998,SR Legacy,"Corn, sweet, yellow, raw",Vegetables and Vegetable Products,count,sweet-corn,sweet corn,vegetable,high,named plant food
 169999,SR Legacy,"Corn, sweet, yellow, cooked, boiled, drained, without salt",Vegetables and Vegetable Products,count,sweet-corn,sweet corn,vegetable,high,named plant food
 170000,SR Legacy,"Onions, raw",Vegetables and Vegetable Products,count,onion,onion,vegetable,high,named plant food
@@ -1011,7 +1011,7 @@ fdc_id,dataset,description,usda_category,decision,plant_type,plant_name,plant_ca
 170067,SR Legacy,"Waterchestnuts, chinese, canned, solids and liquids",Vegetables and Vegetable Products,count,water-chestnut,water chestnut,vegetable,high,named plant food
 170068,SR Legacy,"Watercress, raw",Vegetables and Vegetable Products,count,watercress,watercress,vegetable,high,named plant food
 170069,SR Legacy,"Waxgourd, (chinese preserving melon), raw",Vegetables and Vegetable Products,count,waxgourd,waxgourd,vegetable,high,named plant food
-170070,SR Legacy,"Winged bean tuber, raw",Vegetables and Vegetable Products,count,winged-bean,winged bean,vegetable,high,named plant food
+170070,SR Legacy,"Winged bean tuber, raw",Vegetables and Vegetable Products,count,winged-bean,winged bean,legume,high,named plant food
 170071,SR Legacy,"Yam, raw",Vegetables and Vegetable Products,count,yam,yam,vegetable,high,named plant food
 170072,SR Legacy,"Yam, cooked, boiled, drained, or baked, without salt",Vegetables and Vegetable Products,count,yam,yam,vegetable,high,named plant food
 170073,SR Legacy,"Yambean (jicama), raw",Vegetables and Vegetable Products,count,jicama,jicama,vegetable,high,named plant food
@@ -1183,7 +1183,7 @@ fdc_id,dataset,description,usda_category,decision,plant_type,plant_name,plant_ca
 170413,SR Legacy,"Onions, frozen, whole, cooked, boiled, drained, without salt",Vegetables and Vegetable Products,count,onion,onion,vegetable,high,named plant food
 170414,SR Legacy,"Onion rings, breaded, par fried, frozen, unprepared",Vegetables and Vegetable Products,review,,,,low,not in the draft lexicon
 170415,SR Legacy,"Onion rings, breaded, par fried, frozen, prepared, heated in oven",Vegetables and Vegetable Products,review,,,,low,not in the draft lexicon
-170416,SR Legacy,"Parsley, fresh",Vegetables and Vegetable Products,count,parsley,parsley,vegetable,high,named plant food
+170416,SR Legacy,"Parsley, fresh",Vegetables and Vegetable Products,count,parsley,parsley,herb,high,named plant food
 170417,SR Legacy,"Parsnips, raw",Vegetables and Vegetable Products,count,parsnip,parsnip,vegetable,high,named plant food
 170418,SR Legacy,"Peas, edible-podded, frozen, cooked, boiled, drained, without salt",Vegetables and Vegetable Products,count,green-pea,green pea,legume,high,named plant food
 170419,SR Legacy,"Peas, green, raw",Vegetables and Vegetable Products,count,green-pea,green pea,legume,high,named plant food
@@ -1245,7 +1245,7 @@ fdc_id,dataset,description,usda_category,decision,plant_type,plant_name,plant_ca
 170475,SR Legacy,"Waxgourd, (chinese preserving melon), cooked, boiled, drained, without salt",Vegetables and Vegetable Products,count,waxgourd,waxgourd,vegetable,high,named plant food
 170476,SR Legacy,"Winged beans, immature seeds, raw",Vegetables and Vegetable Products,count,winged-bean,winged bean,legume,high,named plant food
 170477,SR Legacy,"Winged beans, immature seeds, cooked, boiled, drained, without salt",Vegetables and Vegetable Products,count,winged-bean,winged bean,legume,high,named plant food
-170478,SR Legacy,"Winged bean leaves, raw",Vegetables and Vegetable Products,count,winged-bean,winged bean,vegetable,high,named plant food
+170478,SR Legacy,"Winged bean leaves, raw",Vegetables and Vegetable Products,count,winged-bean,winged bean,legume,high,named plant food
 170479,SR Legacy,"Beets, harvard, canned, solids and liquids",Vegetables and Vegetable Products,count,beet,beet,vegetable,high,named plant food
 170480,SR Legacy,"Beets, pickled, canned, solids and liquids",Vegetables and Vegetable Products,count,beet,beet,vegetable,high,named plant food
 170481,SR Legacy,"Borage, raw",Vegetables and Vegetable Products,count,borage,borage,vegetable,high,named plant food
@@ -1253,7 +1253,7 @@ fdc_id,dataset,description,usda_category,decision,plant_type,plant_name,plant_ca
 170483,SR Legacy,"Drumstick pods, raw",Vegetables and Vegetable Products,count,drumstick-pods,drumstick pods,vegetable,high,named plant food
 170484,SR Legacy,"Drumstick pods, cooked, boiled, drained, without salt",Vegetables and Vegetable Products,count,drumstick-pods,drumstick pods,vegetable,high,named plant food
 170485,SR Legacy,"Leeks, (bulb and lower-leaf portion), freeze-dried",Vegetables and Vegetable Products,count,leek,leek,vegetable,high,named plant food
-170486,SR Legacy,"Parsley, freeze-dried",Vegetables and Vegetable Products,count,parsley,parsley,vegetable,high,named plant food
+170486,SR Legacy,"Parsley, freeze-dried",Vegetables and Vegetable Products,count,parsley,parsley,herb,high,named plant food
 170487,SR Legacy,"Squash, summer, all varieties, raw",Vegetables and Vegetable Products,count,summer-squash,summer squash,vegetable,medium,culinary type from the second part of the name (rule 2.1)
 170488,SR Legacy,"Squash, summer, all varieties, cooked, boiled, drained, without salt",Vegetables and Vegetable Products,count,summer-squash,summer squash,vegetable,medium,culinary type from the second part of the name (rule 2.1)
 170489,SR Legacy,"Squash, winter, all varieties, raw",Vegetables and Vegetable Products,count,winter-squash,winter squash,vegetable,medium,culinary type from the second part of the name (rule 2.1)
@@ -2270,7 +2270,7 @@ fdc_id,dataset,description,usda_category,decision,plant_type,plant_name,plant_ca
 2710816,Foundation,"Melons, honeydew, raw",Fruits and Fruit Juices,count,melon,melon,fruit,high,named plant food
 2710817,Foundation,"Plantains, ripe, raw",Fruits and Fruit Juices,count,plantain,plantain,fruit,high,named plant food
 2710818,Foundation,"Plantains, underripe, raw",Fruits and Fruit Juices,count,plantain,plantain,fruit,high,named plant food
-2710819,Foundation,"Chia seeds, dry, raw",Cereal Grains and Pasta,count,chia-seed,chia seed,whole_grain,high,whole grain by name (rule 2.4)
+2710819,Foundation,"Chia seeds, dry, raw",Cereal Grains and Pasta,count,chia-seed,chia seed,seed,high,whole grain by name (rule 2.4)
 2710820,Foundation,"Bulgur, dry, raw",Cereal Grains and Pasta,count,wheat,wheat,whole_grain,high,whole grain by name (rule 2.4)
 2710821,Foundation,"Wild rice, dry, raw",Cereal Grains and Pasta,count,wild-rice,wild rice,whole_grain,high,whole grain by name (rule 2.4)
 2710822,Foundation,"Arugula, baby, raw",Vegetables and Vegetable Products,count,arugula,arugula,vegetable,high,named plant food

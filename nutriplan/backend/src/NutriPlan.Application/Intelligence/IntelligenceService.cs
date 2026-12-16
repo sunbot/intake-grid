@@ -4,7 +4,9 @@ using NutriPlan.Domain.Recipes;
 
 namespace NutriPlan.Application.Intelligence;
 
-public sealed record CountedPlantDto(string Id, string Name, string Category, IReadOnlyList<string> From, IReadOnlyList<DateOnly> Days);
+/// <param name="Grams">Known grams of this plant over the window (a minimum when <paramref name="SomeGramsUnknown"/>).</param>
+public sealed record CountedPlantDto(string Id, string Name, string Category, IReadOnlyList<string> From, IReadOnlyList<DateOnly> Days,
+    decimal Grams = 0, bool SomeGramsUnknown = false);
 
 public sealed record MarkerWarningDto(string Code, string Message, decimal Grams);
 
@@ -13,10 +15,17 @@ public sealed record MarkerWarningDto(string Code, string Message, decimal Grams
 /// recipe-derived by USDA); <see cref="Imputed"/> was copied by USDA from a similar food. <see cref="LowerBound"/> is
 /// measured + estimated. Shares are of the weighed grams; <see cref="NotWeighed"/> lists entries with no gram weight.
 /// </summary>
+/// <param name="Status">
+/// Decided on the server from exact grams: "nothingLogged" (no diary entries), "unknown" (food logged, but none of it has a
+/// reliable value, or nothing had a gram weight), "partial" (<see cref="LowerBound"/> is a minimum), "complete".
+/// </param>
+/// <param name="Reasons">Why a total isn't complete: unknown, assumed-zero, imputed, unspecified, below-detection, not-weighed.</param>
+/// <param name="Unspecified">Amount from USDA values that don't say how they were obtained: kept apart, never added.</param>
 public sealed record MarkerSummaryDto(string Id, string Name, string Unit,
     decimal Measured, decimal Estimated, decimal Imputed, decimal LowerBound,
     decimal? Coverage, decimal? LowConfidenceShare, decimal? UnknownShare, decimal WeighedGrams,
-    IReadOnlyList<MarkerWarningDto> Warnings, IReadOnlyList<string> Sources);
+    IReadOnlyList<MarkerWarningDto> Warnings, IReadOnlyList<string> Sources,
+    string Status = "complete", IReadOnlyList<string>? Reasons = null, decimal Unspecified = 0, decimal ReliableGrams = 0);
 
 public sealed record IntelligenceWeekDto(
     DateOnly From, DateOnly To,
@@ -51,17 +60,27 @@ public sealed class IntelligenceService(
         var foods = await foodsRepo.GetManyAsync(foodIds, ct);
 
         var calc = new IntelligenceCalculator(reference, foods, recipes);
-        var analyses = entries.OrderBy(e => e.Date).ThenBy(e => e.LoggedAt).Select(e => calc.Analyse(e.Date, e.Item)).ToList();
+        var analyses = entries.OrderBy(e => e.Date).ThenBy(e => e.LoggedAt).Select(e => calc.Analyse(e.Date, e.Item, ct)).ToList();
         var diversity = PlantDiversity.Count(analyses.SelectMany(a => a.PlantLines), from, to);
+        var notWeighedCount = analyses.Sum(a => a.NotWeighed.Count);
 
         var markers = IntelligenceCalculator.Markers.Select(m =>
         {
             var total = MarkerTotal.Of(m.Unit, analyses.SelectMany(a => a.Markers[m.Id]));
+            var reasons = total.Warnings.Select(w => w.Code).ToList();
+            if (notWeighedCount > 0) reasons.Add("not-weighed");
+            var status = entries.Count == 0 ? "nothingLogged" : total.Completeness switch
+            {
+                MarkerCompleteness.Empty or MarkerCompleteness.Unknown => "unknown",
+                MarkerCompleteness.Partial => "partial",
+                _ => notWeighedCount > 0 ? "partial" : "complete",
+            };
             return new MarkerSummaryDto(m.Id, m.Name, UnitLabel(m.Unit),
-                Round(total.MeasuredAmount), Round(total.EstimatedAmount), Round(total.ImputedAmount), Round(total.LowerBound),
-                Share(total.Coverage), Share(total.LowConfidenceShare), Share(total.UnknownShare), Round(total.TotalGrams),
-                total.Warnings.Select(w => new MarkerWarningDto(w.Code, w.Message, Round(w.Grams))).ToList(),
-                total.Sources.Select(s => s.DatasetVersion).Distinct().Order(StringComparer.Ordinal).ToList());
+                Amount(total.MeasuredAmount), Amount(total.EstimatedAmount), Amount(total.ImputedAmount), Amount(total.LowerBound),
+                Share(total.Coverage), Share(total.LowConfidenceShare), Share(total.UnknownShare), Amount(total.TotalGrams),
+                total.Warnings.Select(w => new MarkerWarningDto(w.Code, w.Message, Amount(w.Grams))).ToList(),
+                total.Sources.Select(s => s.DatasetVersion).Distinct().Order(StringComparer.Ordinal).ToList(),
+                status, reasons, Amount(total.UnspecifiedAmount), Amount(total.ReliableGrams));
         }).ToList();
 
         var info = reference.Info;
@@ -69,7 +88,8 @@ public sealed class IntelligenceService(
             diversity.PlantCount, diversity.IsMinimum,
             diversity.Plants.Select(Dto).ToList(), diversity.FungiAndAlgae.Select(Dto).ToList(),
             diversity.ByCategory.ToDictionary(kv => CategoryName(kv.Key), kv => kv.Value),
-            diversity.Unclassified, diversity.BelowThreshold, diversity.DaysLogged,
+            diversity.Unclassified, diversity.BelowThreshold,
+            entries.Select(e => e.Date).Distinct().Count(),            // every logged day counts, even if nothing in it resolved
             markers, analyses.SelectMany(a => a.NotWeighed).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList());
     }
 
@@ -88,7 +108,8 @@ public sealed class IntelligenceService(
         return all;
     }
 
-    private static CountedPlantDto Dto(CountedPlant p) => new(p.Type.Id, p.Type.Name, CategoryName(p.Type.Category), p.From, p.Days);
+    private static CountedPlantDto Dto(CountedPlant p) =>
+        new(p.Type.Id, p.Type.Name, CategoryName(p.Type.Category), p.From, p.Days, Amount(p.KnownGrams), p.SomeGramsUnknown);
 
     public static string CategoryName(PlantCategory c) => c switch
     {
@@ -103,6 +124,20 @@ public sealed class IntelligenceService(
         _ => "µg",
     };
 
-    private static decimal Round(decimal v) => Math.Round(v, 3, MidpointRounding.AwayFromZero);
-    private static decimal? Share(decimal? v) => v is { } s ? Math.Round(s, 4, MidpointRounding.AwayFromZero) : null;
+    /// <summary>
+    /// Amounts are returned exactly as calculated (decimal sums of USDA values × grams), never rounded: rounding a lower bound
+    /// up would overstate it (0.0000005 g must not become 0.000001 g). Rounding down for display is the app's job.
+    /// </summary>
+    public static decimal Amount(decimal v) => v;
+
+    /// <summary>Response schema the endpoint serves; the app asks for it with <c>schema=2</c> (server-decided marker status).</summary>
+    public const int Schema = 2;
+
+    /// <summary>Shares keep 6 places and never round a gap up to 1 or a positive share down to 0.</summary>
+    public static decimal? Share(decimal? v)
+    {
+        if (v is not { } s) return null;
+        var r = Math.Round(s, 6, MidpointRounding.AwayFromZero);
+        return (r == 1 && s != 1) || (r == 0 && s != 0) ? s : r;
+    }
 }

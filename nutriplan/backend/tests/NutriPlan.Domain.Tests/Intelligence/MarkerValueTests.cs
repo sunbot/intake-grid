@@ -269,4 +269,32 @@ public class MarkerValueTests
             Assert.True(withUnknown.UnknownShare > 0m);
         }
     }
+
+    // ---- completeness and values of unstated method (PR #107 review, findings 1 and 2) ----------------------------
+
+    [Fact]
+    public void A_value_without_a_stated_method_is_kept_for_audit_but_never_counted()
+    {
+        var t = MarkerTotal.Of(Mg, [C(MarkerValue.Unspecified(21m, Mg, Sr), 100)]);   // 21 × 100 / 100 = 21 mg, method unknown
+        Assert.Equal(21m, t.UnspecifiedAmount);
+        Assert.Equal(0m, t.LowerBound);
+        Assert.Equal(0m, t.Coverage);
+        Assert.Equal(1m, t.LowConfidenceShare);
+        Assert.Equal(MarkerCompleteness.Unknown, t.Completeness);
+        Assert.Contains(t.Warnings, w => w.Code == "unspecified");
+    }
+
+    [Fact]
+    public void Completeness_is_decided_from_exact_grams()
+    {
+        Assert.Equal(MarkerCompleteness.Empty, new MarkerTotal(Mg).Completeness);
+        Assert.Equal(MarkerCompleteness.Unknown, MarkerTotal.Of(Mg, [C(MarkerValue.AssumedZero(G, Sr), 100)]).Completeness);
+        Assert.Equal(MarkerCompleteness.Unknown, MarkerTotal.Of(Mg, [C(MarkerValue.Imputed(0m, G, Sr), 100)]).Completeness);
+        Assert.Equal(MarkerCompleteness.Unknown, MarkerTotal.Of(Mg, [C(MarkerValue.Unknown, 100)]).Completeness);
+        Assert.Equal(MarkerCompleteness.Complete, MarkerTotal.Of(Mg, [C(MarkerValue.MeasuredZero(G, Sr), 100)]).Completeness);
+        // 3,000 g known plus 0.1 g unknown: a share of 0.0000333…, which rounds to full coverage at 4 places. Still partial.
+        var t = MarkerTotal.Of(Mg, [C(MarkerValue.Measured(1m, G, Sr), 3000), C(MarkerValue.Unknown, 0.1m)]);
+        Assert.Equal(MarkerCompleteness.Partial, t.Completeness);
+        Assert.Equal(3000m, t.ReliableGrams);
+    }
 }

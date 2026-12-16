@@ -126,6 +126,20 @@ Do not build a composite "bioactive score". There is no defensible weighting for
 
 ## 8. Implementation log
 
+- 2026-12-16: **Codex's review of #108 addressed** (changes requested: 1 blocker, 6 should-fix, 5 nits). Endpoint requires
+  `schema=2` (426 otherwise) and the app shows no omega-3 total from a server without marker status; amounts returned exactly
+  (a lower bound is never rounded up); positive portions that underflow keep their plants with unknown grams; unusable leaves
+  flagged once (no per-leaf prefix search; cancellation in the leaf pass); every reference file must carry a digest; JA counted
+  as Estimated; broken derivation links stop the build; rules version draft-2; fixture gained positive estimated/imputed values
+  and a complete week; copied/unstated zeros are disclosed; API test for per-owner isolation, schema gate and bad dates.
+- 2026-12-15: **PR #107 code review fixed** (13 findings, branch `fix/pr107-review`; expert nutrition review tabled by the owner).
+  New value state `Unspecified` (USDA gave no derivation, or codes NR/MC/JO whose method isn't reliably known: kept, never
+  counted); explicit derivation table for all 64 codes;
+  `MarkerCompleteness` and the API's marker `status`/`reasons`/`unspecified`/`reliableGrams` and plant `grams`; empty recipes,
+  fan-out (5,000 steps per entry, cancellable), unusable amounts (NaN, negative, > 1,000 kg, below decimal precision) handled
+  and named; loader checks manifest row counts and SHA-256; plant categories settled (MAPPING_REVIEW.md); `reference_check.py`
+  rewritten (see its coverage in MAPPING_REVIEW.md); app floors minimums, never shows 0% / 100% / 0 mg for a gap or a value, and
+  refreshes after recipe edits. Phone check not done.
 - 2026-12-15: **Built out to the Phase 7 gate** (owner's approval to complete the plan). Draft plant mapping
   (`scripts/nutritional-intelligence/build_reference.py`, summary for the reviewer in `nutritional-intelligence/MAPPING_REVIEW.md`),
   plant-diversity counter, week service and `GET /api/insights/intelligence`, embedded reference validated on load, app screen

@@ -22,6 +22,8 @@ export default function IntelligenceScreen() {
   if (q.isLoading) return <View style={{ padding: t.screenPadding, gap: t.space.md }}><Skeleton width="100%" height={120} radius={20} /><Skeleton width="100%" height={220} radius={20} /></View>;
   if (q.error || !q.data) {
     const notYet = q.error instanceof ApiError && q.error.status === 404;
+    const updateApp = q.error instanceof ApiError && q.error.status === 426;   // the server serves a newer schema than this app
+    if (updateApp) return <EmptyState title="Update Intake Grid" body="This version of the app can’t show the server’s plant variety and omega-3 totals correctly. Install the latest version to see them." />;
     return <EmptyState title={notYet ? 'Not on this server yet' : 'Couldn’t load plant variety'}
       body={notYet ? 'The server hasn’t been updated with this feature yet. It will appear once the update is deployed.' : q.error instanceof Error ? q.error.message : 'Check your connection and try again.'}
       action={<SecondaryButton label="Try again" onPress={() => q.refetch()} />} />;
@@ -77,7 +79,7 @@ function Plants({ w }: { w: IntelligenceWeek }) {
           Also eaten, counted apart from plants: {w.fungiAndAlgae.map((p) => p.name).join(', ')}.
         </AppText>
       ) : null}
-      {w.unclassified.length ? <Expandable title={`Couldn’t be checked (${w.unclassified.length})`} items={w.unclassified} /> : null}
+      {w.unclassified.length ? <Expandable title={`Couldn’t be checked (${w.unclassified.length} ${w.unclassified.length === 1 ? 'food or ingredient' : 'foods or ingredients'})`} items={w.unclassified} /> : null}
     </AppCard>
   );
 }
@@ -87,7 +89,7 @@ function CategoryGroup({ label, plants }: { label: string; plants: CountedPlant[
   const [open, setOpen] = useState(false);
   return (
     <View>
-      <Pressable onPress={() => setOpen(!open)} accessibilityRole="button" accessibilityState={{ expanded: open }}
+      <Pressable onPress={() => setOpen(!open)} accessibilityRole="button" accessibilityState={{ expanded: open }} aria-expanded={open}
         accessibilityLabel={`${label}: ${plants.length}. ${open ? 'Hide' : 'Show'} which`}
         style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: t.space.sm }}>
         <AppText variant="body" style={{ flex: 1 }}>{label}</AppText>
@@ -109,7 +111,7 @@ function Expandable({ title, items }: { title: string; items: string[] }) {
   const [open, setOpen] = useState(false);
   return (
     <View>
-      <Pressable onPress={() => setOpen(!open)} accessibilityRole="button" accessibilityState={{ expanded: open }}
+      <Pressable onPress={() => setOpen(!open)} accessibilityRole="button" accessibilityState={{ expanded: open }} aria-expanded={open}
         style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: t.space.sm }}>
         <AppText variant="secondary" tone="secondary" style={{ flex: 1 }}>{title}</AppText>
         {open ? <ChevronUp size={20} color={t.colors.textMuted} /> : <ChevronDown size={20} color={t.colors.textMuted} />}
@@ -127,20 +129,20 @@ function Omega3({ w }: { w: IntelligenceWeek }) {
       <AppText variant="secondary" tone="secondary">
         Totals for the last 7 days from USDA’s values for what you weighed. Lab measurements and USDA calculations are added up; values USDA copied from similar foods are shown apart.
       </AppText>
-      {w.markers.map((m) => <MarkerRow key={m.id} m={m} notWeighed={w.notWeighed.length} />)}
+      {w.markers.map((m) => <MarkerRow key={m.id} m={m} />)}
       {w.notWeighed.length ? <Expandable title={`No gram weight, not included (${w.notWeighed.length})`} items={w.notWeighed} /> : null}
     </AppCard>
   );
 }
 
-function MarkerRow({ m, notWeighed }: { m: MarkerSummary; notWeighed: number }) {
+function MarkerRow({ m }: { m: MarkerSummary }) {
   const t = useTheme();
   const coverage = coverageText(m);
   return (
     <View style={{ gap: 4, paddingTop: t.space.xs }} testID={`marker-${m.id}`}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: t.space.sm, flexWrap: 'wrap' }}>
         <AppText variant="bodyStrong">{m.name}</AppText>
-        <AppText variant="bodyStrong" numeric>{markerHeadline(m, notWeighed)}</AppText>
+        <AppText variant="bodyStrong" numeric>{markerHeadline(m)}</AppText>
       </View>
       {coverage ? <AppText variant="caption" tone="secondary">{coverage}</AppText> : null}
       {markerNotes(m).map((n) => <AppText key={n} variant="caption" tone="muted">{n}</AppText>)}

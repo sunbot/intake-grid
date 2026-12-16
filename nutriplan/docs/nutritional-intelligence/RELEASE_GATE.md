@@ -1,10 +1,11 @@
-# Phase 7 release gate: Plant variety & omega-3 (draft-1)
+# Phase 7 release gate: Plant variety & omega-3 (draft-2)
 
 **Date:** 2026-12-15 · **Branch:** `feature/nutritional-intelligence-engine` (PR #107) · **Decision needed from:** the owner.
 
 ## Recommendation
 
-**Release to the current invite-only group as a labelled draft, or hold for a reviewer: your call.** It is safe in the sense
+**Release to the current invite-only group as a labelled draft, or hold for a reviewer: your call.** The owner tabled the
+expert nutrition review on 2026-12-15 (no reviewer available); the code review findings of PR #107 were fixed first (see below). It is safe in the sense
 that matters most here: every number is USDA's own value or a count, unknowns are shown as unknown, and the screen makes no
 health claims and sets no targets. It is **not** reviewed science: the plant mapping is my rule-based draft, and two primary
 sources behind the counting rules could not be read from this environment. Opening the app beyond the current group should wait
@@ -40,6 +41,22 @@ image and is loaded once on first use.
 Not verified: on an Android phone; against production data (no access from here); Postgres integration tests were skipped
 locally (no `NUTRIPLAN_TEST_DB`), though nothing in this change touches the database.
 
+## Code review fixes (PR #107, 2026-12-15)
+
+All 13 findings of the code review were addressed on `fix/pr107-review`: marker status (nothing logged / unknown / partial /
+complete) decided on the server from exact grams; values with no USDA derivation no longer "Estimated"; empty recipes stay
+visible; rounding never hides a gap or a value, and minimums round down; the loader checks row counts and checksums; the
+independent check was rewritten and widened; recursive work is bounded; unusable amounts are named and the rest of the week
+kept; the plant view refreshes after recipe edits; plant categories settled; unclassified counts described as distinct foods;
+folder selection in the scripts is deterministic.
+
+**Release boundary (Codex's review of #108).** An app and a server from different sides of these fixes can't interpret each
+other's totals (the #107 app showed a value with no stated method as "0 mg"; the #107 server counted such values as estimates).
+So the endpoint serves only the current schema: the app sends `schema=2`, and a request without it gets **426 "Update Intake
+Grid"** instead of totals. The only builds with the #107 screen are test APKs (`android-test-49449820870-1`); production never had
+the endpoint. A current app talking to an older server gets no marker status and shows plants but no omega-3 totals. Merge #108
+into #107 and release them together.
+
 ## Known limits users will see
 
 1. Foods you entered yourself, branded foods and restaurant items can't be checked for plants: the count then says "at least".
@@ -48,10 +65,14 @@ locally (no `NUTRIPLAN_TEST_DB`), though nothing in this change touches the data
 4. ALA is missing for many SR foods (walnuts included) because USDA reports only total 18:3 for them; ALA totals are often
    "at least" a small number. See MAPPING_REVIEW.md.
 5. Entries without a gram weight (drinks by volume, restaurant items) are listed as "not included" in the omega-3 totals.
+6. 4,276 USDA values (3,993 omega-3) have no stated or reliably known derivation; they are shown apart and never added, so more totals read
+   "Not known" or "at least" than in the first draft.
+7. A recipe graph larger than 5,000 steps for one entry, or an amount above 1,000 kg, is listed as not usable rather than
+   counted.
 
 ## Open decisions (yours or a reviewer's)
 
-1. Release to the current group as a draft now, or wait for a reviewer.
+1. Release to the current group as a draft now, or wait for a reviewer (expert review tabled by the owner, 2026-12-15).
 2. Who reviews the science, and the 9 judgement calls in `MAPPING_REVIEW.md` (juice, refined grains, soy, fried forms,
    culinary vs botanical types, fungi apart, cereals, sauces, no minimum amount).
 3. Whether total 18:3 may stand in for ALA in plant foods.
@@ -60,4 +81,5 @@ locally (no `NUTRIPLAN_TEST_DB`), though nothing in this change touches the data
 ## Rollback
 
 Revert the merge commit: no migration, no stored data. The app shows "Not on this server yet" if it talks to a server
-without the endpoint, so app and server can be rolled back independently.
+without the endpoint, so app and server can be rolled back independently. Rolling back only the server to #107 would leave
+current apps showing plants without omega-3 totals (never wrong numbers).

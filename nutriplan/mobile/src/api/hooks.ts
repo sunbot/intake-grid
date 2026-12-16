@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { del, get, patch, post, put, q, api } from './client';
 import { normalizeGrocery } from './grocery';
-import { NUTRITION_KEYS } from './invalidation';
+import { invalidateAfterRecipeChange, NUTRITION_KEYS } from './invalidation';
 import type * as T from './types';
 import { today, type Meal } from '@/lib/format';
 
@@ -251,13 +251,13 @@ export function useSaveMealAsRecipe() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (r: { date: string; meal: Meal; name: string }) => post<T.RecipeDetail>('/recipes/from-meal', r),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['recipes'] }),
+    onSuccess: () => invalidateAfterRecipeChange(qc),
   });
 }
 
 export function useRecipeMutations() {
   const qc = useQueryClient();
-  const refresh = () => qc.invalidateQueries({ queryKey: ['recipes'] }).then(() => qc.invalidateQueries({ queryKey: ['recipe'] }));
+  const refresh = () => invalidateAfterRecipeChange(qc);
   return {
     importUrl: useMutation({ mutationFn: (url: string) => post<T.RecipeDetail>('/recipes/import/url', { url }), onSuccess: refresh }),
     importPaprika: useMutation({
@@ -344,7 +344,9 @@ export function useGroceryExclusions() {
 export const useHeatmap = (date: string) => useQuery({ queryKey: keys.heatmap(date), queryFn: ({ signal }) => get<T.Heatmap>(`/insights/heatmap?${q({ date, today: today() })}`, signal) });
 
 /** Plant variety and omega-3 over the 7 days ending `date` (draft, not reviewed by a nutrition professional). */
-export const useIntelligence = (date: string) => useQuery({ queryKey: keys.intelligence(date), queryFn: ({ signal }) => get<T.IntelligenceWeek>(`/insights/intelligence?${q({ date, today: today() })}`, signal) });
+/** Response schema this app understands (server-decided marker status). The server refuses other versions with 426. */
+export const INTELLIGENCE_SCHEMA = 2;
+export const useIntelligence = (date: string) => useQuery({ queryKey: keys.intelligence(date), queryFn: ({ signal }) => get<T.IntelligenceWeek>(`/insights/intelligence?${q({ date, today: today(), schema: INTELLIGENCE_SCHEMA })}`, signal) });
 
 export const useTargets = (enabled = true) => useQuery({ enabled, staleTime: 5 * 60_000, queryKey: keys.targets, queryFn: ({ signal }) => get<T.Targets>('/targets', signal) });
 
