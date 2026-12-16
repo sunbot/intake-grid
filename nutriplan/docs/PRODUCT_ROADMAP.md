@@ -224,7 +224,7 @@ licence, stays out without approval). Restaurant items are for logging and plann
 - ✅ Add foods and recipes to meal plans: "plan 2 servings of turkey chili for Friday dinner" puts your recipe in the same review as the foods (servings editable), saved to the plan together or not at all, never counted as eaten (`docs/LOGGING.md`). A partly-named recipe still appears as a card with a one-tap Plan button.
 - ✅ Edit existing diary entries by asking ("change my lunch rice to 1 cup"): the entry is found, the new amount previewed from its own snapshot, changed only on tap, with Undo.
 - ✅ Remove diary entries by asking ("remove the cookie from yesterday"): found entries are shown; removal only on tap, with Undo.
-- 🟡 Interpret meal and date references (meal and simple dates yes).
+- ✅ Interpret meal and date references: last/next weekday, N days ago, last night, month-day dates, possessives ("tomorrow's breakfast"), worked out by rules even when Claude reads the request; past-day logs name the day (`docs/LOGGING.md`). Phone check pending.
 - 🟡 Multiple actions in one request where practical (several foods in one meal yes; mixed actions no).
 - ✅ Preview ambiguous or destructive operations before execution (logging review card; changes and removals show before → after and wait for a tap; several matches → you pick one).
 - ✅ Reuse existing application services.
