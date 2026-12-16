@@ -5,17 +5,18 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { NUTRITION_KEYS } from './invalidation.ts';
+import { QueryClient } from '@tanstack/query-core';
+import { invalidateAfterRecipeChange, NUTRITION_KEYS } from './invalidation.ts';
 
 const hooks = readFileSync(new URL('./hooks.ts', import.meta.url), 'utf8');
 
 test('every nutrition-summarising query family is invalidated together', () => {
-  for (const key of ['day', 'week', 'quickLog', 'gaps', 'heatmap', 'grocery', 'rebalance']) assert.ok(NUTRITION_KEYS.includes(key as never), key);
+  for (const key of ['day', 'week', 'quickLog', 'gaps', 'heatmap', 'intelligence', 'grocery', 'rebalance']) assert.ok(NUTRITION_KEYS.includes(key as never), key);
 });
 
 test('each query key used for those families is in the invalidation list', () => {
   const used = [...hooks.matchAll(/queryKey: keys\.(\w+)\(/g)].map((m) => m[1]);
-  for (const family of ['day', 'week', 'quickLog', 'gaps', 'heatmap', 'grocery', 'rebalance']) assert.ok(used.includes(family) || family === 'rebalance', family);
+  for (const family of ['day', 'week', 'quickLog', 'gaps', 'heatmap', 'intelligence', 'grocery', 'rebalance']) assert.ok(used.includes(family) || family === 'rebalance', family);
   for (const family of ['day', 'week']) assert.ok(NUTRITION_KEYS.includes(family as never));
 });
 
@@ -44,4 +45,26 @@ test('the device date, not the server clock, decides what is today', () => {
 test('Log all and Plan all send an Idempotency-Key so a retry cannot save twice', () => {
   assert.match(hooks, /'\/diary\/foods', r, once\(key\)/);
   assert.match(hooks, /'\/plan\/foods', r, once\(key\)/);
+});
+
+test('a recipe change marks the plant-variety view stale (real QueryClient), but not diary totals', async () => {
+  const qc = new QueryClient();
+  for (const key of [['intelligence', '2026-12-15'], ['recipes', ''], ['recipe', 'r1'], ['day', '2026-12-15']]) qc.setQueryData(key, { cached: true });
+  await invalidateAfterRecipeChange(qc);
+  const stale = (key: unknown[]) => qc.getQueryState(key)?.isInvalidated;
+  assert.equal(stale(['intelligence', '2026-12-15']), true);
+  assert.equal(stale(['recipes', '']), true);
+  assert.equal(stale(['recipe', 'r1']), true);
+  assert.equal(stale(['day', '2026-12-15']), false);   // diary snapshots don't follow recipe edits
+  qc.clear();
+});
+
+test('every recipe mutation refreshes through the shared helper', () => {
+  const start = hooks.indexOf('// ── Recipes');
+  const body = hooks.slice(start, hooks.indexOf('// ──', start + 5));
+  const mutations = (body.match(/useMutation\(/g) ?? []).length;
+  const viaHelper = (body.match(/onSuccess: (?:refresh|\(\) => invalidateAfterRecipeChange\(qc\)|\(r\) => \{ if \(r\.applied\) refresh\(\); \})/g) ?? []).length;
+  assert.ok(mutations >= 10, `found only ${mutations} recipe mutations`);
+  assert.equal(viaHelper, mutations, `${mutations} recipe mutations but ${viaHelper} use invalidateAfterRecipeChange`);
+  assert.doesNotMatch(body, /invalidateQueries\(\{ queryKey: \['recipes?'\] \}\)/, 'recipe keys invalidated directly instead of through the helper');
 });

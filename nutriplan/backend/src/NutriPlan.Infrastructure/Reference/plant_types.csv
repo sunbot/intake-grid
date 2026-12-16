@@ -1,0 +1,356 @@
+id,name,category
+abiyuch,abiyuch,fruit
+acerola,acerola,fruit
+acorn,acorn,nut
+adzuki-bean,adzuki bean,legume
+alfalfa,alfalfa,vegetable
+allspice,allspice,spice
+almond,almond,nut
+amaranth,amaranth,whole_grain
+amaranth-leaves,amaranth leaves,vegetable
+ancho-pepper,ancho pepper,vegetable
+anise,anise,spice
+apple,apple,fruit
+apricot,apricot,fruit
+arrowhead,arrowhead,vegetable
+arrowroot,arrowroot,vegetable
+artichoke,artichoke,vegetable
+arugula,arugula,vegetable
+asparagus,asparagus,vegetable
+avocado,avocado,fruit
+bamboo-shoots,bamboo shoots,vegetable
+banana,banana,fruit
+banana-or-hungarian-wax-pepper,banana or hungarian wax pepper,vegetable
+barley,barley,whole_grain
+basil,basil,herb
+bay-leaf,bay leaf,herb
+beechnut,beechnut,nut
+beet,beet,vegetable
+beet-greens,beet greens,vegetable
+bell-pepper,bell pepper,vegetable
+bitter-gourd,bitter gourd,vegetable
+black-bean,black bean,legume
+black-eyed-pea,black-eyed pea,legume
+black-pepper,black pepper,spice
+blackberry,blackberry,fruit
+blueberry,blueberry,fruit
+bok-choy-cabbage,bok choy cabbage,vegetable
+borage,borage,vegetable
+boysenberry,boysenberry,fruit
+brazil-nut,brazil nut,nut
+breadfruit,breadfruit,fruit
+breadfruit-seed,breadfruit seed,seed
+breadnut-seed,breadnut seed,seed
+broccoli,broccoli,vegetable
+broccoli-raab,broccoli raab,vegetable
+brussels-sprouts,brussels sprouts,vegetable
+buckwheat,buckwheat,whole_grain
+burdock-root,burdock root,vegetable
+butterbur,butterbur,vegetable
+butterhead-lettuce,butterhead lettuce,vegetable
+butternut,butternut,nut
+cabbage,cabbage,vegetable
+caper,caper,spice
+carambola,carambola,fruit
+caraway,caraway,spice
+cardamom,cardamom,spice
+cardoon,cardoon,vegetable
+carissa,carissa,fruit
+carrot,carrot,vegetable
+cashew,cashew,nut
+cassava,cassava,vegetable
+cauliflower,cauliflower,vegetable
+celeriac,celeriac,vegetable
+celery,celery,vegetable
+celery-seed,celery seed,spice
+celtuce,celtuce,vegetable
+chard,chard,vegetable
+chayote,chayote,vegetable
+cherimoya,cherimoya,fruit
+cherry,cherry,fruit
+chervil,chervil,herb
+chestnut,chestnut,nut
+chia-seed,chia seed,seed
+chickpea,chickpea,legume
+chicory,chicory,vegetable
+chili-pepper,chili pepper,vegetable
+chinese-cabbage,chinese cabbage,vegetable
+chives,chives,vegetable
+chrysanthemum,chrysanthemum,vegetable
+cilantro,cilantro,herb
+cinnamon,cinnamon,spice
+clove,clove,spice
+coconut,coconut,nut
+collards,collards,vegetable
+common-cabbage,common cabbage,vegetable
+common-danish-cabbage,common (danish cabbage,vegetable
+coriander-seed,coriander seed,spice
+corn-grain,corn (grain),whole_grain
+cornsalad,cornsalad,vegetable
+cos-or-romaine-lettuce,cos or romaine lettuce,vegetable
+cottonseed,cottonseed,seed
+crabapple,crabapple,fruit
+cranberry,cranberry,fruit
+cranberry-bean,cranberry bean,legume
+cress,cress,vegetable
+cucumber,cucumber,vegetable
+cumin,cumin,spice
+currant,currant,fruit
+custard-apple,custard-apple,fruit
+dandelion-greens,dandelion greens,vegetable
+date,date,fruit
+dill,dill,herb
+dill-seed,dill seed,spice
+dock,dock,vegetable
+drumstick-leaves,drumstick leaves,vegetable
+drumstick-pods,drumstick pods,vegetable
+durian,durian,fruit
+eggplant,eggplant,vegetable
+elderberry,elderberry,fruit
+endive,endive,vegetable
+epazote,epazote,vegetable
+eppaw,eppaw,vegetable
+escarole,escarole,vegetable
+fava-bean,fava bean,legume
+feijoa,feijoa,fruit
+fennel,fennel,vegetable
+fennel-seed,fennel seed,spice
+fenugreek,fenugreek,spice
+fiddlehead-ferns,fiddlehead ferns,vegetable
+fig,fig,fruit
+fireweed,fireweed,vegetable
+flaxseed,flaxseed,seed
+fonio,fonio,whole_grain
+french-bean,french bean,legume
+fungi,fungi,fungus
+garlic,garlic,vegetable
+ginger,ginger,vegetable
+ginkgo-nut,ginkgo nut,nut
+goji-berry,goji berry,fruit
+gooseberry,gooseberry,fruit
+gourd,gourd,vegetable
+grape,grape,fruit
+grape-leaves,grape leaves,vegetable
+grapefruit,grapefruit,fruit
+great-northern-bean,great northern bean,legume
+green-bean,green bean,vegetable
+green-cabbage,green cabbage,vegetable
+green-leaf-lettuce,green leaf lettuce,vegetable
+green-pea,green pea,legume
+groundcherry,groundcherry,fruit
+guava,guava,fruit
+hazelnut,hazelnut,nut
+hearts-of-palm,hearts of palm,vegetable
+hemp-seed,hemp seed,seed
+hickory-nut,hickory nut,nut
+horseradish,horseradish,spice
+hot-chili-pepper,hot chili pepper,vegetable
+hot-pickled-pepper,hot pickled pepper,vegetable
+hungarian-pepper,hungarian pepper,vegetable
+hyacinth-bean,hyacinth bean,legume
+iceberg-lettuce,iceberg lettuce,vegetable
+jackfruit,jackfruit,fruit
+jalapeno-pepper,jalapeno pepper,vegetable
+japanese-style-cabbage,japanese style cabbage,vegetable
+java-plum,java-plum,fruit
+jerusalem-artichoke,jerusalem artichoke,vegetable
+jew-s-ear,jew's ear,fungus
+jicama,jicama,vegetable
+jujube,jujube,fruit
+jute,jute,vegetable
+kale,kale,vegetable
+kanpyo,kanpyo,vegetable
+kidney-bean,kidney bean,legume
+kimchi-cabbage,kimchi cabbage,vegetable
+kiwano,kiwano,fruit
+kiwifruit,kiwifruit,fruit
+kohlrabi,kohlrabi,vegetable
+kumquat,kumquat,fruit
+lambsquarters,lambsquarters,vegetable
+leaf-lettuce,leaf lettuce,vegetable
+leek,leek,vegetable
+lemon,lemon,fruit
+lemongrass,lemongrass,vegetable
+lentil,lentil,legume
+lima-bean,lima bean,legume
+lime,lime,fruit
+loganberry,loganberry,fruit
+longan,longan,fruit
+loquat,loquat,fruit
+lotus-root,lotus root,vegetable
+lotus-seed,lotus seed,seed
+lupin,lupin,legume
+lychee,lychee,fruit
+macadamia,macadamia,nut
+malabar-spinach,malabar spinach,vegetable
+mammy-apple,mammy-apple,fruit
+mandarin,mandarin,fruit
+mango,mango,fruit
+mangosteen,mangosteen,fruit
+marjoram,marjoram,herb
+melon,melon,fruit
+millet,millet,whole_grain
+mint,mint,herb
+moth-bean,moth bean,legume
+mountain-yam,mountain yam,vegetable
+mulberry,mulberry,fruit
+mung-bean,mung bean,legume
+mushroom-beech,mushroom (beech),fungus
+mushroom-brown,mushroom (brown),fungus
+mushroom-chanterelle,mushroom (chanterelle),fungus
+mushroom-crimini,mushroom (crimini),fungus
+mushroom-enoki,mushroom (enoki),fungus
+mushroom-king-oyster,mushroom (king oyster),fungus
+mushroom-lion-s-mane,mushroom (lion's mane),fungus
+mushroom-maitake,mushroom (maitake),fungus
+mushroom-morel,mushroom (morel),fungus
+mushroom-mushrooms,mushroom (mushrooms),fungus
+mushroom-oyster,mushroom (oyster),fungus
+mushroom-pioppini,mushroom (pioppini),fungus
+mushroom-portabella,mushroom (portabella),fungus
+mushroom-shiitake,mushroom (shiitake),fungus
+mushroom-straw,mushroom (straw),fungus
+mushroom-white,mushroom (white),fungus
+mushroom-white-button,mushroom (white button),fungus
+mustard-cabbage,mustard cabbage,vegetable
+mustard-greens,mustard greens,vegetable
+mustard-seed,mustard seed,spice
+mustard-spinach,mustard spinach,vegetable
+nance,nance,fruit
+napa-cabbage,napa cabbage,vegetable
+naranjilla,naranjilla,fruit
+navy-bean,navy bean,legume
+nectarine,nectarine,fruit
+new-zealand-spinach,new zealand spinach,vegetable
+nopales,nopales,vegetable
+nutmeg,nutmeg,spice
+oat,oat,whole_grain
+oheloberry,oheloberry,fruit
+okra,okra,vegetable
+olive,olive,fruit
+onion,onion,vegetable
+orange,orange,fruit
+oregano,oregano,herb
+papaya,papaya,fruit
+paprika,paprika,spice
+parsley,parsley,herb
+parsnip,parsnip,vegetable
+pasilla-pepper,pasilla pepper,vegetable
+passion-fruit,passion fruit,fruit
+peach,peach,fruit
+peanut,peanut,legume
+pear,pear,fruit
+pecan,pecan,nut
+pepeao,pepeao,fungus
+pepper,pepper,vegetable
+persimmon,persimmon,fruit
+pie-pumpkin-squash,pie pumpkin squash,vegetable
+pigeon-pea,pigeon pea,legume
+pili-nut,pili nut,nut
+pine-nut,pine nut,nut
+pineapple,pineapple,fruit
+pink-bean,pink bean,legume
+pinto-bean,pinto bean,legume
+pistachio,pistachio,nut
+pitanga,pitanga,fruit
+plantain,plantain,fruit
+plum,plum,fruit
+poblano-pepper,poblano pepper,vegetable
+pokeberry-shoots,pokeberry shoots,vegetable
+pomegranate,pomegranate,fruit
+poppy-seed,poppy seed,spice
+potato,potato,vegetable
+prickly-pear,prickly pear,fruit
+pummelo,pummelo,fruit
+pumpkin,pumpkin,vegetable
+pumpkin-flowers,pumpkin flowers,vegetable
+pumpkin-leaves,pumpkin leaves,vegetable
+pumpkin-seed,pumpkin seed,seed
+purslane,purslane,vegetable
+quince,quince,fruit
+quinoa,quinoa,whole_grain
+radicchio,radicchio,vegetable
+radish,radish,vegetable
+rambutan,rambutan,fruit
+raspberry,raspberry,fruit
+red-bean,red bean,legume
+red-cabbage,red cabbage,vegetable
+red-leaf-lettuce,red leaf lettuce,vegetable
+rhubarb,rhubarb,fruit
+rice,rice,whole_grain
+romaine-lettuce,romaine lettuce,vegetable
+rose-apple,rose apple,fruit
+roselle,roselle,fruit
+rosemary,rosemary,herb
+rowal,rowal,fruit
+rutabaga,rutabaga,vegetable
+rye,rye,whole_grain
+safflower-seed,safflower seed,seed
+saffron,saffron,spice
+sage,sage,herb
+salsify,salsify,vegetable
+sapodilla,sapodilla,fruit
+sapote,sapote,fruit
+savory,savory,herb
+savoy-cabbage,savoy cabbage,vegetable
+seaweed-agar,seaweed (agar),alga
+seaweed-canadian-cultivated-emi-tsunomata,seaweed (canadian cultivated emi-tsunomata),alga
+seaweed-irishmoss,seaweed (irishmoss),alga
+seaweed-kelp,seaweed (kelp),alga
+seaweed-laver,seaweed (laver),alga
+seaweed-spirulina,seaweed (spirulina),alga
+seaweed-wakame,seaweed (wakame),alga
+serrano-pepper,serrano pepper,vegetable
+sesame,sesame,seed
+sesbania-flower,sesbania flower,vegetable
+shallot,shallot,vegetable
+shellie-bean,shellie bean,legume
+sisymbrium-seed,sisymbrium seed,seed
+sorghum,sorghum,whole_grain
+soursop,soursop,fruit
+soybean,soybean,legume
+spaghetti-squash,spaghetti squash,vegetable
+spelt,spelt,whole_grain
+spinach,spinach,vegetable
+strawberry,strawberry,fruit
+sugar-apple,sugar apple,fruit
+summer-squash,summer squash,vegetable
+sunflower-seed,sunflower seed,seed
+sweet-corn,sweet corn,vegetable
+sweet-pepper,sweet pepper,vegetable
+sweet-potato,sweet potato,vegetable
+sweet-potato-leaves,sweet potato leaves,vegetable
+tamarind,tamarind,fruit
+taro,taro,vegetable
+taro-leaves,taro leaves,vegetable
+taro-shoots,taro shoots,vegetable
+tarragon,tarragon,herb
+teff,teff,whole_grain
+thyme,thyme,herb
+tomatillo,tomatillo,vegetable
+tomato,tomato,vegetable
+tree-fern,tree fern,vegetable
+triticale,triticale,whole_grain
+turmeric,turmeric,spice
+turnip,turnip,vegetable
+turnip-greens,turnip greens,vegetable
+urad-bean,urad bean,legume
+vinespinach,vinespinach,vegetable
+walnut,walnut,nut
+wasabi,wasabi,vegetable
+water-chestnut,water chestnut,vegetable
+water-convolvulus,water convolvulus,vegetable
+watercress,watercress,vegetable
+watermelon,watermelon,fruit
+watermelon-seed,watermelon seed,seed
+waxgourd,waxgourd,vegetable
+wheat,wheat,whole_grain
+white-bean,white bean,legume
+wild-rice,wild rice,whole_grain
+winged-bean,winged bean,legume
+winter-squash,winter squash,vegetable
+yam,yam,vegetable
+yardlong-bean,yardlong bean,legume
+yautia,yautia,vegetable
+yellow-bean,yellow bean,legume
+zucchini-squash,zucchini squash,vegetable

@@ -332,3 +332,26 @@ export type AccessState = 'Active' | 'NotInvited' | 'Revoked' | 'EmailNotVerifie
 export type Account = { id: string; displayName: string; email: string | null; role: 'Owner' | 'Member'; isActive: boolean; createdAt: string; lastLoginAt: string | null };
 export type Session = { state: AccessState; message: string; user: Account | null; subject: string };
 export type Invitation = { id: string; createdAt: string; expiresAt: string; accepted: boolean; revoked: boolean };
+
+// ── Nutritional intelligence (draft; docs/NUTRITIONAL_INTELLIGENCE.md) ─────────────────────────────
+/** grams/someGramsUnknown: added in the PR #107 fixes; absent from older servers. */
+export type CountedPlant = { id: string; name: string; category: string; from: string[]; days: string[]; grams?: number; someGramsUnknown?: boolean };
+export type MarkerWarning = { code: string; message: string; grams: number };
+/** One marker over the window. Amounts are USDA's own values; shares are of the weighed grams. */
+export type MarkerSummary = {
+  id: string; name: string; unit: string;
+  measured: number; estimated: number; imputed: number; lowerBound: number;
+  coverage: number | null; lowConfidenceShare: number | null; unknownShare: number | null; weighedGrams: number;
+  warnings: MarkerWarning[]; sources: string[];
+  /** Decided by the server from exact grams. Absent from older servers: the app then works it out from the fields above. */
+  status?: MarkerStatus; reasons?: string[];
+  /** Values USDA lists without saying how they were obtained: kept for audit, never in the total. */
+  unspecified?: number; reliableGrams?: number;
+};
+export type MarkerStatus = 'nothingLogged' | 'unknown' | 'partial' | 'complete';
+export type IntelligenceWeek = {
+  from: string; to: string; status: string; rulesVersion: string; datasets: Record<string, string>;
+  plantCount: number; isMinimum: boolean; plants: CountedPlant[]; fungiAndAlgae: CountedPlant[];
+  byCategory: Record<string, number>; unclassified: string[]; belowThreshold: string[]; daysLogged: number;
+  markers: MarkerSummary[]; notWeighed: string[];
+};

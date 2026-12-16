@@ -26,6 +26,7 @@ public static class DependencyInjection
         services.AddScoped<PantryService>();
         services.AddScoped<GroceryExclusionService>();
         services.AddScoped<InsightsService>();
+        services.AddScoped<Intelligence.IntelligenceService>();
         services.AddScoped<AssistantService>();
         return services;
     }

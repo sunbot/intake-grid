@@ -13,7 +13,6 @@ API 25, all with PostgreSQL; app unit 242; browser 77; typecheck and lint clean.
 
 | Agent | Branch | Areas / files | Since |
 |---|---|---|---|
-| (none) | | | |
 
 **Independent review of Codex's merged work** (2026-12-14, Claude; code read, suites run, nothing deployed or device-tested):
 - Sound: AI metering (`AiMeter`, table `ai_usage`: month/feature/model totals only, no account ids, prompts or results; additive migration
@@ -100,6 +99,10 @@ Google Play developer account, upload key and first manual upload to Internal te
 
 ## Increment log
 
+- 2026-12-16 — **Plant variety & omega-3 (draft-2) merged to master** at the owner's request: PR #107 plus its code-review fixes, PR #108
+  (13 findings from the first review, then Codex's review: 1 blocker, 6 should-fix, 5 nits, all addressed). The endpoint requires
+  `schema=2` (older builds get 426 "Update Intake Grid"). Gate on the merged result: all suites passed with PostgreSQL. Expert nutrition
+  review tabled by the owner; Codex had not re-reviewed the last fixes when the owner asked to merge. Not device verified.
 - 2026-12-14 — Added root `AGENTS.md` (rules for Claude Code, Codex and Copilot), the shared gate `nutriplan/scripts/gate.sh`, and the agent handoff section above with an independent review of Codex's merged AI-usage, Today-performance and benchmark work.
 - 2026-12-13 — Set a 10.0.16 minimum for Microsoft.Bcl.Cryptography and the shared .NET runtime in the API to resolve CVE-2026-128145
   from the JWT authentication dependency chain. Verify with `dotnet package list --vulnerable --include-transitive`.

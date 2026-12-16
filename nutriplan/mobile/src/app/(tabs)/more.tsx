@@ -2,7 +2,7 @@ import { ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import { useStatus } from '@/api/hooks';
 import { AppText, ListGroup, ListRow } from '@/components/ds';
-import { Grid3x3, Package, Settings, ShoppingBasket, Sparkles, Target } from '@/components/ds/icons';
+import { Grid3x3, Leaf, Package, Settings, ShoppingBasket, Sparkles, Target } from '@/components/ds/icons';
 import { today } from '@/lib/format';
 import { useTheme } from '@/theme/ThemeProvider';
 
@@ -28,6 +28,8 @@ export default function MoreScreen() {
           onPress={() => router.push({ pathname: '/gaps', params: { date: today() } })} />
         <ListRow icon={Grid3x3} title="Weekly nutrients" hint="Every nutrient, day by day"
           onPress={() => router.push({ pathname: '/insights', params: { date: today() } })} />
+        <ListRow icon={Leaf} title="Plant variety & omega-3" hint="Draft · last 7 days"
+          onPress={() => router.push({ pathname: '/intelligence', params: { date: today() } })} />
         <ListRow icon={Target} title="Targets" hint="Calories, macros and nutrients" onPress={() => router.push('/targets')} />
       </ListGroup>
 

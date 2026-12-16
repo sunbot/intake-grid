@@ -29,7 +29,7 @@ product decision.
 | 5 Ask Assistant Improvements | In Progress (earlier work shipped; remaining items not started) |
 | 6 UX Improvements and Bug Fixes | In Progress (ongoing) |
 | 7 Recipe Sharing and Favorites | Not Started (favorites already exist) |
-| 8 Nutrition Intelligence | Not Started |
+| 8 Nutrition Intelligence | In Progress (draft plant variety & omega-3 merged 2026-12-16, PRs #107/#108) |
 Each entry names where it lives so this file can be checked against the code.
 
 ---
@@ -263,7 +263,16 @@ licence, stays out without approval). Restaurant items are for logging and plann
 - ⬜ Shared-recipe changes must not unexpectedly modify another user's data (note: nested recipes are owner-scoped today; sharing must copy, not link).
 - ⬜ Moderation and commercialization only when needed.
 
-## Phase 8 — Nutrition Intelligence · Medium–High (after recipe foundations and the Phase 2.5 data audit) · Not Started
+## Phase 8 — Nutrition Intelligence · Medium–High (after recipe foundations and the Phase 2.5 data audit) · In Progress
+
+### Plant variety & omega-3 (draft-2, merged 2026-12-16, PRs #107/#108; `docs/NUTRITIONAL_INTELLIGENCE.md`)
+- ✅ Unknown-versus-zero value model; marker coverage audit; counting rules (draft, for review).
+- ✅ Draft plant mapping of USDA single foods and survey dish ingredient lists; plant-diversity counter.
+- ✅ Week view (API + screen): distinct plants by category, EPA/DHA/ALA with measured, calculated and copied values apart.
+- ✅ Code review (two rounds) fixed; owner decided at the Phase 7 gate to merge as a labelled draft.
+- ⬜ Review by a qualified nutrition professional (mapping judgement calls, counting rules): tabled by the owner.
+- ⬜ Phone check (Pixel and Samsung).
+- ⬜ Food-group servings; any targets (only after review, with primary sources).
 
 ### Food Quality Score
 - ⬜ Transparent 0–100 food and recipe score.

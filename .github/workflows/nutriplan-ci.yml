@@ -47,6 +47,8 @@ jobs:
       - run: dotnet restore
       - run: dotnet build --no-restore -c Release
       - run: dotnet test --no-build -c Release --logger "trx;LogFileName=results.trx"
+      - name: Reference-builder script tests
+        run: python3 -m unittest discover -s ../scripts/nutritional-intelligence -p 'test_*.py'
       - name: Check the database model matches the migrations
         run: |
           dotnet tool restore
