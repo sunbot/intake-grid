@@ -16,4 +16,4 @@ export const setAuthBridge = (b: AuthBridge | null) => { bridge = b; };
 export const authBridge = () => bridge;
 
 /** Reasons the API gives for an account that is signed in but may not use the app. */
-export const accessDeniedReasons = new Set(['NotInvited', 'Revoked', 'EmailNotVerified']);
+export const accessDeniedReasons = new Set(['NotInvited', 'Revoked', 'Expired', 'EmailNotVerified']);

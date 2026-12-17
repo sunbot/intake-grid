@@ -13,6 +13,7 @@ API 25, all with PostgreSQL; app unit 242; browser 77; typecheck and lint clean.
 
 | Agent | Branch | Areas / files | Since |
 |---|---|---|---|
+| Codex | feature/invite-only-registration | Accounts, People, authentication, EF migration | PR in progress |
 
 **Independent review of Codex's merged work** (2026-12-14, Claude; code read, suites run, nothing deployed or device-tested):
 - Sound: AI metering (`AiMeter`, table `ai_usage`: month/feature/model totals only, no account ids, prompts or results; additive migration
@@ -98,6 +99,10 @@ Google Play developer account, upload key and first manual upload to Internal te
 - Production can't be audited from here (no network access; correctly). Run `scripts/audit/food_data_audit.sql` read-only.
 
 ## Increment log
+
+- 2026-12-17 — Single-use invitation links in Settings → People, verified Google redemption and optional
+  account deadlines implemented on `feature/invite-only-registration`. See AUTH.md for rollout and rollback.
+  Owner phone check pending for Android share/copy, browser sign-in, pasted link and expired access.
 
 - 2026-12-16 — **Plant variety & omega-3 (draft-2) merged to master** at the owner's request: PR #107 plus its code-review fixes, PR #108
   (13 findings from the first review, then Codex's review: 1 blocker, 6 should-fix, 5 nits, all addressed). The endpoint requires

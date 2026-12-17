@@ -1,21 +1,36 @@
-import { useState, type ReactNode } from 'react';
+import { post } from '@/api/client';
+import { clearInvitation, invitationCode, takeInvitation } from './invitation';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AppText, PrimaryButton, SecondaryButton, TextButton } from '@/components/ds';
+import { AppText, PrimaryButton, SecondaryButton, TextButton, useSnackbar } from '@/components/ds';
 import { CloudOff, LogIn, LogOut, RefreshCw, ShieldAlert } from '@/components/ds/icons';
 import { loadSettings, saveSettings } from '@/lib/settings';
 import { useTheme } from '@/theme/ThemeProvider';
-import { useAuth } from './AuthProvider';
+import { useAuth, type AuthState } from './AuthProvider';
 
 /** Shows the app only to a signed-in, invited, active account; otherwise the matching sign-in or access screen. */
 export function AuthGate({ children }: { children: ReactNode }) {
   const { state } = useAuth();
+  useEffect(() => {
+    if (state.status === 'active') clearInvitation();
+  }, [state.status]);
+  return state.status === 'active' ? <>{children}</> : <Registration state={state} />;
+}
+
+function Registration({ state }: { state: Exclude<AuthState, { status: 'active' }> }) {
+  const [pending, setPending] = useState(takeInvitation);
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.addEventListener) return;
+    const capture = () => setPending(takeInvitation());
+    window.addEventListener('hashchange', capture);
+    return () => window.removeEventListener('hashchange', capture);
+  }, []);
   switch (state.status) {
-    case 'active': return <>{children}</>;
     case 'loading':
     case 'checking': return <Centered><Spinner label={state.status === 'checking' ? 'Checking your account…' : 'Loading…'} /></Centered>;
-    case 'signedOut': return <SignInScreen notice={state.notice} />;
-    case 'denied': return <AccessDeniedScreen />;
+    case 'signedOut': return <SignInScreen notice={pending === 'invalid' ? 'Invalid invitation link.' : pending ? 'Invitation ready. Sign in to redeem it.' : state.notice} />;
+    case 'denied': return <AccessDeniedScreen pending={pending} />;
     case 'unreachable': return <UnreachableScreen message={state.message} />;
     case 'unconfigured': return (
       <Centered>
@@ -100,18 +115,43 @@ function SignInScreen({ notice }: { notice?: string }) {
   );
 }
 
-function AccessDeniedScreen() {
+function AccessDeniedScreen({ pending }: { pending: string }) {
   const t = useTheme();
   const { state, signOut, recheck } = useAuth();
+  const snackbar = useSnackbar();
+  const [input, setInput] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const value = input ?? (pending === 'invalid' ? '' : pending);
+  const redeem = async () => {
+    const code = invitationCode(value);
+    if (!code) { setError('Invalid invitation. Paste the full link or code.'); return; }
+    setBusy(true);
+    setError(null);
+    try {
+      await post('/account/redeem', { code });
+      clearInvitation();
+      snackbar({ message: 'Registration complete. Welcome to Intake Grid!' });
+      await recheck();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Check your connection and try again.');
+    } finally { setBusy(false); }
+  };
   if (state.status !== 'denied') return null;
   return (
     <Centered>
-      <Title icon={ShieldAlert} title={state.reason === 'Revoked' ? 'Access turned off' : 'Not invited yet'} />
+      <Title icon={ShieldAlert} title={state.reason === 'Revoked' ? 'Access turned off' : state.reason === 'Expired' ? 'Access expired' : state.reason === 'NotInvited' ? 'Join Intake Grid' : 'Verify your email'} />
       <AppText align="center">{state.message}</AppText>
       {state.email ? <AppText tone="secondary" align="center">Signed in as {state.email}</AppText> : null}
       {state.reason === 'NotInvited' ? (
         <View style={{ gap: t.space.xs, padding: t.space.md, borderRadius: t.radii.card, borderWidth: 1, borderColor: t.colors.border, backgroundColor: t.colors.surface }}>
-          <AppText variant="label" tone="secondary">Ask the owner to invite the email on this Google account. Setting up as the owner? Your account ID is:</AppText>
+          <AppText variant="label">Invitation code or link</AppText>
+          <TextInput value={value} onChangeText={setInput} accessibilityLabel="Invitation code or link"
+            autoCorrect={false} autoCapitalize="none" autoComplete="off" maxLength={512}
+            style={{ color: t.colors.text, minHeight: t.sizes.touch, borderBottomWidth: 1, borderColor: t.colors.border }} />
+          <ErrorLine text={error ?? (pending === 'invalid' && input === null ? 'Invalid invitation link.' : null)} />
+          <PrimaryButton label="Redeem invitation" onPress={redeem} disabled={busy || !value.trim()} loading={busy} fullWidth />
+          <AppText variant="label" tone="secondary">Setting up as the owner? Your account ID is:</AppText>
           <AppText selectable variant="secondary" numeric>{state.subject}</AppText>
         </View>
       ) : null}

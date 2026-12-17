@@ -25,6 +25,7 @@ public interface IUserDirectory
     Task<IReadOnlyList<AppUser>> ListAsync(CancellationToken ct = default);
     void Add(AppUser user);
     void Add(ExternalIdentity identity);
+    Task<Invitation?> FindCodeAsync(string hash, CancellationToken ct);
     Task<Invitation?> FindOpenInvitationAsync(string emailHash, DateTimeOffset now, CancellationToken ct = default);
     Task<Invitation?> GetInvitationAsync(Guid id, CancellationToken ct = default);
     Task<IReadOnlyList<Invitation>> ListInvitationsAsync(CancellationToken ct = default);

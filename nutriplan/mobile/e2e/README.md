@@ -5,6 +5,7 @@ mocked (no server, no real data) and, for the scanner, a simulated multi-lens ca
 
 | File | Guards against |
 |---|---|
+| `invitation.e2e.mjs` | Expo Router restoring an invitation fragment after the app removed it |
 | `diary.e2e.mjs` | taps on a logged food not opening the editor; Delete not working; a swipe deleting by itself; a short drag or scroll opening a row; the macro bar looking stuck once over target |
 | `scanner.e2e.mjs` | the low-resolution, never-focused web camera (blurry in Android Chrome); the fallback scanner losing its zoom button; camera/detection left running after leaving; repeated lookups; camera errors without manual entry |
 | `gaps.e2e.mjs` | "Show different ideas" repeating ideas or leaking skipped ideas across filters; no way back after the last page |

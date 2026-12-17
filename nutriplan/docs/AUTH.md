@@ -10,11 +10,11 @@ Firebase only answers "who is this" and stores nothing else.
 |---|---|
 | App (web) | Firebase's Google popup (redirect if popups are blocked). Firebase keeps the session in the browser. |
 | App (Android) | Google Credential Manager (`react-native-nitro-google-signin`) → Google ID token → `signInWithCredential` in Firebase. The Firebase session (incl. refresh token) is stored in **SecureStore**, never AsyncStorage. |
-| App → API | `Authorization: Bearer <Firebase ID token>` (1-hour token, refreshed by Firebase). A 401 is retried once with a fresh token, then the app signs out. Tokens never go in URLs or logs. Every cached query is cleared on sign-out and when the account changes. |
+| App → API | `Authorization: Bearer <Firebase ID token>` (1-hour token, refreshed by Firebase). A 401 is retried once with a fresh token, then the app signs out. ID tokens never go in URLs or logs. Every cached query is cleared on sign-out and when the account changes. |
 | API | JwtBearer with `Authority = https://securetoken.google.com/<projectId>`: signature against Google's published keys (rotation handled through OIDC discovery), issuer, audience = project id, expiry, RS256 only, Google sign-ins only. The token's subject maps to an `AppUser` through `ExternalIdentity (provider, subject)` — never through email. |
-| Access | Default and fallback policy: signed in **and** an active, invited app user. Public: `/health` and the static web app. `/api/account/session` needs only a valid token (it tells the app whether you have access). Owner only: `/api/account/invitations`, `/api/account/users`. |
+| Access | Default and fallback policy: signed in **and** an active, invited app user. Public: `/health` and the static web app. `/api/account/session` needs only a valid token (it tells the app whether you have access). The signed-in-only redemption route accepts a code. Owner only: `/api/account/codes`, `/api/account/invitations`, `/api/account/users`. |
 | Data | Diary, plan, recipes (incl. photos), pantry, targets and label foods carry `owner_id`. Every repository query names the owner explicitly **and** EF query filters apply the same rule (tests show either one alone still isolates). Catalog foods (USDA, cached Open Food Facts / USDA Branded products) are shared. Idempotency keys and the food-search rate limit are per user. |
-| Joining | A new Google account gets in only through an open invitation (14 days) for its **verified** email (stored as a SHA-256 hash). The owner can withdraw invitations and turn anyone's access off. |
+| Joining | A verified Google account can redeem one invitation code. Legacy email invitations still work for their original 14 days. The owner can withdraw invitations and turn anyone's access off. |
 | Existing data | The migration assigns every existing row to a placeholder "legacy owner" account. Only the Firebase user id set in `Auth:OwnerSubject` can claim it, once. Nobody gets it by being first to sign in. |
 
 Production refuses to start without `Auth:FirebaseProjectId` (fails closed). The old shared `Api:Key` /
@@ -58,7 +58,7 @@ Order matters; nothing here deletes data. Steps marked ⚠ change production and
 3. ⚠ **Merge and deploy.** On start the API applies migration `UserOwnership` before serving any request, so there is
    no window where old endpoints see owned data. From this moment the API needs a sign-in; until step 5 nobody
    (including you) can see the data. The current APK stops working (it sends the old key) until step 6.
-4. Open the web app, **Continue with Google**. You'll see "Not invited yet" with **your account ID**. (It is also in
+4. Open the web app, **Continue with Google**. You'll see "Join Intake Grid" with **your account ID**. (It is also in
    Firebase → Authentication → Users → User UID.)
 5. ⚠ Set Render `Auth__OwnerSubject` to that ID and let Render restart. Sign in again (Try again): you are the Owner and
    see all existing data. Check the row counts against step 1.
@@ -88,8 +88,37 @@ identical. Production itself was not touched (and isn't reachable from the build
 
 ## Managing people
 
-**More → Settings → People** (owner only): invite a Google account by email, withdraw open invitations, turn a member's
-access off or back on. A turned-off member gets "Access turned off" on their next request; their data is kept.
+In **More → Settings → People**, the owner creates one invitation per person. Choose 1–8760 hours
+(default 48) and optionally an access deadline in days from creation. The earlier deadline caps redemption.
+Copy the link or use Android sharing immediately. The server cannot recover the code. If lost, revoke it
+and create another. Anyone with the link and a verified Google account can claim it first. Share privately.
+
+The link opens the hosted web app. The fragment stays out of HTTP requests. The app strips it from browser
+history and uses per-tab session storage to survive Google redirects. Sign in, check the displayed account
+and tap **Redeem invitation**. Android users can paste the link or 32-character code after Google sign-in.
+Reopen the link after an interruption or sign in normally if registration completed. Returning members
+use their Firebase UID alone for identity. Turning access off keeps the data. Turning it back on leaves any
+deadline in effect. Revocation and expiry block subsequent protected requests, including AI. They cannot
+erase previously downloaded data or cancel requests already in progress.
+
+### API and rollout
+
+* Owner POST `/api/account/codes` accepts `hours` and an optional absolute `accessExpiresAt` with UTC offset.
+  Only this no-store response includes the random 128-bit hex code. PostgreSQL stores a unique SHA-256
+  digest. The older owner-only email endpoint remains available to installed builds.
+* Signed-in POST `/api/account/redeem` accepts `code` in JSON. EF saves the user, unique provider/subject
+  mapping and invitation acceptance together. Both acceptance and withdrawal compare the original accepted
+  and revoked fields. A conflict rolls back all writes. Retry after a 409 or lost response. The winning UID
+  can safely retry while active. Limits per API instance are 10 attempts/minute per UID and 60 creations/minute
+  across owners. Keep request/response body logging disabled and exclude fragments from any future analytics.
+* Back up before upgrade. The API applies `20261217233220_InvitationCodes` at startup. Nullable columns
+  preserve existing access and invitations. Upgrade all API instances before issuing codes and serve the new
+  web build at the configured HTTPS API origin. Update Android for native management and manual redemption.
+  Firebase remains authentication-only. No Firestore, Realtime Database or Storage rules, custom claims,
+  provider changes or new secrets are required.
+* Prefer a forward fix. Old binaries ignore access deadlines and cannot redeem codes. Before rollback,
+  stop traffic, disable time-limited accounts and revoke pending codes. Keep additive columns. Down drops
+  deadlines and hashes and would require backup restoration to recover them.
 
 ## Tests
 

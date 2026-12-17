@@ -526,6 +526,10 @@ namespace NutriPlan.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<DateTimeOffset?>("AccessExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("access_expires_at");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -617,8 +621,13 @@ namespace NutriPlan.Infrastructure.Persistence.Migrations
                         .HasColumnName("accepted_at");
 
                     b.Property<Guid?>("AcceptedBy")
+                        .IsConcurrencyToken()
                         .HasColumnType("uuid")
                         .HasColumnName("accepted_by");
+
+                    b.Property<DateTimeOffset?>("AccessExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("access_expires_at");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -639,8 +648,14 @@ namespace NutriPlan.Infrastructure.Persistence.Migrations
                         .HasColumnName("invited_by");
 
                     b.Property<DateTimeOffset?>("RevokedAt")
+                        .IsConcurrencyToken()
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("revoked_at");
+
+                    b.Property<string>("TokenHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("token_hash");
 
                     b.HasKey("Id")
                         .HasName("pk_invitations");
@@ -650,6 +665,10 @@ namespace NutriPlan.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("InvitedBy")
                         .HasDatabaseName("ix_invitations_invited_by");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_invitations_token_hash");
 
                     b.ToTable("invitations", (string)null);
                 });

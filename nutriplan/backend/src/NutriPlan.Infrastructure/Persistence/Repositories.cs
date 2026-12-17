@@ -307,6 +307,8 @@ public sealed class UserDirectory(NutriPlanDbContext db) : IUserDirectory
     public async Task<IReadOnlyList<AppUser>> ListAsync(CancellationToken ct = default) => await db.Users.OrderBy(u => u.CreatedAt).ToListAsync(ct);
     public void Add(AppUser user) => db.Users.Add(user);
     public void Add(ExternalIdentity identity) => db.ExternalIdentities.Add(identity);
+    public Task<Invitation?> FindCodeAsync(string hash, CancellationToken ct) =>
+        db.Invitations.SingleOrDefaultAsync(i => i.TokenHash == hash, ct);
     public Task<Invitation?> FindOpenInvitationAsync(string emailHash, DateTimeOffset now, CancellationToken ct = default) =>
         db.Invitations.Where(i => i.EmailHash == emailHash && i.AcceptedBy == null && i.RevokedAt == null && i.ExpiresAt > now)
             .OrderByDescending(i => i.CreatedAt).FirstOrDefaultAsync(ct);

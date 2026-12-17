@@ -328,10 +328,10 @@ export type EntryEdit = { text: string; action: 'Remove' | 'Change'; amount?: nu
 export type FoodAmount = { foodId: string; grams?: number; amount?: number; unit?: string };
 
 // ── Accounts ─────────────────────────────────────────────────────────────────────────────────────
-export type AccessState = 'Active' | 'NotInvited' | 'Revoked' | 'EmailNotVerified';
-export type Account = { id: string; displayName: string; email: string | null; role: 'Owner' | 'Member'; isActive: boolean; createdAt: string; lastLoginAt: string | null };
+export type AccessState = 'Active' | 'NotInvited' | 'Revoked' | 'Expired' | 'EmailNotVerified';
+export type Account = { id: string; displayName: string; email: string | null; role: 'Owner' | 'Member'; accessExpiresAt: string | null; isActive: boolean; createdAt: string; lastLoginAt: string | null };
 export type Session = { state: AccessState; message: string; user: Account | null; subject: string };
-export type Invitation = { id: string; createdAt: string; expiresAt: string; accepted: boolean; revoked: boolean };
+export type Invitation = { id: string; createdAt: string; expiresAt: string; accepted: boolean; revoked: boolean; status: 'Pending' | 'Redeemed' | 'Expired' | 'Revoked'; accessExpiresAt: string | null };
 
 // ── Nutritional intelligence (draft; docs/NUTRITIONAL_INTELLIGENCE.md) ─────────────────────────────
 /** grams/someGramsUnknown: added in the PR #107 fixes; absent from older servers. */

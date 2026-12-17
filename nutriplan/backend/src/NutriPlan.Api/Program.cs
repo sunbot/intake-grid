@@ -50,10 +50,14 @@ builder.Services.AddRateLimiter(o =>
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     // Per signed-in user, so one person's searching can't use up everyone else's allowance.
     o.AddFixedWindowLimiter("benchmark", limit => { limit.PermitLimit = 15; limit.Window = TimeSpan.FromMinutes(1); });
+    o.AddFixedWindowLimiter("invitation-creation", limit => { limit.PermitLimit = 60; limit.Window = TimeSpan.FromMinutes(1); });
+    o.AddPolicy("registration", ctx => System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
+        ctx.User.FindFirst("sub")!.Value,
+        _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
     o.AddPolicy("external-food", ctx => System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
         ctx.User.FindFirst("sub")?.Value ?? "anonymous",
         _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
-    o.OnRejected = async (ctx, ct) => await ctx.HttpContext.Response.WriteAsJsonAsync(new { title = "Too many searches in a short time. Wait a moment and try again.", reason = "RateLimited" }, ct);
+    o.OnRejected = async (ctx, ct) => await ctx.HttpContext.Response.WriteAsJsonAsync(new { title = "Too many requests in a short time. Wait a moment and try again.", reason = "RateLimited" }, ct);
 });
 
 var app = builder.Build();

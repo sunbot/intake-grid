@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore;
+using NutriPlan.Infrastructure.Persistence;
 using NutriPlan.Infrastructure.Ai;
 using System.Net;
 using System.Net.Http.Headers;
@@ -157,13 +159,177 @@ public sealed class AuthAndIsolationTests(ApiFixture api) : IClassFixture<ApiFix
 
     private HttpClient Owner() => api.Client(api.Token(ApiFixture.OwnerSubject, "owner@example.com"));
 
-    /// <summary>The owner invites a fresh address; that Google account then signs in as a new member.</summary>
+    private const string Codes = "/api/account/codes";
+    private const string Redeem = "/api/account/redeem";
+
+    private async Task<JsonObject> CreateCode() => await Json(await Owner().PostAsJsonAsync(Codes, new { }));
+
+    [PostgresFact]
+    public async Task Concurrent_redemption_registers_only_the_winner_and_lost_response_is_retryable()
+    {
+        var created = await CreateCode();
+        var body = new { code = (string)created["code"]! };
+        var clients = new[] { "first", "second" }.Select(uid => api.Client(api.Token(uid, $"{uid}@example.com"))).ToArray();
+        var responses = await Task.WhenAll(clients.Select(c => c.PostAsJsonAsync(Redeem, body)));
+        Assert.Single(responses, r => r.IsSuccessStatusCode);
+        var winner = Array.FindIndex(responses, r => r.IsSuccessStatusCode);
+        var loser = clients[1 - winner];
+        Assert.Equal("NotInvited", await Reason(await loser.GetAsync("/api/targets")));
+        Assert.Contains("already been redeemed", await (await loser.PostAsJsonAsync(Redeem, body)).Content.ReadAsStringAsync());
+        (await clients[winner].PostAsJsonAsync(Redeem, body)).EnsureSuccessStatusCode();
+        (await clients[winner].GetAsync("/api/targets")).EnsureSuccessStatusCode();
+        var history = await Owner().GetStringAsync("/api/account/invitations");
+        Assert.DoesNotContain(body.code, history);
+        Assert.Contains("Redeemed", history);
+    }
+
+    [PostgresFact]
+    public async Task Invalid_revoked_expired_and_unverified_codes_never_grant_access()
+    {
+        var client = api.Client(api.Token("invalid-code", "invalid@example.com"));
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync(Codes, new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await api.Client(null).PostAsJsonAsync(Redeem, new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Owner().PostAsJsonAsync(Codes, new { hours = 0 })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(Redeem, new { code = new string('A', 32) })).StatusCode);
+        var revoked = await CreateCode();
+        (await Owner().DeleteAsync($"/api/account/invitations/{revoked["invitation"]!["id"]}")).EnsureSuccessStatusCode();
+        Assert.Contains("revoked", await (await client.PostAsJsonAsync(Redeem, new { code = (string?)revoked["code"] })).Content.ReadAsStringAsync());
+
+        var fresh = await CreateCode();
+        var body = new { code = (string?)fresh["code"] };
+        var unverified = api.Client(api.Token("no-verification", "unverified@example.com", emailVerified: false));
+        Assert.Equal(HttpStatusCode.BadRequest, (await unverified.PostAsJsonAsync(Redeem, body)).StatusCode);
+        using var scope = api.Factory!.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<NutriPlanDbContext>();
+        var id = fresh["invitation"]!["id"]!.GetValue<Guid>();
+        Assert.Equal(1, await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE invitations SET expires_at = now() WHERE id = {id} AND accepted_by IS NULL"));
+        Assert.Contains("expired", await (await client.PostAsJsonAsync(Redeem, body)).Content.ReadAsStringAsync());
+        Assert.Equal("NotInvited", await Reason(await client.GetAsync("/api/targets")));
+    }
+
+    [PostgresFact]
+    public async Task Account_deadline_blocks_existing_token_and_retry_cannot_extend_access()
+    {
+        var created = await Json(await Owner().PostAsJsonAsync(Codes, new { accessExpiresAt = DateTimeOffset.UtcNow.AddDays(7) }));
+        var client = api.Client(api.Token("deadline", "deadline@example.com"));
+        var body = new { code = (string?)created["code"] };
+        (await client.PostAsJsonAsync(Redeem, body)).EnsureSuccessStatusCode();
+        var user = (await Json(await client.GetAsync("/api/account/session")))["user"]!;
+        Assert.NotNull(user["accessExpiresAt"]);
+        var id = user["id"]!.GetValue<Guid>();
+        using var scope = api.Factory!.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<NutriPlanDbContext>();
+        await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE app_users SET access_expires_at = now() WHERE id = {id}");
+        await client.PostAsJsonAsync(Redeem, body);
+        Assert.Equal("Expired", await Reason(await client.PostAsJsonAsync("/api/assistant", new { })));
+        Assert.Equal("Expired", await Reason(await client.GetAsync("/api/targets")));
+    }
+
+    [PostgresFact]
+    public async Task A_failed_identity_write_rolls_back_registration_and_the_same_invitation_recovers()
+    {
+        var client = api.Client(api.Token("interrupted", "interrupted@example.com"));
+        var created = await CreateCode();
+        var body = new { code = (string?)created["code"] };
+        using var scope = api.Factory!.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<NutriPlanDbContext>();
+        // A deferred error forces rollback at commit, after all three writes have run.
+        await db.Database.ExecuteSqlRawAsync("""
+            CREATE FUNCTION fail_registration() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN RAISE EXCEPTION 'test interruption'; END $$;
+            CREATE CONSTRAINT TRIGGER interrupt_registration AFTER INSERT ON external_identities
+            DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.subject = 'interrupted')
+            EXECUTE FUNCTION fail_registration();
+            """);
+        try
+        {
+            Assert.Equal(HttpStatusCode.InternalServerError, (await client.PostAsJsonAsync(Redeem, body)).StatusCode);
+            Assert.False(await db.Users.AnyAsync(u => u.Email == "interrupted@example.com"));
+            Assert.Equal("NotInvited", await Reason(await client.GetAsync("/api/targets")));
+        }
+        finally
+        {
+            await db.Database.ExecuteSqlRawAsync("DROP TRIGGER interrupt_registration ON external_identities; DROP FUNCTION fail_registration();");
+        }
+        (await client.PostAsJsonAsync(Redeem, body)).EnsureSuccessStatusCode();
+        var returning = api.Client(api.Token("interrupted", "changed@example.com"));
+        (await returning.GetAsync("/api/targets")).EnsureSuccessStatusCode();
+        var session = await Json(await returning.GetAsync("/api/account/session"));
+        (await Owner().PostAsJsonAsync($"/api/account/users/{session["user"]!["id"]}/active", new { active = false })).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(Redeem, body)).StatusCode);
+        Assert.Equal("Revoked", await Reason(await client.PostAsJsonAsync("/api/assistant", new { })));
+    }
+
+    [PostgresFact]
+    public async Task Redemption_attempts_are_limited_by_verified_subject()
+    {
+        var client = api.Client(api.Token("throttle", "throttle@example.com"));
+        for (int i = 0; i < 10; i++)
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(Redeem, new { code = "short" })).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await client.PostAsJsonAsync(Redeem, new { code = "short" })).StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task Code_is_shown_once_hashed_and_defaults_to_48_hours()
+    {
+        var response = await Owner().PostAsJsonAsync(Codes, new { });
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        var created = await Json(response);
+        var code = created["code"]!.GetValue<string>();
+        Assert.Equal(32, code.Length);
+        var id = created["invitation"]!["id"]!.GetValue<Guid>();
+        using var scope = api.Factory!.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<NutriPlanDbContext>();
+        var invitation = await db.Invitations.SingleAsync(i => i.Id == id);
+        Assert.Equal(Convert.ToHexString(SHA256.HashData(System.Text.Encoding.ASCII.GetBytes(code))), invitation.TokenHash);
+        Assert.InRange((invitation.ExpiresAt - invitation.CreatedAt).TotalHours, 47.99, 48.01);
+        Assert.Null(invitation.AccessExpiresAt);
+        var other = await CreateCode();
+        Assert.NotEqual(code, other["code"]!.GetValue<string>());
+    }
+
+    [PostgresFact]
+    public async Task One_uid_racing_two_codes_leaves_the_unused_code_redeemable()
+    {
+        var first = await CreateCode();
+        var second = await CreateCode();
+        var client = api.Client(api.Token("double", "double@example.com"));
+        var bodies = new[] { first, second }.Select(c => new { code = (string?)c["code"] }).ToArray();
+        var results = await Task.WhenAll(bodies.Select(b => client.PostAsJsonAsync(Redeem, b)));
+        Assert.Single(results, r => r.IsSuccessStatusCode);
+        var other = api.Client(api.Token("unused", "unused@example.com"));
+        (await other.PostAsJsonAsync(Redeem, bodies[Array.FindIndex(results, r => !r.IsSuccessStatusCode)])).EnsureSuccessStatusCode();
+    }
+
+    [PostgresFact]
+    public async Task Withdrawal_and_redemption_cannot_both_commit()
+    {
+        var created = await CreateCode();
+        var client = api.Client(api.Token("withdrawal", "withdrawal@example.com"));
+        var results = await Task.WhenAll(
+            Owner().DeleteAsync($"/api/account/invitations/{created["invitation"]!["id"]}"),
+            client.PostAsJsonAsync(Redeem, new { code = (string?)created["code"] }));
+        Assert.Single(results, r => r.IsSuccessStatusCode);
+        Assert.Equal(results[1].IsSuccessStatusCode, (await client.GetAsync("/api/targets")).IsSuccessStatusCode);
+    }
+
+    [PostgresFact]
+    public async Task Legacy_invite_and_returning_member_remain_authorized()
+    {
+        (await Owner().PostAsJsonAsync("/api/account/invitations", new { email = "legacy@example.com" })).EnsureSuccessStatusCode();
+        var member = api.Client(api.Token("legacy-member", "LEGACY@example.com"));
+        (await member.GetAsync("/api/targets")).EnsureSuccessStatusCode();
+        (await api.Client(api.Token("legacy-member", "updated@example.com")).GetAsync("/api/targets")).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.PostAsJsonAsync(Codes, new { })).StatusCode);
+    }
+
     private async Task<HttpClient> NewMember()
     {
         var id = Guid.NewGuid().ToString("N")[..10];
         var email = $"member-{id}@example.com";
-        (await Owner().PostAsJsonAsync("/api/account/invitations", new { email })).EnsureSuccessStatusCode();
+        var invite = await CreateCode();
         var member = api.Client(api.Token($"uid-{id}", email.ToUpperInvariant()));
+        (await member.PostAsJsonAsync(Redeem, new { code = (string?)invite["code"] })).EnsureSuccessStatusCode();
         var session = await member.GetFromJsonAsync<JsonObject>("/api/account/session");
         Assert.Equal("Active", (string?)session!["state"]);
         return member;

@@ -183,7 +183,8 @@ public sealed class AccessDeniedWriter : IAuthorizationMiddlewareResultHandler
 
     public static string Message(string reason) => reason switch
     {
-        nameof(AccessState.NotInvited) => "This Google account hasn't been invited to Intake Grid.",
+        nameof(AccessState.NotInvited) => "Enter an invitation code to register this Google account.",
+        nameof(AccessState.Expired) => "Access to this account has expired. Contact the owner.",
         nameof(AccessState.Revoked) => "This account's access has been turned off.",
         nameof(AccessState.EmailNotVerified) => "Verify this Google account's email address, then sign in again.",
         "OwnerOnly" => "Only the account owner can do that.",

@@ -198,6 +198,11 @@ public sealed class NutriPlanDbContext(DbContextOptions<NutriPlanDbContext> opti
             e.HasKey(x => x.Id);
             e.Property(x => x.EmailHash).HasMaxLength(64).IsRequired();
             e.HasIndex(x => x.EmailHash);
+            e.Property(x => x.TokenHash).HasMaxLength(64);
+            e.HasIndex(x => x.TokenHash).IsUnique();
+            // Acceptance and withdrawal compete for the same open row.
+            e.Property(x => x.AcceptedBy).IsConcurrencyToken();
+            e.Property(x => x.RevokedAt).IsConcurrencyToken();
             e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.InvitedBy).OnDelete(DeleteBehavior.Cascade);
         });
     }
