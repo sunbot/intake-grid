@@ -133,6 +133,8 @@ test('People & access: members and invitations in words, history in a sheet, acc
       { id: 'bac1a2c3-c', status: 'Revoked', expiresAt: past, accessExpiresAt: null },
       { id: 'bc775a30-d', status: 'Expired', expiresAt: past, accessExpiresAt: null },
     ]],
+    'GET /api/account/ai-usage': () => [200, { month: '2026-12-01', monthlyLimitUsd: null, estimatedUsd: 0.24, paused: false,
+      rows: [{ feature: 'Interpretation', model: 'test-model', calls: 2, failures: 0, elapsedMs: 3000, inputTokens: 10, outputTokens: 5, estimatedUsd: 0.01, unpriced: 0 }] }],
     'DELETE /api/account/invitations/66a2e446-a': () => [204, null],
     'POST /api/account/users/jess/active': () => member('jess', 'Jessica', false),
     'POST /api/account/users/nate/active': () => member('nate', 'Nathan Cockram', true),
@@ -143,6 +145,12 @@ test('People & access: members and invitations in words, history in a sheet, acc
 
   // Settings links to the page with a summary; the old refresh button is gone.
   await page.goto(server.url + '/settings');
+  // The AI usage report opens on demand and folds back to one line.
+  await page.getByRole('button', { name: 'Show AI usage' }).click();
+  await page.getByText('2 calls · 0 failed · 1500 ms average').waitFor();
+  await page.getByRole('button', { name: 'Hide AI usage' }).click();
+  assert.equal(await page.getByText('2 calls · 0 failed · 1500 ms average').count(), 0, 'closed');
+  await page.getByText('2026-12 UTC · $0.24000 estimated').waitFor();
   await page.getByText('3 members · 1 pending invitation', { exact: true }).first().click();
   await page.getByLabel('Members: 3').first().waitFor();
   await page.getByLabel('Pending invitations: 1').first().waitFor();
