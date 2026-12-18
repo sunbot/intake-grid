@@ -7,7 +7,7 @@ const res = (status: number) => new Response(status === 204 ? null : '{}', { sta
 
 function fakeAuth(tokens: string[]) {
   const calls: boolean[] = [];
-  return { calls, token: async (force: boolean) => { calls.push(force); return tokens[calls.length - 1] ?? null; } };
+  return { calls, uid: () => 'a', token: async (force: boolean) => { calls.push(force); return tokens[calls.length - 1] ?? null; } };
 }
 
 test('sends the token as a bearer header, never in the URL', async () => {
@@ -51,9 +51,29 @@ test('switching accounts clears cached data; a token refresh for the same accoun
 
 test('cancelling during token retrieval prevents a late network request', async () => {
   const controller = new AbortController();
-  const auth = { token: async () => { controller.abort(); return 'token'; } };
+  const auth = { uid: () => 'a', token: async () => { controller.abort(); return 'token'; } };
   let calls = 0;
   await assert.rejects(fetchWithAuth(async () => { calls++; return res(200); }, auth, 'u',
     { headers: {}, signal: controller.signal }), /cancelled/);
   assert.equal(calls, 0);
+});
+
+test('redemption stays bound to the confirmed UID throughout token retrieval and retry', async () => {
+  for (const change of ['before request', 'during first send', 'during refresh']) {
+    let uid = change === 'before request' ? 'b' : 'a';
+    const sent: string[] = [];
+    const auth = {
+      uid: () => uid,
+      token: async (force: boolean) => {
+        if (force && change === 'during refresh') uid = 'b';
+        return uid;
+      },
+    };
+    await assert.rejects(fetchWithAuth(async (_, init) => {
+      sent.push((init.headers as Record<string, string>).Authorization);
+      if (change === 'during first send') uid = 'b';
+      return res(401);
+    }, auth, '/api/account/redeem', { method: 'POST', headers: {} }, 'a'), { name: 'AbortError' });
+    assert.deepEqual(sent, change === 'before request' ? [] : ['Bearer a']);
+  }
 });

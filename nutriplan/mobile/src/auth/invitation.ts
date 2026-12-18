@@ -7,6 +7,13 @@ export function invitationCode(input: string): string {
 // Keep a link across Firebase popup fallback redirects, only for this browser tab.
 const key = 'pendingInvitation';
 let pending = '';
+const listeners = new Set<() => void>();
+
+export const pendingInvitation = () => pending;
+export function subscribeInvitation(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
 
 export function takeInvitation(): string {
   if (typeof window === 'undefined' || !window.location) return '';
@@ -21,14 +28,24 @@ export function takeInvitation(): string {
   } else if (!pending) {
     try { pending = window.sessionStorage.getItem(key) ?? ''; } catch { /* Storage disabled. */ }
   }
+  listeners.forEach((listener) => listener());
   return pending;
 }
 
 export function clearInvitation() {
   pending = '';
+  listeners.forEach((listener) => listener());
   if (typeof window === 'undefined' || !window.location) return;
   try { window.sessionStorage.removeItem(key); } catch { /* Storage disabled. */ }
 }
 
 // Imported by the app entry point before routing or Firebase sign-in starts.
 takeInvitation();
+if (typeof window !== 'undefined' && window.location && typeof window.addEventListener === 'function') {
+  // Browsers fire popstate before hashchange. Strip the fragment before Expo snapshots it.
+  const capture = () => {
+    if (window.location.hash?.startsWith('#invite=')) takeInvitation();
+  };
+  window.addEventListener('popstate', capture, true);
+  window.addEventListener('hashchange', capture, true);
+}

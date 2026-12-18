@@ -83,27 +83,52 @@ function People({ me }: { me: Account }) {
   const qc = useQueryClient();
   const [hours, setHours] = useState('48');
   const [days, setDays] = useState('');
-  const [issued, setIssued] = useState<{ id: string; link: string; code: string } | null>(null);
+  const [issued, setIssued] = useState<{ id: string; link: string; code: string; expiresAt: string } | null>(null);
   const invitations = useQuery({ queryKey: ['account', 'invitations'], queryFn: ({ signal }) => get<Invitation[]>('/account/invitations', signal) });
   const users = useQuery({ queryKey: ['account', 'users'], queryFn: ({ signal }) => get<Account[]>('/account/users', signal) });
   const refresh = () => qc.invalidateQueries({ queryKey: ['account'] });
   const onError = (e: unknown) => snackbar({ message: e instanceof Error ? e.message : String(e) });
 
+  // Keep plaintext only in this screen. The query cache holds the same metadata as the owner list.
+  const pending = issued && invitations.data?.some((item) => item.id === issued.id && item.status === 'Pending');
+  useEffect(() => {
+    if (!issued) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const expire = () => {
+      const remaining = Date.parse(issued.expiresAt) - Date.now();
+      if (pending === false) {
+        // A refresh discovered withdrawal or redemption on another device.
+        setIssued(null);
+      } else if (remaining <= 0) {
+        setIssued(null);
+        void qc.invalidateQueries({ queryKey: ['account', 'invitations'] });
+      } else {
+        // Invitations can last longer than the platform's maximum timeout.
+        timer = setTimeout(expire, Math.min(remaining, 2_147_483_647));
+      }
+    };
+    timer = setTimeout(expire, 0);
+    return () => clearTimeout(timer);
+  }, [issued, pending, qc]);
+
   const invite = useMutation({
+    onMutate: () => setIssued(null),
     mutationFn: async () => {
       if (!/^\d+$/.test(hours) || +hours < 1 || +hours > 8760) throw new Error('Choose 1 to 8760 hours.');
       if (days && (!/^\d+$/.test(days) || +days < 1 || +days > 3650)) throw new Error('Choose 1 to 3650 days or leave blank.');
       const { apiUrl } = await loadSettings();
       const accessExpiresAt = days ? new Date(Date.now() + Number(days) * 86400000).toISOString() : null;
       const { invitation, code } = await post<{ invitation: Invitation; code: string }>('/account/codes', { hours: +hours, accessExpiresAt });
-      setIssued({ id: invitation.id, code, link: `${apiUrl.replace(/\/+$/, '')}/#invite=${code}` });
+      qc.setQueryData<Invitation[]>(['account', 'invitations'], (items = []) =>
+        [invitation, ...items.filter((item) => item.id !== invitation.id)]);
+      setIssued({ id: invitation.id, expiresAt: invitation.expiresAt, code, link: `${apiUrl.replace(/\/+$/, '')}/#invite=${code}` });
     },
     onSuccess: refresh,
     onError,
   });
   const revoke = useMutation({
     mutationFn: (id: string) => del(`/account/invitations/${id}`),
-    onSuccess: (_, id) => { if (id === issued?.id) setIssued(null); },
+    onMutate: (id) => { if (id === issued?.id) setIssued(null); },
     onSettled: refresh,
     onError,
   });
@@ -120,11 +145,11 @@ function People({ me }: { me: Account }) {
       <Field label="Invitation lifetime (hours)" value={hours} onChangeText={setHours} keyboardType="number-pad" />
       <Field label="Access ends in days from now (blank for unlimited)" value={days} onChangeText={setDays} keyboardType="number-pad" />
       <Button title="Create invitation" icon={UserPlus} onPress={() => invite.mutate()} loading={invite.isPending} disabled={invite.isPending} />
-      {issued ? (
+      {issued && pending && !invite.isPending ? (
         <View style={{ gap: spacing.sm }}>
           <Text style={font.small}>Invitation {issued.id.slice(0, 8)}. Share privately. Only the first person to redeem gets access. This code is shown once.</Text>
           <Text selectable style={font.body}>{issued.code}</Text>
-          <Button title="Copy invitation link" icon={Copy} onPress={() => Clipboard.setStringAsync(issued.link).then(() => snackbar({ message: 'Link copied.' })).catch(onError)} />
+          <Button title="Copy invitation link" icon={Copy} onPress={() => Clipboard.setStringAsync(issued.link).then((copied) => snackbar({ message: copied ? 'Link copied.' : 'Copy failed. Select the code to copy it manually.' })).catch(onError)} />
           {Platform.OS !== 'web' ? <Button title="Share invitation" variant="secondary" onPress={() => Share.share({ message: issued.link }).catch(onError)} /> : null}
           <Button title="Hide code" variant="secondary" onPress={() => setIssued(null)} />
         </View>

@@ -1,6 +1,6 @@
 # Intake Grid — Product Roadmap
 
-Personal-use app shared with a small group of invited users. The owner can issue single-use links and set account deadlines (see AUTH.md). Priorities: rapid development, immediate testing,
+Personal-use app shared with a small group of invited users. The owner can issue single-use links and set account deadlines. Redemption stays tied to the confirmed Google account (see AUTH.md). Priorities: rapid development, immediate testing,
 maintainability, and nutrition accuracy. Commercialization may be considered later.
 
 **Workflow:** work directly on `master`, test before pushing, let the existing deployment publish. No feature branches or

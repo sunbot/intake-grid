@@ -9,7 +9,7 @@ test('accept a pasted link or code and reject malformed codes', () => {
   for (const input of ['', 'short', code + 'a', code + '?next=other', 'g'.repeat(32)]) assert.equal(invitationCode(input), '');
 });
 
-test('remove the fragment before Google sign-in and recover after a redirect', () => {
+test('remove the fragment and keep the pending code only in tab storage and memory', () => {
   const code = 'AB12'.repeat(8);
   const items = new Map<string, string>();
   const location = { hash: '#invite=' + code, pathname: '/', search: '' };
@@ -21,8 +21,9 @@ test('remove the fragment before Google sign-in and recover after a redirect', (
   try {
     assert.equal(takeInvitation(), code);
     assert.equal(location.hash, '');
-    assert.equal(takeInvitation(), code);
+    assert.equal(items.get('pendingInvitation'), code);
     clearInvitation();
+    assert.equal(items.size, 0);
     assert.equal(takeInvitation(), '');
   } finally { Reflect.deleteProperty(globalThis, 'window'); }
 });

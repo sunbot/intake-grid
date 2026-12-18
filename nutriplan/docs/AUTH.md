@@ -90,12 +90,15 @@ identical. Production itself was not touched (and isn't reachable from the build
 
 In **More → Settings → People**, the owner creates one invitation per person. Choose 1–8760 hours
 (default 48) and optionally an access deadline in days from creation. The earlier deadline caps redemption.
-Copy the link or use Android sharing immediately. The server cannot recover the code. If lost, revoke it
+Copy the link or use Android sharing immediately. Starting another invitation clears the previous
+sharing controls even if creation fails. Refreshing People hides links once redeemed, revoked or expired. The server cannot recover the code. If lost, revoke it
 and create another. Anyone with the link and a verified Google account can claim it first. Share privately.
 
 The link opens the hosted web app. The fragment stays out of HTTP requests. The app strips it from browser
 history and uses per-tab session storage to survive Google redirects. Sign in, check the displayed account
-and tap **Redeem invitation**. Android users can paste the link or 32-character code after Google sign-in.
+and tap **Redeem invitation**. The client pins retries to that UID. Switching accounts cancels the
+client request, though an earlier request may already have committed for the original UID. An active
+account opening a link gets a notice and leaves the invitation unused. Android users can paste the link or 32-character code after Google sign-in.
 Reopen the link after an interruption or sign in normally if registration completed. Returning members
 use their Firebase UID alone for identity. Turning access off keeps the data. Turning it back on leaves any
 deadline in effect. Revocation and expiry block subsequent protected requests, including AI. They cannot
