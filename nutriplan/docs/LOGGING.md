@@ -196,6 +196,13 @@ omelette → omelet, courgette → zucchini, aubergine → eggplant, chilli → 
 (`AssistantService.TruthfulReply`): a reply that says something "was logged/added/saved" or promises "I'll update it" is
 dropped, because Ask never changes anything itself; the app's wording is shown instead.
 
+A cooked/raw word ("cooked", "raw", "baked"…) is a preference, not part of a food's name. When it comes with a dish
+("macaroni and cheese cooked", added by the language model), the search also runs without it, and the version whose best
+match is named with more of the words you said wins (`FoodService.MatchAsync`). Before this, "1 cup macaroni and cheese"
+offered "Fish, cooked, as ingredient" with no amount; it is now "Macaroni or noodles with cheese", 1 cup = 230 g. Staples
+named with their state ("cooked rice", "raw spinach") are unchanged. On 40 cooked/raw lines against local USDA data, only
+cooked oatmeal, macaroni and cheese, mashed potatoes and roasted sweet potato changed, each to the right food.
+
 ## Planning your recipes by asking
 
 "Plan 2 servings of turkey chili for Friday dinner" (a future day is always planning, never logging) uses the same review card as

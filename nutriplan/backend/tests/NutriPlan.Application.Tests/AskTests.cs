@@ -85,6 +85,29 @@ public class AskTests
     }
 
     [Fact]
+    public async Task A_cooked_word_doesnt_turn_a_dish_into_another_food()
+    {
+        // "I ate some macaroni and cheese about 1 cup": the language model added "cooked", and the search then found only foods
+        // named with "cooked" (cheddar, "Fish, cooked, as ingredient") instead of the dish. The real search returns its
+        // best few hundred rows, and the many foods named "…, cooked" filled them before any macaroni dish.
+        for (var i = 0; i < 400; i++) _store.AddFood($"Dish {i}, cooked, as ingredient", 150, 10, 10, 5);
+        _store.AddFood("Macaroni or noodles with cheese", 223, 8.7, 25, 9.6, portions: new FoodPortion("cup", 230));
+        _store.AddFood("Fish, cooked, as ingredient", 150, 22, 0, 6);
+        _store.AddFood("Cheese, cheddar", 403, 25, 1.3, 33, portions: new FoodPortion("cup, shredded", 113));
+        foreach (var (query, state) in new[] { ("macaroni and cheese cooked", (string?)null), ("macaroni and cheese", "cooked") })
+        {
+            var top = (await Foods().MatchAsync("1 cup macaroni and cheese", query, 1, "cup", state, 5, default)).Matches[0];
+            Assert.Equal("Macaroni or noodles with cheese", top.Food.Name);
+            Assert.Equal(230, top.Quantity.Grams);
+        }
+
+        // A staple named with its state still gets the cooked entry.
+        _store.AddFood("Rice, white, raw", 365, 7, 80, 0.7, portions: new FoodPortion("cup", 185));
+        _store.AddFood("Rice, white, cooked", 130, 2.7, 28, 0.3, portions: new FoodPortion("cup", 158));
+        Assert.Equal("Rice, white, cooked", (await Foods().MatchAsync("1 cup rice", "rice", 1, "cup", "cooked", 5, default)).Matches[0].Food.Name);
+    }
+
+    [Fact]
     public async Task No_amount_uses_a_standard_portion_as_an_assumption_or_asks()
     {
         _store.AddFood("Banana, raw", 89, 1.1, 23, 0.3, portions: new FoodPortion("medium", 118));
