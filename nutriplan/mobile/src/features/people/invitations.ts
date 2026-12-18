@@ -55,3 +55,42 @@ export function invitationRow(i: Invitation, members: Pick<Account, 'id' | 'disp
 export function splitInvitations(all: Invitation[]): { open: Invitation[]; past: Invitation[] } {
   return { open: all.filter((i) => i.status === 'Pending'), past: all.filter((i) => i.status !== 'Pending') };
 }
+
+export type MemberRow = {
+  id: string;
+  initials: string;
+  name: string;
+  /** You (the owner, also badged) · Owner · Active member · Access off · Access ends Mar 1 · Access ended Mar 1 — always words. */
+  status: string;
+  isOwner: boolean;
+  isActive: boolean;
+  /** The owner's own access, and any owner's, can't be changed here (the server refuses too). */
+  canChange: boolean;
+};
+
+/** "Nathan Cockram" → "NC"; "jess@example.com" → "J". */
+export function initialsOf(name: string): string {
+  const words = name.replace(/@.*/, '').split(/[\s._-]+/).filter(Boolean);
+  return ((words[0]?.[0] ?? '?') + (words.length > 1 ? words[words.length - 1][0] : '')).toUpperCase();
+}
+
+export function memberRow(a: Account, me: Pick<Account, 'id'>, now = new Date()): MemberRow {
+  const name = a.displayName || a.email || 'Unnamed';
+  const isOwner = a.role === 'Owner';
+  const ended = a.accessExpiresAt != null && Date.parse(a.accessExpiresAt) <= now.getTime();
+  const status = isOwner ? (a.id === me.id ? 'You' : 'Owner')
+    : !a.isActive ? 'Access off'
+    : ended ? `Access ended ${shortDay(a.accessExpiresAt!, now)}`
+    : a.accessExpiresAt ? `Active member · access ends ${shortDay(a.accessExpiresAt, now)}`
+    : 'Active member';
+  return { id: a.id, initials: initialsOf(name), name, status, isOwner, isActive: a.isActive && !ended, canChange: !isOwner && a.id !== me.id && !ended };
+}
+
+/** Owner first, then everyone else by name. */
+export function sortMembers(all: Account[]): Account[] {
+  return [...all].sort((a, b) => (a.role === 'Owner' ? 0 : 1) - (b.role === 'Owner' ? 0 : 1) || (a.displayName || a.email || '').localeCompare(b.displayName || b.email || ''));
+}
+
+/** How long a new invitation can be used, and how long the access it gives lasts. */
+export const INVITATION_LIFETIMES = [{ label: '1 day', hours: 24 }, { label: '2 days', hours: 48 }, { label: '1 week', hours: 168 }, { label: '30 days', hours: 720 }];
+export const ACCESS_LENGTHS: { label: string; days: number | null }[] = [{ label: 'No end', days: null }, { label: '30 days', days: 30 }, { label: '90 days', days: 90 }, { label: '1 year', days: 365 }];

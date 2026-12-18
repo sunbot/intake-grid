@@ -88,17 +88,25 @@ identical. Production itself was not touched (and isn't reachable from the build
 
 ## Managing people
 
-In **More → Settings → People**, the owner creates one invitation per person. Choose 1–8760 hours
-(default 48) and optionally an access deadline in days from creation. The earlier deadline caps redemption.
-Copy the link or use Android sharing immediately. Starting another invitation clears the previous
-sharing controls even if creation fails. Refreshing People hides links once redeemed, revoked or expired. The server cannot recover the code. If lost, revoke it
-and create another. Anyone with the link and a verified Google account can claim it first. Share privately.
+**More → Settings → People & access** (owner only; `mobile/src/app/people.tsx`) shows how many members and pending
+invitations there are, the members (owner first, marked "Owner", with no way to turn them off), pending invitations with
+**Revoke**, and **Invitation history** in a sheet. It refreshes when opened and every 30 seconds while open; pull down to
+refresh at once.
 
-The invitation list says what happened in words (`mobile/src/features/people/invitations.ts`, unit-tested):
-"Not used yet" (with "Use by …" and a Cancel button, which revokes it), "Used by {name}" with the day they joined
-(`acceptedBy`/`acceptedAt` on `GET /api/account/invitations`, matched to the members list), "Cancelled" and "Expired unused".
-Only unused invitations show at first; the rest are under "Show past invitations". The 8-character code is the start of the
-invitation's id, to tell them apart. Times have no seconds.
+**Create invitation** opens a sheet: the invitation can be used for 1 day, 2 days (default), 1 week or 30 days, and the
+access it gives lasts with no end, 30 days, 90 days or 1 year. The earlier deadline caps redemption. The link and code are
+shown once, in that sheet, and are forgotten when it closes or the invitation is used, revoked or expires; the server
+cannot recover the code. If it's lost, revoke it and create another. Anyone with the link and a verified Google account can
+claim it first, so share it privately.
+
+A member's **⋮** menu offers **Revoke access** (asks first; they are blocked from their next request, their data is kept)
+or **Restore access**. The server enforces all of this whatever the app shows: every People route is owner-only, the owner
+can't turn their own access off, and no owner's access can be turned off (`AccountService.SetActiveAsync`; API tests in
+`AuthAndIsolationTests`).
+
+Rows say what happened in words (`mobile/src/features/people/invitations.ts`, unit-tested): "Use by …" for pending ones,
+"Used by {name}" with the day they joined (`acceptedBy`/`acceptedAt` on `GET /api/account/invitations`), "Cancelled" and
+"Expired unused". The 8-character code is the start of the invitation's id, to tell them apart. Times have no seconds.
 
 The link opens the hosted web app. The fragment stays out of HTTP requests. The app strips it from browser
 history and uses per-tab session storage to survive Google redirects. Sign in, check the displayed account
