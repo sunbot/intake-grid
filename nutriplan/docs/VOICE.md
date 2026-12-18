@@ -26,7 +26,7 @@ free, no paid audio API, on-device where the phone has the language installed. A
 - **Microphone off** when you leave Ask, when the app goes to the background (it stays off until you tap Resume), after
   2 minutes of quiet, and after 5 failed restarts in a row ("The microphone keeps stopping").
 - **States** (icon + words, never colour alone): Listening, take your time · Still listening · sends in N s ·
-  Working on it… · Your turn · Paused, your words are kept · Offline, your words are kept · Microphone is off ·
+  Working on it… · Your turn · Paused, your words are kept · Offline, your words are kept · Microphone is off · The phone’s speech service is blocked ·
   Voice input isn't available here. Live announcements are off while listening, so a screen reader's voice isn't
   written down as yours.
 - **Editing.** Tap your words to edit; listening pauses. Send sends the edit and listening carries on; Resume carries on
@@ -39,7 +39,7 @@ free, no paid audio API, on-device where the phone has the language installed. A
 - `features/voice/conversation.ts`: the transcript builder and the state machine, pure (no React or speech library).
   Every timing case is in `conversation.test.ts` with a fake clock and recognizer.
 - `features/voice/engine.ts`: the recognizer adapter (`SpeechEngine`): continuous, interim results, punctuation,
-  food words, on-device when `getSupportedLocales` lists the language as installed (falls back if it fails). Another
+  food words, on-device when `getSupportedLocales` lists the language as installed (falls back to the platform recognizer if the on-device service refuses, including Android's "insufficient permissions", error 9). "Microphone is off" means Intake Grid's own permission is denied; a refusal by the phone's speech service (Speech Services by Google / the Google app) is shown separately, with the phone's message. Another
   engine (for example a local streaming model) only has to implement `SpeechEngine`.
 - `features/voice/useConversation.ts`: connects them; 250 ms clock while listening, `AppState` for backgrounding.
 - `features/voice/ConversationBar.tsx`: the dock. Reusable: the screen passes `send(text) → Promise<boolean>`.

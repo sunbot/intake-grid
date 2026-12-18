@@ -257,6 +257,16 @@ test('offline and permission problems stop listening and keep the words', () => 
   p.act({ type: 'engineError', error: 'not-allowed', now: p.now });
   assert.equal(p.state.phase, 'blocked');
   assert.equal(p.status().label, 'Microphone is off');
+
+  // The speech service refusing is not the app's microphone permission: say which, and pass the phone's words on.
+  const q = harness();
+  q.open();
+  q.act({ type: 'engineError', error: 'service-not-allowed', message: 'Insufficient permissions', now: q.now });
+  assert.equal(q.state.phase, 'blocked');
+  assert.equal(q.status().label, 'The phone’s speech service is blocked');
+  assert.equal(q.state.notice, 'The phone said: Insufficient permissions');
+  q.act({ type: 'resume', now: q.now });
+  assert.equal(q.state.phase, 'starting');
 });
 
 test('editing pauses listening; Send sends the edit and listening carries on', () => {

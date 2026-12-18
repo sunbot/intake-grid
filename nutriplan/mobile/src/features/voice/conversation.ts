@@ -108,7 +108,8 @@ export const pauseLabel = (ms: number) => (ms === 0 ? 'Only when I say' : `${ms 
 
 export type Phase = 'off' | 'starting' | 'listening' | 'paused' | 'offline' | 'blocked';
 export type PauseReason = 'user' | 'editing' | 'background' | 'away' | 'idle' | 'stuck';
-export type Problem = 'permission' | 'no-mic' | 'unsupported';
+/** `permission`: Intake Grid isn't allowed the microphone. `service`: it is, but the phone's speech service refused. */
+export type Problem = 'permission' | 'service' | 'no-mic' | 'unsupported';
 
 export type ConversationState = {
   phase: Phase;
@@ -235,8 +236,12 @@ export function reduce(s: ConversationState, a: Action): Step {
       if (s.phase === 'off') return done({ ...s, engineRunning: false });
       switch (a.error) {
         case 'not-allowed':
-        case 'service-not-allowed':
           return done({ ...base, phase: 'blocked', problem: 'permission', engineRunning: false, restartingSince: null }, ...stopEngine(s));
+        case 'service-not-allowed':
+          // Android's "insufficient permissions" comes from the speech service, not from Intake Grid's own permission
+          // (the engine checks that first), so don't tell the user to allow a microphone they already allowed.
+          return done({ ...base, phase: 'blocked', problem: 'service', engineRunning: false, restartingSince: null,
+            notice: a.message ? `The phone said: ${a.message}` : base.notice }, ...stopEngine(s));
         case 'audio-capture':
           return done({ ...base, phase: 'blocked', problem: 'no-mic', engineRunning: false, restartingSince: null }, ...stopEngine(s));
         case 'language-not-supported':
@@ -338,6 +343,7 @@ export function statusOf(s: ConversationState, now: number): Status {
     case 'offline': return st('offline', text ? 'Offline, your words are kept' : 'Offline', 'Voice input needs a connection here. Tap Resume to try again.');
     case 'blocked':
       return s.problem === 'permission' ? st('blocked', 'Microphone is off', 'Allow the microphone for Intake Grid, then tap Resume.')
+        : s.problem === 'service' ? st('blocked', 'The phone’s speech service is blocked', 'Your phone’s speech service (usually Speech Services by Google or the Google app) needs the microphone. Allow it, then tap Resume. Tap-to-talk may still work.')
         : s.problem === 'no-mic' ? st('blocked', 'No microphone found')
         : st('blocked', 'Voice input isn’t available here', 'You can still type.');
     case 'paused': return st('paused', text ? 'Paused, your words are kept' : 'Paused', s.pauseReason === 'editing' ? 'Edit your words, then tap Send or Resume.' : null);

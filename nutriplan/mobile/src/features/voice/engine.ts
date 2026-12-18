@@ -53,7 +53,9 @@ export function phoneSpeechEngine(lang = 'en-US', contextualStrings = FOOD_WORDS
       ExpoSpeechRecognitionModule.addListener('end', () => emit({ type: 'end' })),
       ExpoSpeechRecognitionModule.addListener('result', (ev) => emit({ type: 'result', text: ev.results[0]?.transcript ?? '', isFinal: ev.isFinal })),
       ExpoSpeechRecognitionModule.addListener('error', (ev) => {
-        if (usedOnDevice && (ev.error === 'language-not-supported' || ev.error === 'client')) {
+        // On-device recognition can be refused by the phone's speech service ("insufficient permissions") even with the
+        // microphone allowed, or not be ready; then use the platform's normal recognizer instead.
+        if (usedOnDevice && ['language-not-supported', 'client', 'service-not-allowed', 'audio-capture'].includes(ev.error)) {
           onDevice = false; // fall back to the platform's choice next time; the state machine restarts
           emit({ type: 'error', error: 'client', message: ev.message });
           return;
