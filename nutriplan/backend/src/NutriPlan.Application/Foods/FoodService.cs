@@ -322,6 +322,16 @@ public sealed class FoodService(
             query = $"{query} {cookedState}";
 
         var ranked = await SearchRankedAsync(query, limit, ct);
+        // A cooked/raw word is a preference, not part of the food's name: dishes aren't named with one ("macaroni and cheese
+        // cooked" found only cheddar and "Fish, cooked, as ingredient"). When the search without the state word finds a food
+        // named with more of the words you said, use that; staples named with their state ("rice cooked") are unaffected.
+        if (WithoutStateWords(query) is { } plain)
+        {
+            var plainRanked = await SearchRankedAsync(plain, limit, ct);
+            var said = FoodRanker.Tokens(plain).ToHashSet();
+            int Covered(IReadOnlyList<RankedFood> r) => r.Count == 0 ? 0 : FoodRanker.Tokens(r[0].Food.Name).Count(said.Contains);
+            if (Covered(plainRanked) > Covered(ranked)) ranked = plainRanked;
+        }
         // "five guys little cheeseburger" arrives as 5 × "guys little cheeseburger": when the best match is itself named with
         // that number ("Little Cheeseburger (Five Guys)"), the number was part of the name, not an amount (none was said).
         // "5 apples" is still five apples, and nothing else is searched for.
@@ -349,5 +359,13 @@ public sealed class FoodService(
         }).ToList();
 
         return new FoodMatchGroupDto(originalText, amount, unit, foodQuery, matches);
+    }
+
+    /// <summary>The query without its cooked/raw words, or null when it has none (or nothing else).</summary>
+    internal static string? WithoutStateWords(string query)
+    {
+        var words = query.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var kept = words.Where(w => { var t = w.Trim(',', '.').ToLowerInvariant(); return !FoodPreparation.IsCookedWord(t) && !FoodPreparation.IsRawWord(t); }).ToList();
+        return kept.Count == words.Length || kept.Count == 0 ? null : string.Join(' ', kept);
     }
 }
