@@ -23,7 +23,8 @@ change them, and they are part of the product's value.
 
 - **Claude API** (Ask, recipe import/ideas): every active user costs money. A price has to cover it, or Ask needs a
   free-plan limit, a daily cap per user, or a cheaper model for simple requests. The built-in rules already handle simple
-  requests when Claude is unavailable. Measure real cost per active user before pricing. Never put the API key in the app.
+  requests when Claude is unavailable. Measure real cost per active user before pricing (Settings → AI usage now shows it per person; each person has a
+  $0.50/day allowance, `Claude__DailyUserLimitUsd`, stored with their user id for 90 days: mention it in a privacy notice). Never put the API key in the app.
 - **Hosting**: Render service and Neon Postgres. Check plan limits, backups and cold starts before real users depend on it.
 - **Firebase** (Google sign-in): fine at small scale; check quotas.
 - **No paid services without the owner's approval** (standing rule).

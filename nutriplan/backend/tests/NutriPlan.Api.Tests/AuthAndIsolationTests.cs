@@ -149,12 +149,56 @@ public sealed class AuthAndIsolationTests(ApiFixture api) : IClassFixture<ApiFix
         Assert.Equal(HttpStatusCode.Unauthorized, (await api.Client(null).GetAsync(url)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await (await NewMember()).GetAsync(url)).StatusCode);
         var report = await Owner().GetFromJsonAsync<UsageReport>(url);
-        var row = Assert.Single(report!.Rows);
+        var row = Assert.Single(report!.Rows, r => r.Feature == "Interpretation");
         Assert.Equal(2, row.Calls);
         Assert.Equal(1, row.Failures);
         Assert.Equal(500, row.ElapsedMs);
-        Assert.Equal(0.0005m, report.EstimatedUsd);
+        Assert.Equal(0.0005m, row.EstimatedUsd);
         Assert.Empty((await meter.ReportAsync(month.AddMonths(1), default)).Rows);
+    }
+
+    [PostgresFact]
+    public async Task Ai_use_is_recorded_per_person_and_capped_daily()
+    {
+        await Owner().GetAsync("/api/account/session");
+        Guid ownerId;
+        string ownerName;
+        await using (var scope = api.Factory!.Services.CreateAsyncScope())
+        {
+            var owner = await scope.ServiceProvider.GetRequiredService<NutriPlanDbContext>().Users
+                .FirstAsync(u => u.Role == NutriPlan.Domain.Users.UserRole.Owner);
+            (ownerId, ownerName) = (owner.Id, owner.DisplayName);
+        }
+        var meter = api.Factory!.Services.GetRequiredService<AiMeter>();
+        var month = AiMeter.MonthUtc();
+        var someoneElse = Guid.NewGuid();
+        using (NutriPlan.Application.Common.AiCaller.Begin(ownerId))
+        {
+            await meter.CheckAsync(month, AiFeature.Recipes, "claude-opus-5-5", default);
+            // 30,000 output tokens on the top model is about $0.60: over the $0.50 daily allowance.
+            await meter.RecordAsync(month, AiFeature.Recipes, "claude-opus-5-5", 900, true, 0, 30_000);
+            var ex = await Assert.ThrowsAsync<NutriPlan.Application.Common.SafeDiagnosticException>(
+                () => meter.CheckAsync(month, AiFeature.Interpretation, "claude-haiku-5-5", default));
+            Assert.Contains("today's AI allowance", ex.Message);
+            await meter.CheckAsync(month, AiFeature.Benchmark, "claude-opus-5-5", default);   // owner tools aren't capped
+        }
+        using (NutriPlan.Application.Common.AiCaller.Begin(someoneElse))
+        {
+            await meter.CheckAsync(month, AiFeature.Recipes, "claude-opus-5-5", default);     // others aren't affected
+            await meter.RecordAsync(month, AiFeature.Recipes, "claude-opus-5-5", 900, true, 1000, 100);
+        }
+        await meter.RecordAsync(month, AiFeature.Recipes, "claude-opus-5-5", 900, true, 1000, 100);   // no caller: not per person
+
+        var report = await Owner().GetFromJsonAsync<UsageReport>("/api/account/ai-usage");
+        Assert.Equal(0.50m, report!.DailyUserLimitUsd);
+        var mine = Assert.Single(report.People, p => p.UserId == ownerId);
+        Assert.Equal(ownerName, mine.Name);
+        Assert.Equal(1, mine.Calls);
+        Assert.Equal(0.6m, mine.EstimatedUsd);
+        Assert.Equal(0.6m, mine.TodayUsd);
+        Assert.Equal("Removed account", Assert.Single(report.People, p => p.UserId == someoneElse).Name);
+        Assert.Equal(2, report.People.Count);
+        Assert.Equal(3, Assert.Single(report.Rows, r => r.Feature == "Recipes").Calls);
     }
 
     private HttpClient Owner() => api.Client(api.Token(ApiFixture.OwnerSubject, "owner@example.com"));

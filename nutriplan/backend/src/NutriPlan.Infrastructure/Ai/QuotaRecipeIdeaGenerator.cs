@@ -12,7 +12,7 @@ public sealed class QuotaRecipeIdeaGenerator(ClaudeRecipeIdeaGenerator inner, Ai
     public Task<IReadOnlyList<RecipeIdea>> GenerateAsync(string request, int count, string? constraints, CancellationToken ct = default)
     {
         if (!quota.TryTakeIdeas(user.Id))
-            throw new SafeDiagnosticException("You've asked for a lot of new ideas recently. Try again in a few minutes, or tomorrow if you've had 30 today.");
+            throw new SafeDiagnosticException("You've asked for a lot of new ideas in the last minute. Try again in a moment.");
         return inner.GenerateAsync(request, count, constraints, ct);
     }
 }

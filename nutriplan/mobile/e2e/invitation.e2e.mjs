@@ -134,7 +134,10 @@ test('People & access: members and invitations in words, history in a sheet, acc
       { id: 'bc775a30-d', status: 'Expired', expiresAt: past, accessExpiresAt: null },
     ]],
     'GET /api/account/ai-usage': () => [200, { month: '2026-12-01', monthlyLimitUsd: null, estimatedUsd: 0.24, paused: false,
-      rows: [{ feature: 'Interpretation', model: 'test-model', calls: 2, failures: 0, elapsedMs: 3000, inputTokens: 10, outputTokens: 5, estimatedUsd: 0.01, unpriced: 0 }] }],
+      rows: [{ feature: 'Interpretation', model: 'test-model', calls: 2, failures: 0, elapsedMs: 3000, inputTokens: 10, outputTokens: 5, estimatedUsd: 0.01, unpriced: 0 }],
+      dailyUserLimitUsd: 0.5,
+      people: [{ userId: 'nate', name: 'Nathan Cockram', calls: 40, estimatedUsd: 0.62, todayUsd: 0.51 },
+        { userId: 'jess', name: 'Jessica', calls: 1, estimatedUsd: 0.002, todayUsd: 0 }] }],
     'DELETE /api/account/invitations/66a2e446-a': () => [204, null],
     'POST /api/account/users/jess/active': () => member('jess', 'Jessica', false),
     'POST /api/account/users/nate/active': () => member('nate', 'Nathan Cockram', true),
@@ -148,6 +151,11 @@ test('People & access: members and invitations in words, history in a sheet, acc
   // The AI usage report opens on demand and folds back to one line.
   await page.getByRole('button', { name: 'Show AI usage' }).click();
   await page.getByText('2 calls · 0 failed · 1500 ms average').waitFor();
+  // Per person, with today's spend against the daily allowance, said in words when it's used up.
+  await page.getByText('Daily allowance $0.50 per person', { exact: false }).waitFor();
+  await page.getByText('Nathan Cockram · $0.62000').waitFor();
+  await page.getByText('40 calls · today $0.51 of $0.50 · allowance used').waitFor();
+  await page.getByText('1 call · today $0.00 of $0.50', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Hide AI usage' }).click();
   assert.equal(await page.getByText('2 calls · 0 failed · 1500 ms average').count(), 0, 'closed');
   await page.getByText('2026-12 UTC · $0.24000 estimated').waitFor();

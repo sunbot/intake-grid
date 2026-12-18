@@ -59,9 +59,17 @@ public sealed class AssistantService(
     GapFillService gapFillService,
     Diary.DiaryService diaryService,
     IClock clock,
-    ILogger<AssistantService> logger)
+    ILogger<AssistantService> logger,
+    ICurrentUser? caller = null)
 {
     public async Task<AssistantResponse> HandleAsync(AssistantRequest request, CancellationToken ct = default)
+    {
+        // AI calls made for this request are recorded and capped for the person asking (AiCaller).
+        using var _ = Common.AiCaller.Begin(caller is { IsAuthenticated: true } ? caller.Id : null);
+        return await HandleCoreAsync(request, ct);
+    }
+
+    private async Task<AssistantResponse> HandleCoreAsync(AssistantRequest request, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(request.Text)) throw new Common.ValidationException("Say or type something to search for.");
         // Checked before any AI call: a huge message would all be sent to Claude as paid input.

@@ -3,10 +3,10 @@ using System.Collections.Concurrent;
 namespace NutriPlan.Application.Assistant;
 
 /// <summary>
-/// Abuse limits for Ask, so one account (or a stolen sign-in) can't run up the Claude bill. Ordinary messages are limited
-/// per minute at the endpoint (rate limiter "assistant"); new recipe ideas, which use the most expensive model, are also
-/// limited here per person per minute and per day. In memory: it resets when the server restarts and assumes one
-/// instance (like <c>IdempotencyStore</c>); the monthly budget (<c>Claude:MonthlyLimitUsd</c>) is the durable cap.
+/// Short-term abuse limits for Ask, so a script can't fire calls in a burst. Ordinary messages are limited per minute at
+/// the endpoint (rate limiter "assistant"); new recipe ideas, which use the most expensive model, also per minute here.
+/// In memory on purpose (losing a one-minute count on restart changes nothing). The durable limits are in the database:
+/// the per-person daily allowance (<c>Claude:DailyUserLimitUsd</c>, $0.50) and the monthly budget (<c>Claude:MonthlyLimitUsd</c>).
 /// </summary>
 public sealed class AiQuota(TimeProvider? time = null)
 {
@@ -15,7 +15,6 @@ public sealed class AiQuota(TimeProvider? time = null)
     /// <summary>Messages per person per minute (endpoint rate limit).</summary>
     public const int MessagesPerMinute = 20;
     public const int IdeasPerMinute = 5;
-    public const int IdeasPerDay = 30;
 
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly ConcurrentDictionary<Guid, List<DateTimeOffset>> _ideas = new();
@@ -27,8 +26,8 @@ public sealed class AiQuota(TimeProvider? time = null)
         var times = _ideas.GetOrAdd(user, _ => []);
         lock (times)
         {
-            times.RemoveAll(t => now - t >= TimeSpan.FromDays(1));
-            if (times.Count >= IdeasPerDay || times.Count(t => now - t < TimeSpan.FromMinutes(1)) >= IdeasPerMinute) return false;
+            times.RemoveAll(t => now - t >= TimeSpan.FromMinutes(1));
+            if (times.Count >= IdeasPerMinute) return false;
             times.Add(now);
             return true;
         }
