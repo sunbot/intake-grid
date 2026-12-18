@@ -234,6 +234,7 @@ licence, stays out without approval). Restaurant items are for logging and plann
 
 ## Phase 6 — UX Improvements and Bug Fixes · Medium (quick fixes earlier) · In Progress
 
+- ✅ Voice conversation mode for Ask (owner request 2026-12-17): continuous on-device listening, configurable pause before sending, "send" by voice, one message at a time, microphone off in the background; tap-to-talk keeps typed words (`docs/VOICE.md`). Merged 2026-12-18; phone check pending. Next: follow-ups that change the open review card.
 - AI usage is on master with an owner dashboard, monthly threshold and saved recipes before generation.
 - Compare the rules, Gemini Nano and opt-in cloud models on 150 synthetic messages (awaiting device checks).
   Everyday Ask routing stays unchanged until the quality, speed and cost results have been reviewed.

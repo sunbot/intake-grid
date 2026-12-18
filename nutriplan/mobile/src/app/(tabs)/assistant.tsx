@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, View, type ScrollViewInstance } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useAssistant } from '@/api/hooks';
 import type { AssistantResponse } from '@/api/types';
@@ -11,6 +11,10 @@ import { OtherResults } from '@/features/ask/OtherResults';
 import { ReviewCard } from '@/features/ask/ReviewCard';
 import { pendingLabel } from '@/features/ask/loading';
 import { today } from '@/lib/format';
+import { usePersistedState } from '@/lib/persisted';
+import { ConversationBar } from '@/features/voice/ConversationBar';
+import { DEFAULT_PAUSE_MS } from '@/features/voice/conversation';
+import { useConversation } from '@/features/voice/useConversation';
 import { useTheme } from '@/theme/ThemeProvider';
 
 type Turn = { id: number; text: string; generateIdeas?: boolean; response?: AssistantResponse; error?: string };
@@ -33,26 +37,45 @@ export default function AskScreen() {
   // Android draws edge to edge, so the window doesn't resize for the keyboard: pad by its height on both platforms.
   const headerHeight = useHeaderHeight();
 
-  const ask = async (id: number, message: string, generateIdeas?: boolean) => {
+  /** Resolves true when an answer came back, false on an error (shown on the turn). */
+  // One request at a time. A ref, not `assistant.isPending`: conversation mode sends its next message the moment an
+  // answer arrives, before the screen has re-rendered.
+  const asking = useRef(false);
+
+  const ask = async (id: number, message: string, generateIdeas?: boolean): Promise<boolean> => {
     setTurns((prev) => prev.map((x) => (x.id === id ? { id, text: message, generateIdeas } : x)));
+    let ok = true;
+    asking.current = true;
     try {
       const response = await assistant.mutateAsync({ text: message, date: today(), generateIdeas });
       setTurns((prev) => prev.map((x) => (x.id === id ? { ...x, response } : x)));
     } catch (e) {
+      ok = false;
       setTurns((prev) => prev.map((x) => (x.id === id ? { ...x, error: e instanceof Error ? e.message : String(e) } : x)));
+    } finally {
+      asking.current = false;
     }
     setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 100);
+    return ok;
   };
 
-  const send = (message: string, generateIdeas?: boolean) => {
+  const send = (message: string, generateIdeas?: boolean): Promise<boolean> => {
     const m = message.trim();
-    if (!m || assistant.isPending) return;
+    if (!m || asking.current) return Promise.resolve(false);
     const id = Date.now();
     setTurns((prev) => [...prev, { id, text: m }]);
     if (!generateIdeas) setText('');
     setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
-    ask(id, m, generateIdeas);
+    return ask(id, m, generateIdeas);
   };
+
+  // Conversation mode: keeps listening, sends each finished message here, one at a time (docs/VOICE.md).
+  const [pauseMs, setPauseMs] = usePersistedState<number>('intakegrid.voice.pauseMs', DEFAULT_PAUSE_MS);
+  const conversation = useConversation({ send: (m) => send(m), pauseMs });
+  const conversing = conversation.state.phase !== 'off';
+  // Tabs stay mounted when you switch away, so leaving Ask must turn the microphone off explicitly.
+  const { leave } = conversation;
+  useFocusEffect(useCallback(() => () => leave(), [leave]));
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: t.colors.background }} behavior="padding" keyboardVerticalOffset={Platform.OS === 'web' ? 0 : headerHeight}>
@@ -91,7 +114,15 @@ export default function AskScreen() {
         ))}
       </ScrollView>
 
-      <Composer value={text} onChange={setText} onSend={send} sending={assistant.isPending} listenToken={listenToken} />
+      {conversing ? (
+        <ConversationBar state={conversation.state} status={conversation.status} level={conversation.level}
+          pauseMs={pauseMs} onPauseMsChange={(ms) => setPauseMs(() => ms)}
+          onPause={conversation.pause} onResume={conversation.resume} onSendNow={conversation.sendNow} onEdit={conversation.edit}
+          onStop={() => { const words = conversation.close(); if (words) setText(words); }} />
+      ) : (
+        <Composer value={text} onChange={setText} onSend={send} sending={assistant.isPending} listenToken={listenToken}
+          onConversation={() => { conversation.open(text); setText(''); }} />
+      )}
     </KeyboardAvoidingView>
   );
 }

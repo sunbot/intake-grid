@@ -14,7 +14,6 @@ API 25, all with PostgreSQL; app unit 242; browser 77; typecheck and lint clean.
 | Agent | Branch | Areas / files | Since |
 |---|---|---|---|
 | Codex | feature/invite-only-registration | Accounts, People, authentication, EF migration | PR in progress |
-| Claude | `claude/nutrition-meal-planning-app-9e9qj9` | Ask date/meal references: `Assistant/DateReferences.cs`, `RuleBasedInterpreter`, `AssistantService` (Claude's date overridden), app `ReviewCard`, `lib/format` | 2026-12-16 |
 
 **Independent review of Codex's merged work** (2026-12-14, Claude; code read, suites run, nothing deployed or device-tested):
 - Sound: AI metering (`AiMeter`, table `ai_usage`: month/feature/model totals only, no account ids, prompts or results; additive migration
@@ -109,6 +108,14 @@ Google Play developer account, upload key and first manual upload to Internal te
   account deadlines implemented on `feature/invite-only-registration`. See AUTH.md for rollout and rollback.
   Owner phone check pending for Android share/copy, browser sign-in, pasted link and expired access.
 
+- 2026-12-18 — **Ask date/meal references and voice conversation mode merged to master** at the owner's request.
+  PR #109 (day words worked out by rules, also replacing Claude's date; past-day logs name the day) merged without Codex's
+  review (requested, not yet posted). Voice conversation mode (`docs/VOICE.md`: continuous on-device listening, our own pause
+  timer, one message at a time, microphone off in the background or away from Ask) plus tap-to-talk fixes. Gate on the merged
+  result: all suites passed with PostgreSQL. Test APKs 53 (dates) and 54 (voice) built. Found on the owner's Android phone: every APK so far stripped the microphone
+  permission (expo-image-picker's `microphonePermission: false` blocks `RECORD_AUDIO` for all libraries), so voice never worked
+  in the APK; fixed with a guard test. Android's speech service refusing on-device recognition is no longer reported as "Microphone
+  is off" (falls back to the platform recognizer). Needs a new APK to verify on the phone.
 - 2026-12-16 — **Plant variety & omega-3 (draft-2) merged to master** at the owner's request: PR #107 plus its code-review fixes, PR #108
   (13 findings from the first review, then Codex's review: 1 blocker, 6 should-fix, 5 nits, all addressed). The endpoint requires
   `schema=2` (older builds get 426 "Update Intake Grid"). Gate on the merged result: all suites passed with PostgreSQL. Expert nutrition
