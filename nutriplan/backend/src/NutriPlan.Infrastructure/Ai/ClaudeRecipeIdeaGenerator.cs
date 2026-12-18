@@ -20,7 +20,16 @@ public sealed class ClaudeRecipeIdeaGenerator(ClaudeJsonClient claude, IOptions<
         - Write every ingredient line as "<amount> <unit> <ingredient>[, preparation]", using grams or standard US
           measures (cup, tbsp, tsp, oz, lb) or counts for whole items ("2 large eggs"). One ingredient per line.
           Name ingredients the way a grocery database would ("chicken breast, boneless skinless", "rolled oats").
-        - Give the number of servings the recipe makes.
+        - Give the number of servings the recipe actually makes, based on the ingredient quantities and directions.
+        - For countable finished foods, default to one physical item per serving (one kimbap roll, muffin, cookie,
+          dumpling, pancake, or similar item). For foods normally divided into portions, such as pizza or bread,
+          use an explicitly stated number of slices or portions. Respect an explicitly requested serving size.
+        - State the total physical yield and what one serving means in the description and directions, and verify
+          that servings times items per serving equals the stated yield. For example, five kimbap rolls with
+          one roll per serving must return servings: 5, not 4; twelve muffins with one muffin per serving
+          must return servings: 12. For soups and other non-countable dishes, give a realistic number of portions
+          and do not invent a measured finished weight or volume.
+        - Before returning, check that the ingredient amounts, assembly instructions, yield and serving count agree.
         - Directions: short numbered steps in one string separated by newlines.
         - description: one appealing sentence.
         Respect any dietary constraints given. Vary the ideas.
