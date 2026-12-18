@@ -13,3 +13,7 @@ appsettings.Development.local.json
 !.env.example
 data/usda/
 .neon
+
+# Python bytecode (the gate runs the reference scripts)
+__pycache__/
+*.pyc

@@ -14,6 +14,7 @@ API 25, all with PostgreSQL; app unit 242; browser 77; typecheck and lint clean.
 | Agent | Branch | Areas / files | Since |
 |---|---|---|---|
 | Codex | feature/invite-only-registration | Accounts, People, authentication, EF migration | PR in progress |
+| Claude | `claude/nutrition-meal-planning-app-9e9qj9` | Ask date/meal references: `Assistant/DateReferences.cs`, `RuleBasedInterpreter`, `AssistantService` (Claude's date overridden), app `ReviewCard`, `lib/format` | 2026-12-16 |
 
 **Independent review of Codex's merged work** (2026-12-14, Claude; code read, suites run, nothing deployed or device-tested):
 - Sound: AI metering (`AiMeter`, table `ai_usage`: month/feature/model totals only, no account ids, prompts or results; additive migration
