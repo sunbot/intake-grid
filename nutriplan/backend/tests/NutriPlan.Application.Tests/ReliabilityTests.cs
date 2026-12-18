@@ -267,7 +267,7 @@ public class ReliabilityTests
     }
 
     [Fact]
-    public void New_recipe_ideas_are_limited_per_person_per_minute_and_per_day()
+    public void New_recipe_ideas_are_limited_per_person_per_minute()
     {
         var time = new StepTime();
         var quota = new AiQuota(time);
@@ -276,17 +276,35 @@ public class ReliabilityTests
         for (int i = 0; i < AiQuota.IdeasPerMinute; i++) Assert.True(quota.TryTakeIdeas(me));
         Assert.False(quota.TryTakeIdeas(me), "sixth in a minute");
         Assert.True(quota.TryTakeIdeas(you), "someone else isn't affected");
+        time.Now += TimeSpan.FromMinutes(1);
+        Assert.True(quota.TryTakeIdeas(me), "a minute later");
+    }
 
-        // A minute later the per-minute limit frees up, until 30 in a day.
-        for (int used = AiQuota.IdeasPerMinute; used < AiQuota.IdeasPerDay; used++)
+    [Fact]
+    public async Task Ask_marks_its_AI_calls_as_the_person_asking()
+    {
+        var me = Guid.NewGuid();
+        var seen = new SeesCaller();
+        await Assistant(seen, caller: new Caller(me)).HandleAsync(new AssistantRequest("2 eggs", Sat));
+        Assert.Equal(me, seen.Caller);
+        Assert.Null(AiCaller.Current);   // cleared afterwards
+    }
+
+    private sealed class Caller(Guid id) : ICurrentUser
+    {
+        public bool IsAuthenticated => true;
+        public Guid Id => id;
+    }
+
+    private sealed class SeesCaller : ILanguageInterpreter
+    {
+        public Guid? Caller;
+        public bool IsAvailable => true;
+        public Task<InterpretedRequest> InterpretAsync(string text, DateOnly today, CancellationToken ct = default)
         {
-            if (used % AiQuota.IdeasPerMinute == 0) time.Now += TimeSpan.FromMinutes(1);
-            Assert.True(quota.TryTakeIdeas(me), $"request {used + 1}");
+            Caller = AiCaller.Current;
+            return Task.FromResult(RuleBasedInterpreter.Interpret(text, today));
         }
-        time.Now += TimeSpan.FromMinutes(5);
-        Assert.False(quota.TryTakeIdeas(me), "31st in a day");
-        time.Now += TimeSpan.FromDays(1);
-        Assert.True(quota.TryTakeIdeas(me), "a day later");
     }
 
     private sealed class ThrowingInterpreter : ILanguageInterpreter
@@ -721,12 +739,12 @@ public class ReliabilityTests
         public Task<string> GetHtmlAsync(Uri url, CancellationToken ct = default) => throw new NotSupportedException();
     }
 
-    private AssistantService Assistant(ILanguageInterpreter? lm, IRecipeIdeaGenerator? ideas = null)
+    private AssistantService Assistant(ILanguageInterpreter? lm, IRecipeIdeaGenerator? ideas = null, ICurrentUser? caller = null)
     {
         var foods = Foods();
         return new AssistantService(lm ?? new Unavailable(), ideas ?? new NoIdeas(), foods, new Recipes.RecipeService(_store, _store, foods, new NoWeb(), _store),
             new Pantry.PantryService(_store, _store, _store, _store), new GapFillService(_store, _store, _store, _store, _store, _store, foods),
-            Diary(), _store, Microsoft.Extensions.Logging.Abstractions.NullLogger<AssistantService>.Instance);
+            Diary(), _store, Microsoft.Extensions.Logging.Abstractions.NullLogger<AssistantService>.Instance, caller);
     }
 
     private sealed class Unavailable : ILanguageInterpreter

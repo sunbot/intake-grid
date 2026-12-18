@@ -65,7 +65,7 @@ public sealed class ClaudeJsonClient(IOptions<ClaudeOptions> options, AiMeter me
         }
 
         var month = AiMeter.MonthUtc();
-        await meter.CheckAsync(month, model, ct);
+        await meter.CheckAsync(month, feature, model, ct);
         var timer = System.Diagnostics.Stopwatch.StartNew();
         long? input = null, output = null;
         var success = false;

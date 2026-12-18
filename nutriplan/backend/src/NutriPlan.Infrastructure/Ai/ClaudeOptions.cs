@@ -26,5 +26,11 @@ public sealed class ClaudeOptions
     /// <summary>Optional shared monthly spending threshold in USD. Zero disables paid calls.</summary>
     public decimal? MonthlyLimitUsd { get; set; }
 
+    /// <summary>
+    /// Per-person daily allowance in USD (estimated, UTC days), so one account can't run up the bill. Over it, Ask uses the
+    /// built-in rules and makes no new recipe ideas until the next UTC day. Owner tools (the benchmark) aren't counted.
+    /// </summary>
+    public decimal? DailyUserLimitUsd { get; set; } = 0.50m;
+
     public bool IsConfigured => !string.IsNullOrWhiteSpace(ApiKey);
 }

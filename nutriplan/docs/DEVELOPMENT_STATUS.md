@@ -25,8 +25,10 @@ API 25, all with PostgreSQL; app unit 242; browser 77; typecheck and lint clean.
   recipe ideas by default and only on request, saved recipes first, no second call for the button). The Gemini Nano on-device model
   is a benchmark screen only; Ask still uses Claude or the built-in rules. Rules matched 113 of 150 synthetic messages.
   Owner decision needed: which model Ask should use (Haiku is about 40x cheaper per the code's own comment, accuracy unmeasured) and a monthly cap.
-- The monthly cap is off unless `Claude__MonthlyLimitUsd` is set (when set, an unknown model counts as paused). Usage is shared across
-  accounts and not attributed per user. Per-person abuse limits exist (1,000-character messages, 20 Ask messages a minute, new ideas 5 a minute / 30 a day; `AiQuota`, in memory). Check Render's environment for `Claude__InterpreterModel` and `Claude__MonthlyLimitUsd`.
+- The monthly cap is off unless `Claude__MonthlyLimitUsd` is set (when set, an unknown model counts as paused). Since 2026-12-18
+  spend is also stored per person per day (`ai_usage_daily`, 90 days, user ids but no prompts) with a $0.50 daily allowance per
+  person (`Claude__DailyUserLimitUsd`); past it Ask uses the rules. Per-minute limits stay in memory (1,000-character messages,
+  20 Ask messages a minute, new ideas 5 a minute; `AiQuota`). Check Render's environment for `Claude__InterpreterModel` and `Claude__MonthlyLimitUsd`.
 - The price table in `AiMeter.Estimate` (rates per million tokens, output priced at 5x input for every model) is hard-coded and was not
   checked against Anthropic's price list; treat dollar figures as estimates until it is.
 - `NutriPlan.Api.csproj` pins the .NET runtime floor to 10.0.16 (CVE fix). That is deliberate and CI/Render pass, but a machine with an

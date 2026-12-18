@@ -144,9 +144,17 @@ hard limit. The rules parser and saved recipes remain available. Changing this s
 
 **Abuse limits on Ask** (`AiQuota`, 2026-12-18): a message over 1,000 characters is refused before any AI call (the app's
 text box stops at 1,000); each person may send 20 Ask messages a minute (rate limiter `assistant`, HTTP 429 "Too many
-requests…"); new recipe ideas (the most expensive model) are limited to 5 a minute and 30 a day per person, after which Ask
-says no ideas were made and why. Counts are in memory (they reset on restart; one server instance assumed). These limit
-how fast one account can spend; the monthly threshold above is still what caps the total.
+requests…"); new recipe ideas (the most expensive model) are limited to 5 a minute per person, after which Ask says no ideas were made
+and why. These per-minute counts are in memory (they reset on restart; one server instance assumed).
+
+**Daily allowance per person** (2026-12-18): each person's estimated AI spend is stored per UTC day and feature in
+`ai_usage_daily` (day, user id, feature, calls, estimated USD; no prompts or results; rows older than 90 days are deleted).
+Once a person reaches `Claude__DailyUserLimitUsd` (default `0.50`; set it empty to turn it off) their Ask messages use the
+built-in rules and no new recipe ideas are made until the next UTC day, with a note saying so. The owner's benchmark isn't
+capped. Settings → AI usage shows each person's month total and today's spend. The check happens before a call, so one call
+can take a person slightly past the allowance. The monthly threshold above still caps the total across everyone.
+Migration `20261218200000_AiUsageDaily` only adds the table (rollback: `dotnet ef database update 20261217233220_InvitationCodes`, the
+previous migration drops it, losing only the per-person history).
 
 ## Updating
 
