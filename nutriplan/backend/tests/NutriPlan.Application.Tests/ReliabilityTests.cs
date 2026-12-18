@@ -456,7 +456,7 @@ public class ReliabilityTests
         var r = await Assistant(null).HandleAsync(new AssistantRequest("teriyaki rice bowl recipes", Sat));
         Assert.Equal("FindRecipes", r.Intent);
         Assert.Equal(["Chicken thighs", "Fried rice"], r.SavedRecipes.Select(s => s.Name).Order());
-        Assert.StartsWith("None of your recipes has all of that. 2 have \"teriyaki\" or \"rice\" in the name or tags", r.Reply);
+        Assert.StartsWith("No exact matches. I found 2 similar recipes (with \"teriyaki\" or \"rice\" in the name or tags)", r.Reply);
     }
 
     private Domain.Recipes.Recipe SavedRecipe(string name, double kcalPerServing)

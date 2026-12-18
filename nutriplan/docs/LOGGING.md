@@ -247,16 +247,37 @@ the day.
 ## Follow-ups add to the open card
 
 "Half an ounce of fish", then "and an apple": the apple goes into the review card that's still open instead of a second
-card, marked "Just added" (a word, not just colour), and the follow-up shows "Added to the list above". It joins only when
-it is the same kind of request (log, or plan for a plan) for the same day, names no other meal, and found only foods
+card, marked "Just added" (a word, not just colour), and the follow-up's reply is short: "Added an apple. That's 119
+calories so far." ("so far" because nothing is logged yet; "at least" while a food has no amount or match). It joins only
+when it is the same kind of request (log, or plan for a plan) for the same day, names no other meal, and found only foods
 (`canJoin` in `features/ask/draft.ts`; a log is `LogFood` or `FindFood`). Anything else gets its own answer: "toast for
 lunch" when the card is on breakfast, another day, a recipe search, a change to a logged entry. Once a card is logged, the
-next foods start a new one. Changing a food already on the card by asking ("make the fish 1 oz") isn't done yet: tap the
-row instead.
+next foods start a new one.
 
-The meal is one line at the top of the card ("Snacks ▾ · from the time of day"); tapping it opens the choices. Naming a
-meal ("for lunch") still sets it. Each answer has one "Understood by… · nutrition from USDA" line; a follow-up added to an
+**Corrections to the open card** are worked out on the phone with fixed rules (`features/ask/followUp.ts`, unit-tested;
+no AI, no server call): "actually, make that one ounce" / "make it two" / "change the fish to 2 oz" (amount, only in a
+measure the food really has: `sayAmount` in `draft.ts` returns nothing rather than guess, and the reply says to tap the
+row), "remove the apple" / "no toast" (remove), "that was for lunch" (meal), "make that yesterday" (day; plans can't move
+into the past). "That"/"it" means the food added last. A correction naming nothing on the card goes to Ask as usual (it may
+be about a logged entry). Nothing is logged until you tap Log.
+
+**The card**: a compact "Today · Snacks ▾" at the top opens the Meal and day sheet (Breakfast/Lunch/Dinner/Snacks;
+Yesterday/Today or Today/Tomorrow for plans; Pick a date with day steps; Done). Why the meal was picked ("Suggested from
+the time of day") is said in the sheet only. Rows: checkbox, a readable name ("Fish (unspecified)" for USDA's "Fish, NFS";
+the stored name and the edit sheet keep USDA's), the amount and its grams, calories on the right; tap to edit. At the
+bottom: the meal's total in large type marked "not logged yet", Protein/Carbs/Fat with words, then "+ Add food" and "Log N
+foods" (they wrap on narrow screens or large text). The one-key guard against logging twice is unchanged.
+
+**One footer per answer**: "Nutrition from USDA ⓘ" names only the sources actually in the answer (`features/ask/sources.ts`:
+USDA, your own foods, Open Food Facts, your recipes), with "· Claude unavailable" when the built-in rules stood in. ⓘ opens
+"About this answer": the sources, who understood the words (Claude or the built-in rules; Claude never supplies numbers),
+and the limits (assumed amounts, unknown nutrients aren't counted as zero, totals are a preview). A follow-up added to an
 earlier card doesn't repeat it.
+
+Recipe search: "Your recipes" is one list (bookmark, name, kcal per serving, chevron); a new idea is its own card marked
+"AI recipe idea · not saved" with kcal per serving, P/C/F, and how many ingredients matched or need review (an unmatched
+line is never counted as checked). With no full match the reply says so plainly: "No exact matches. I found 2 similar
+recipes (with "teriyaki" or "rice" in the name or tags) and made 2 new ideas for you."
 
 ## Needs checking on a physical Android phone (not verifiable in CI)
 

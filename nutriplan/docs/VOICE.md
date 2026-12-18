@@ -24,12 +24,14 @@ free, no paid audio API, on-device where the phone has the language installed. A
   words back and waits for a tap (no retry loop). Pausing, going offline, a permission problem and Stop all keep the
   words (Stop hands them to the normal text box).
 - **Microphone off** when you leave Ask, when the app goes to the background (it stays off until you tap Resume), after
-  2 minutes of quiet, and after 5 failed restarts in a row ("The microphone keeps stopping"). Coming back to Ask listens
-  again by itself (with your words kept), but only when leaving Ask was what paused it (the `return` action); a pause
-  you chose, or one from the app going to the background, stays until you tap Resume.
-- **The bar** (2026-12-18, from the owner's "this feels clunky" screenshots): one slim row at the bottom with the status
-  icon, the status and your words (tap to edit), Send when there's something to send, and ⋯ for Pause/Resume, End
-  conversation and the pause length. While paused, the status icon is the Resume button.
+  2 minutes of quiet, and after 5 failed restarts in a row ("The microphone keeps stopping"). It never turns back on by
+  itself: coming back to Ask shows it paused, with your words and the open card kept, until you tap Resume (owner's
+  privacy rule, 2026-12-18; build 60 briefly resumed on return).
+- **The bar** (2026-12-18, refined from the owner's mockup): one slim ~56 dp row at the bottom with a mint mic icon, the
+  status and your words (tap to edit) with a small live waveform while listening, a one-tap **Pause** (Resume while
+  paused), Send when there's something to send, and ⋯ for the Voice sheet: mic status, Pause/Resume, **Meal and day** of
+  the open card (opens the card's own sheet), **End voice conversation** (back to typing; the card is kept, unsent words
+  go to the text box), the pause length, and Done.
 - **States** (icon + words, never colour alone): Listening, take your time · Still listening · sends in N s ·
   Working on it… · Your turn · Paused, your words are kept · Offline, your words are kept · Microphone is off · The phone’s speech service is blocked ·
   Voice input isn't available here. Live announcements are off while listening, so a screen reader's voice isn't

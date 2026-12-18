@@ -169,10 +169,11 @@ public sealed class AssistantService(
                 {
                     (0, 0) when !ideaGenerator.IsAvailable => "No saved recipes match. Add a Claude API key to get new recipe ideas, or import from Paprika / a link.",
                     (0, 0) => "I couldn't find recipes for that.",
+                    // Short and only what the results show: "similar" is said with what they share, ideas are "new" (not saved).
                     (> 0, _) when partialWords.Count > 0 =>
-                        $"None of your recipes has all of that. {saved.Count} {(saved.Count == 1 ? "has" : "have")} {string.Join(" or ", partialWords.Select(w => $"\"{w}\""))} in the name or tags"
-                        + (ideas.Count > 0 ? $", and {ideas.Count} new ideas (nutrition calculated from USDA data)." : "."),
-                    _ => $"{(saved.Count > 0 ? $"{saved.Count} from your recipes" : "")}{(saved.Count > 0 && ideas.Count > 0 ? " and " : "")}{(ideas.Count > 0 ? $"{ideas.Count} new ideas (nutrition calculated from USDA data)" : "")}.",
+                        $"No exact matches. I found {Count(saved.Count, "similar recipe", "similar recipes")} (with {string.Join(" or ", partialWords.Select(w => $"\"{w}\""))} in the name or tags)"
+                        + (ideas.Count > 0 ? $" and made {Count(ideas.Count, "new idea", "new ideas")} for you." : "."),
+                    _ => $"Found {(saved.Count > 0 ? Count(saved.Count, "of your recipes", "of your recipes") : "")}{(saved.Count > 0 && ideas.Count > 0 ? " and " : "")}{(ideas.Count > 0 ? Count(ideas.Count, "new idea", "new ideas") : "")}.",
                 };
                 return Response(interpreted, reply, info, meal, date, saved: saved, ideas: ideas)
                     with { CanGenerateIdeas = ideaGenerator.IsAvailable && ideas.Count == 0 };
@@ -244,6 +245,9 @@ public sealed class AssistantService(
         System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
 
     /// <summary>" I couldn't find “x” or “y”." for foods with no match, so a list of foods never hides one that needs a look.</summary>
+    /// <summary>"1 new idea", "2 new ideas".</summary>
+    private static string Count(int n, string one, string many) => $"{n} {(n == 1 ? one : many)}";
+
     private static string UnmatchedNote(IReadOnlyList<FoodMatchGroupDto> groups)
     {
         var none = groups.Where(g => g.Matches.Count == 0 && g.Recipe is null).Select(g => $"\u201c{g.FoodQuery}\u201d").ToList();

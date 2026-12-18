@@ -3,8 +3,9 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { AssistantResponse, FoodMatch, FoodMatchGroup, RecipeSummary } from '../../api/types';
-import { addFood, amountOptions, appendGroups, canJoin, blockers, chooseRecipe, commitLabel, draftFrom, isRecipe, recipesToLog, setRecipeServings, needsLook, otherPreparationIndex, preview, replaceItem, selectMatch, setAmount, setIncluded, toRequest, totals, withPickedFood } from './draft.ts';
+import type { AssistantResponse, FoodMatch, FoodMatchGroup, Measure, RecipeSummary } from '../../api/types';
+import { matchMeasure } from '../quantity/quantity.ts';
+import { addFood, amountOptions, appendGroups, canJoin, blockers, chooseRecipe, commitLabel, draftFrom, isRecipe, recipesToLog, sayAmount, setRecipeServings, needsLook, otherPreparationIndex, preview, replaceItem, selectMatch, setAmount, setIncluded, toRequest, totals, withPickedFood } from './draft.ts';
 
 const per100 = (calories: number, protein = 0, carbs = 0, fat = 0) => ({ calories, protein, carbs, fat, fiber: 0, nutrients: {} });
 
@@ -260,9 +261,10 @@ test('the main button says what to do when something blocks it, and only promise
   const two = draftFrom([unmatched('donut'), unmatched('mystery')]);
   assert.equal(commitLabel(two, false), 'Fix 2 foods to log');
   const ok = draftFrom([eggs]);
-  assert.equal(commitLabel(ok, false), 'Log 1 selected');
-  assert.equal(commitLabel(ok, true), 'Plan 1 selected');
-  assert.equal(commitLabel([setIncluded(none[0], false)], false), 'Log 0 selected');
+  assert.equal(commitLabel(ok, false), 'Log 1 food');
+  assert.equal(commitLabel(ok, true), 'Plan 1 food');
+  assert.equal(commitLabel(draftFrom([eggs, toast]), false), 'Log 2 foods');
+  assert.equal(commitLabel([setIncluded(none[0], false)], false), 'Log 0 foods');
 });
 
 test('a follow-up adds to the open review only when it is the same kind of request for the same day and meal', () => {
@@ -291,4 +293,29 @@ test('appended foods are marked just added, and only the latest ones', () => {
   items = appendGroups(items, [eggs], 't2:');
   assert.deepEqual(items.map((i) => !!i.added), [false, false, true]);
   assert.equal(new Set(items.map((i) => i.key)).size, 3, 'keys stay unique');
+});
+
+test('a spoken amount uses a measure the food really has, and never guesses one', () => {
+  const g: Measure = { unit: 'g', label: 'g', plural: 'g', base: 1, kind: 'Mass', countable: false };
+  const oz: Measure = { unit: 'oz', label: 'oz', plural: 'oz', base: 28.35, kind: 'Mass', countable: false };
+  const fillet: Measure = { unit: 'fillet', label: 'fillet', plural: 'fillets', base: 150, kind: 'Count', countable: true };
+  const fishMatch = match('fish', 'Fish, NFS', per100(200, 20, 0, 12), { grams: 14.17, method: 'Given', explanation: '0.5 oz', status: 'Given' });
+  const fish: FoodMatchGroup = { text: 'half an ounce of fish', amount: 0.5, unit: 'oz', foodQuery: 'fish', matches: [{ ...fishMatch, food: { ...fishMatch.food, measures: [g, oz, fillet] } }] };
+  const [item] = draftFrom([fish]);
+
+  const one = sayAmount(item, 1, 'ounce', matchMeasure)!;
+  assert.equal(one.grams, 28.35);
+  assert.equal(one.amountLabel, '1 oz');
+  assert.deepEqual(one.amount, { count: 1, unit: 'oz' });
+  assert.equal(preview(one)!.calories, 56.7, 'calories follow the new weight');
+
+  assert.equal(sayAmount(item, 2, 'fillets', matchMeasure)!.grams, 300);
+  assert.equal(sayAmount(item, 2, null, matchMeasure)!.amountLabel, '2 oz', '"make it two" keeps the measure you said');
+  assert.equal(sayAmount(item, 1, 'cup', matchMeasure), null, 'no cup measure for this fish: nothing is guessed');
+  assert.equal(sayAmount(item, 0, 'oz', matchMeasure), null);
+  assert.equal(sayAmount(draftFrom([nothing])[0], 1, 'oz', matchMeasure), null);
+
+  const [stew] = draftFrom([chili]);
+  assert.equal(sayAmount(stew, 2, null, matchMeasure)!.recipe!.servings, 2, 'recipes are counted in servings');
+  assert.equal(sayAmount(stew, 2, 'cups', matchMeasure), null);
 });

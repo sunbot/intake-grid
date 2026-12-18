@@ -23,3 +23,19 @@ test('About shows the web build without an Android build number', async () => {
   assert.ok(box && box.height >= 48, `copy button is ${box?.height}px tall`);
   await ctx.close();
 });
+
+test('Settings offers the Android app download, so nobody has to send the APK around', async () => {
+  const ctx = await phone(b);
+  const p = await ctx.newPage();
+  await mockApi(p, {});
+  // Don't fetch the real APK: record where the download goes.
+  await ctx.route('https://github.com/**', (route) => route.fulfill({ status: 200, body: 'apk' }));
+  await p.goto(server.url + '/settings');
+  const row = p.getByRole('button', { name: /^Get the Android app/ });
+  await row.waitFor({ timeout: 10000 });
+  const box = await row.boundingBox();
+  assert.ok(box && box.height >= 48, `row is ${box?.height}px tall`);
+  const [opened] = await Promise.all([ctx.waitForEvent('page'), row.click()]);
+  assert.equal(opened.url(), 'https://github.com/sunbot/intake-grid/releases/download/android-latest/IntakeGrid.apk');
+  await ctx.close();
+});

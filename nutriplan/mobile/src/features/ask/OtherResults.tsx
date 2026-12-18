@@ -4,7 +4,8 @@ import { router } from 'expo-router';
 import { usePlanMutations, useRecipeMutations } from '@/api/hooks';
 import type { AssistantResponse, RecipeIdea, RecipeSummary } from '@/api/types';
 import { AppCard, AppText, PrimaryButton, SecondaryButton } from '@/components/ds';
-import { CalendarClock, Check, Sparkles } from '@/components/ds/icons';
+import { Bookmark, CalendarClock, Check, ChevronRight, CircleAlert, CircleCheck, Sparkles } from '@/components/ds/icons';
+import { MacroSummary } from './MacroSummary';
 import { dayLabel, mealForNow, today, type Meal } from '@/lib/format';
 import { matchNote } from '@/features/foods/foodRows';
 import { friendlyFoodName } from '@/lib/foodName';
@@ -25,7 +26,8 @@ export function OtherResults({ r }: { r: AssistantResponse }) {
   const meal = (r.meal as Meal | null) ?? (planning ? 'Dinner' : mealForNow());
   return (
     <View style={{ gap: t.space.sm }}>
-      {r.savedRecipes.map((s) => <SavedRecipe key={s.id} recipe={s} planning={planning} date={r.date} meal={meal} />)}
+      {planning ? r.savedRecipes.map((s) => <SavedRecipe key={s.id} recipe={s} planning={planning} date={r.date} meal={meal} />)
+        : r.savedRecipes.length ? <YourRecipes recipes={r.savedRecipes} /> : null}
       {r.recipeIdeas.map((idea, i) => <IdeaCard key={i} idea={idea} />)}
       {r.cookable.map((c) => (
         <Pressable key={c.recipe.id} onPress={() => router.push({ pathname: '/recipe/[id]', params: { id: c.recipe.id } })} accessibilityRole="button">
@@ -41,6 +43,32 @@ export function OtherResults({ r }: { r: AssistantResponse }) {
         <SecondaryButton label={r.gaps.suggestions.length > 0 ? `See ${r.gaps.suggestions.length} ${r.gaps.suggestions.length === 1 ? 'idea' : 'ideas'} for ${r.date === today() ? "today's" : 'the'} gaps` : 'Open Fill the gaps'} icon={Sparkles}
           onPress={() => router.push({ pathname: '/gaps', params: { date: r.date } })} fullWidth />
       ) : null}
+    </View>
+  );
+}
+
+/** Your saved recipes as one compact list: bookmark, name, calories per serving, chevron. Tap one to open it. */
+function YourRecipes({ recipes }: { recipes: RecipeSummary[] }) {
+  const t = useTheme();
+  return (
+    <View style={{ gap: t.space.xs }}>
+      <AppText variant="label" tone="secondary" accessibilityRole="header">Your recipes</AppText>
+      <AppCard padded={false}>
+        {recipes.map((recipe, i) => (
+          <Pressable key={recipe.id} onPress={() => router.push({ pathname: '/recipe/[id]', params: { id: recipe.id } })} accessibilityRole="button"
+            accessibilityLabel={`Your recipe ${recipe.name}, ${r0(recipe.perServing.calories)} calories per serving${matchNote(recipe) ? `, ${matchNote(recipe)}` : ''}`}
+            style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: t.space.md, minHeight: 56, paddingVertical: t.space.sm, paddingHorizontal: t.space.lg },
+              i > 0 && { borderTopWidth: 1, borderTopColor: t.colors.border }, pressed && { backgroundColor: t.colors.surfaceMuted }]}>
+            <Bookmark size={20} strokeWidth={2} color={t.colors.textSecondary} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <AppText variant="body" numberOfLines={2}>{recipe.name}</AppText>
+              <AppText variant="secondary" tone="secondary" numeric>{r0(recipe.perServing.calories)} kcal per serving</AppText>
+              {matchNote(recipe) ? <AppText variant="caption" tone="secondary" numberOfLines={2}>{matchNote(recipe)}</AppText> : null}
+            </View>
+            <ChevronRight size={18} strokeWidth={1.8} color={t.colors.textMuted} />
+          </Pressable>
+        ))}
+      </AppCard>
     </View>
   );
 }
@@ -87,13 +115,25 @@ function IdeaCard({ idea }: { idea: RecipeIdea }) {
       router.push({ pathname: '/recipe/[id]', params: toReview ? { id: saved.summary.id, review: '1' } : { id: saved.summary.id } });
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   };
+  const pct = Math.round(idea.coverage * 100);
+  // Verification is stated from the matched lines only: an unmatched line is never counted as checked.
+  const verified = toReview ? { icon: CircleAlert, color: t.colors.warning, text: `${toReview} ${toReview === 1 ? 'ingredient needs' : 'ingredients need'} review` }
+    : idea.coverage < 1 ? { icon: CircleAlert, color: t.colors.warning, text: `${pct}% of ingredients matched to USDA foods` }
+    : { icon: CircleCheck, color: t.colors.success, text: 'All ingredients matched to USDA foods' };
   return (
-    <AppCard style={{ gap: t.space.xs }}>
-      <AppText variant="overline" tone="muted">RECIPE IDEA</AppText>
+    <AppCard style={{ gap: t.space.xs, borderWidth: 1, borderColor: t.colors.primary }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <Sparkles size={16} strokeWidth={2} color={t.colors.primary} />
+        <AppText variant="label" tone="primary">AI recipe idea · not saved</AppText>
+      </View>
       <AppText variant="cardTitle">{idea.name}</AppText>
       {idea.description ? <AppText variant="secondary" tone="secondary">{idea.description}</AppText> : null}
-      <AppText variant="secondary" numeric>{macros(idea.perServing)}</AppText>
-      <AppText variant="caption" tone="muted">per serving · {idea.servings} servings · {Math.round(idea.coverage * 100)}% of ingredients matched (USDA data)</AppText>
+      <AppText variant="bodyStrong" numeric>{r0(idea.perServing.calories)} kcal <AppText variant="secondary" tone="secondary">per serving · {idea.servings} servings</AppText></AppText>
+      <MacroSummary protein={idea.perServing.protein} carbs={idea.perServing.carbs} fat={idea.perServing.fat} />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <verified.icon size={16} strokeWidth={2} color={verified.color} />
+        <AppText variant="secondary" tone="secondary" style={{ flex: 1 }}>{verified.text}</AppText>
+      </View>
       {open ? (
         <View style={{ gap: 2, marginTop: t.space.xs }}>
           {lines.length ? lines.map((l) => {

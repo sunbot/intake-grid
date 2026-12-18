@@ -41,7 +41,7 @@ async function openConversation(p, pause = '2 s') {
   await p.getByRole('button', { name: 'Conversation: keep listening while I talk' }).click();
   await p.getByText('Listening, take your time').waitFor({ timeout: 15000 });
   if (pause) {
-    await p.getByRole('button', { name: 'Conversation options' }).click();
+    await p.getByRole('button', { name: 'Voice options' }).click();
     await p.getByRole('button', { name: pause, exact: true }).click();
     await p.keyboard.press('Escape');
   }
@@ -140,8 +140,8 @@ test('a failed send puts the words back; going to the background turns the micro
   const before = (await speech(p)).starts;
   assert.equal((await speech(p)).starts, before, 'it does not start again by itself');
 
-  await p.getByRole('button', { name: 'Conversation options' }).click();
-  await p.getByRole('button', { name: /End conversation/ }).click();
+  await p.getByRole('button', { name: 'Voice options' }).click();
+  await p.getByRole('button', { name: /End voice conversation/ }).click();
   const box = p.getByRole('textbox', { name: 'Describe what you ate or ask a question' });
   await box.waitFor();
   assert.equal(await box.inputValue(), 'salmon and rice', 'unsent words go back to the text box');
@@ -175,22 +175,27 @@ test('switching to another tab turns the microphone off', async () => {
   await p.getByRole('tab', { name: /Today/ }).first().click();
   await p.waitForFunction(() => window.__speech.stops >= 1, null, { timeout: 5000 });
   const stopped = await speech(p);
-  // Coming back listens again (the slim bar's promise), with your words kept.
+  // Coming back never turns the microphone on by itself (privacy): it waits, words kept, for Resume.
   await p.getByRole('tab', { name: /Ask/ }).first().click();
-  await p.waitForFunction((n) => window.__speech.starts > n, stopped.starts, { timeout: 5000 });
+  await p.getByText('Paused when you left Ask.').waitFor();
   await p.getByRole('button', { name: /Your words: an apple/ }).waitFor();
+  await p.waitForTimeout(500);
+  assert.equal((await speech(p)).starts, stopped.starts, 'not restarted by coming back');
   await ctx.close();
 });
 
-test('pause and resume from the slim bar: the ⋯ menu pauses, the mic icon resumes', async () => {
+test('pause is one tap on the slim bar; resume is one tap; the voice sheet shows the mic status', async () => {
   const ctx = await phone(b);
   const p = await ctx.newPage();
   await fakeSpeech(p);
   await mockApi(p, {});
   await openConversation(p, null);
-  await p.getByRole('button', { name: 'Conversation options' }).click();
-  await p.getByRole('button', { name: /Pause listening/ }).click();
+  await p.getByRole('button', { name: 'Pause listening', exact: true }).click();
   await p.getByText('Paused', { exact: true }).waitFor();
+  await p.getByRole('button', { name: 'Voice options' }).click();
+  await p.getByText('Mic paused', { exact: true }).waitFor();
+  await p.getByRole('button', { name: /End voice conversation/ }).waitFor();
+  await p.getByRole('button', { name: 'Done' }).click();
   const before = (await speech(p)).starts;
   await p.getByRole('button', { name: 'Resume listening', exact: true }).click();
   await p.waitForFunction((n) => window.__speech.starts > n, before, { timeout: 5000 });

@@ -5,7 +5,7 @@
  * Nutrition shown here is a preview: the per-100 g values USDA provides × the chosen grams. The server works out the
  * saved numbers itself from the food id and grams when you log, so the preview never becomes the source of truth.
  */
-import type { AssistantResponse, Food, FoodAmount, FoodMatch, FoodMatchGroup, Portion, QuantityStatus, RecipeAmount, RecipeSummary } from '@/api/types';
+import type { AssistantResponse, Food, FoodAmount, FoodMatch, FoodMatchGroup, Measure, Portion, QuantityStatus, RecipeAmount, RecipeSummary } from '@/api/types';
 
 export type DraftStatus = QuantityStatus | 'Edited';
 
@@ -186,7 +186,34 @@ export function commitLabel(items: DraftItem[], planning: boolean): string {
   if (blocked.length === 1) return `Choose ${!selectedMatch(blocked[0]) ? 'a food' : 'an amount'} to ${verb}`;
   if (blocked.length > 1) return `Fix ${blocked.length} foods to ${verb}`;
   const n = active(items).length;
-  return `${planning ? 'Plan' : 'Log'} ${n} selected`;
+  return `${planning ? 'Plan' : 'Log'} ${n} ${n === 1 ? 'food' : 'foods'}`;
+}
+
+/**
+ * A spoken amount correction ("make that one ounce", "make it two") applied to one row, in a measure the server says the
+ * food has. `unit` null, or a word naming the food ("two apples"), keeps the row's current measure. Returns null when the
+ * food has no such measure, so nothing is guessed. `find` is `matchMeasure` (passed in to keep this module import-free).
+ */
+export function sayAmount(item: DraftItem, amount: number, unit: string | null,
+  find: (measures: Measure[], unit: string | null | undefined) => Measure | undefined): DraftItem | null {
+  if (!(amount > 0)) return null;
+  if (isRecipe(item)) return !unit || /^servings?$/.test(unit) ? setRecipeServings(item, amount) : null;
+  const m = selectedMatch(item);
+  if (!m) return null;
+  const measures = m.food.measures ?? [];
+  const unitWords = (unit ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+  const namesFood = unitWords.length > 0 && unitWords.every((w) => {
+    const stem = w.replace(/(es|s)$/, '');
+    return `${m.food.name} ${item.group.foodQuery}`.toLowerCase().includes(stem);
+  });
+  const said = unit && !namesFood ? find(measures, unit) ?? find(measures, unit.replace(/s$/, '')) : undefined;
+  if (unit && !namesFood && !said) return null;
+  const current = said
+    ?? (item.amount ? find(measures, item.amount.unit) : undefined)
+    ?? find(measures, (item.amountLabel ?? '').replace(/^[\d.,/ ]+\s*/, ''))
+    ?? (namesFood || !unit ? measures.find((x) => x.kind === 'Count') : undefined);
+  if (!current) return null;
+  return setAmount(item, amount, { label: Math.abs(amount - 1) < 1e-9 ? current.label : current.plural, grams: current.base, unit: current.unit });
 }
 
 /**
