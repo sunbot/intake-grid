@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Text } from 'react-native';
+import { Linking, Platform, ScrollView, StyleSheet, Text } from 'react-native';
 import { router } from 'expo-router';
 import Constants from 'expo-constants';
 import * as Clipboard from 'expo-clipboard';
@@ -11,7 +11,8 @@ import { Button, Card, Field } from '@/components/ui';
 import { loadSettings, saveSettings } from '@/lib/settings';
 import { colors, font, spacing } from '@/lib/theme';
 import { ListGroup, ListRow, SecondaryButton, useSnackbar } from '@/components/ds';
-import { Copy, LogOut, Users } from '@/components/ds/icons';
+import { Copy, Download, LogOut, Users } from '@/components/ds/icons';
+import { ANDROID_APK_URL } from '@/features/about/androidApp';
 import { AiUsageCard } from '@/features/ask/AiUsageCard';
 import { startupTiming } from '@/features/today/startup';
 import { clearPreview } from '@/features/today/previewStore';
@@ -68,6 +69,7 @@ export default function SettingsScreen() {
         <Field label="Server URL" value={apiUrl} onChangeText={setApiUrl} autoCapitalize="none" keyboardType="url" placeholder="http://192.168.1.20:5154" />
         <Button title="Save & test" onPress={save} loading={testing} />
       </Card>
+      <AndroidApp />
       <About />
       <SecondaryButton label="AI benchmark" onPress={() => router.push('/ai-benchmark')} />
       <Text style={font.small}>
@@ -88,6 +90,24 @@ function PeopleLink() {
   return (
     <ListGroup>
       <ListRow icon={Users} title="People & access" hint={hint} onPress={() => router.push('/people')} />
+    </ListGroup>
+  );
+}
+
+/**
+ * Download the Android app (or the newest version of it) straight from the app, so nobody has to send the APK around.
+ * Android only allows it after you let your browser install apps; the hint says so.
+ */
+function AndroidApp() {
+  const snackbar = useSnackbar();
+  const android = Platform.OS === 'android';
+  const open = () => Linking.openURL(ANDROID_APK_URL).catch((e) => snackbar({ message: `Couldn't open the download: ${e instanceof Error ? e.message : String(e)}` }));
+  return (
+    <ListGroup>
+      <ListRow icon={Download} title={android ? 'Update the Android app' : 'Get the Android app'}
+        hint={android ? 'Downloads the newest version. Open it to install over this one; your data stays.'
+          : 'Downloads IntakeGrid.apk for Android phones. Open it on the phone and allow installing from your browser when asked.'}
+        onPress={() => void open()} />
     </ListGroup>
   );
 }

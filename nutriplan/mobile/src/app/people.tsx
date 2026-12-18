@@ -231,6 +231,7 @@ function CreateInvitationSheet({ visible, onClose, invitations, onCreated, onErr
       {issued ? (
         <View style={{ gap: t.space.md }}>
           <AppText variant="secondary" tone="secondary">Send this link privately. The first person to use it gets access; it works once. It’s shown only now.</AppText>
+          <AppText variant="secondary" tone="secondary">The link opens the app in a browser. On an Android phone they can then install the app from Settings → Get the Android app.</AppText>
           <Pressable accessibilityLabel="Invitation code">
             <AppText selectable variant="body" style={{ padding: t.space.md, borderRadius: t.radii.button, backgroundColor: t.colors.surfaceMuted }}>{issued.code}</AppText>
           </Pressable>

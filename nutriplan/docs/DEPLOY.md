@@ -199,6 +199,10 @@ to the CI run that built it. `android-latest` holds the newest build from master
 available. When specifying a custom tag, use a new tag each time. Each run also keeps its APK as the
 `IntakeGrid-apk` artifact under Actions → the run → Artifacts for the GitHub retention period.
 
+**In the app:** Settings → "Get the Android app" ("Update the Android app" on Android) opens the `android-latest` APK
+(`mobile/src/features/about/androidApp.ts`), so invited people can install it themselves after signing in on the web; the
+invitation sheet says so. It is the same debug-signed build, so Android asks to allow installs from the browser.
+
 Will it install as an update? Android installs an APK over the app only if its build number is **equal or higher** and it
 was signed with the same key; otherwise it refuses ("App not installed"), and the only way round is uninstalling, which
 deletes the app's local settings (your diary lives on the server and is not affected). The build number is the workflow's run
