@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet } from 'react-native';
+import { AppState, Pressable, StyleSheet } from 'react-native';
 import { useSnackbar } from '@/components/ds';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
+import { useFocusEffect } from 'expo-router';
 import { Mic, Square } from '@/components/ds/icons';
 import { colors } from '@/lib/theme';
 
@@ -28,6 +29,8 @@ export function VoiceButton({ onText, onFinal, autoStart, onPermissionDenied, on
   const [listening, setListeningState] = useState(false);
   const setListening = useCallback((v: boolean) => { setListeningState(v); onListeningChange?.(v); }, [onListeningChange]);
   const started = useRef(false);
+  // Only this button's own recognition is acted on: conversation mode or another screen's mic also emit these events.
+  const active = useRef(false);
 
   const denied = useCallback(() => {
     setListening(false);
@@ -35,18 +38,22 @@ export function VoiceButton({ onText, onFinal, autoStart, onPermissionDenied, on
     else snackbar({ message: 'Allow microphone and speech recognition to speak your food.' });
   }, [onPermissionDenied, setListening, snackbar]);
 
-  useSpeechRecognitionEvent('start', () => setListening(true));
-  useSpeechRecognitionEvent('end', () => setListening(false));
+  useSpeechRecognitionEvent('start', () => { if (active.current) setListening(true); });
+  useSpeechRecognitionEvent('end', () => { if (!active.current) return; active.current = false; setListening(false); });
   useSpeechRecognitionEvent('result', (event) => {
+    if (!active.current) return;
     const text = event.results[0]?.transcript ?? '';
     if (event.isFinal) onFinal(text);
     else onText(text);
   });
   useSpeechRecognitionEvent('error', (event) => {
+    if (!active.current) return;
+    active.current = false;
     setListening(false);
     if (event.error === 'not-allowed' || event.error === 'service-not-allowed') return denied();
-    if (event.error === 'no-speech' || event.error === 'aborted') return;
+    if (event.error === 'aborted') return;
     const reason =
+      event.error === 'no-speech' || event.error === 'speech-timeout' ? 'Didn’t catch that. Tap the mic and try again.' :
       event.error === 'audio-capture' ? 'No microphone was found.' :
       event.error === 'network' ? 'Voice input needs an internet connection right now.' :
       event.error === 'language-not-supported' ? 'Voice input isn’t available for this language on your device.' :
@@ -59,6 +66,7 @@ export function VoiceButton({ onText, onFinal, autoStart, onPermissionDenied, on
     try {
       const permission = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
       if (!permission.granted) return denied();
+      active.current = true;
       ExpoSpeechRecognitionModule.start({
         lang: 'en-US',
         interimResults: true,
@@ -67,6 +75,7 @@ export function VoiceButton({ onText, onFinal, autoStart, onPermissionDenied, on
         contextualStrings: ['grams', 'ounces', 'tablespoon', 'teaspoon', 'Greek yogurt', 'oatmeal', 'quinoa', 'edamame'],
       });
     } catch {
+      active.current = false;
       // No speech engine at all (e.g. some browsers): not a permission problem.
       if (onUnavailable) onUnavailable('Voice input isn’t supported here.');
       else denied();
@@ -79,6 +88,22 @@ export function VoiceButton({ onText, onFinal, autoStart, onPermissionDenied, on
       start();
     }
   }, [autoStart, start]);
+
+  // Leaving the screen or the app turns the microphone off.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => { if (state !== 'active' && active.current) ExpoSpeechRecognitionModule.abort(); });
+    return () => {
+      sub.remove();
+      if (active.current) { active.current = false; ExpoSpeechRecognitionModule.abort(); }
+    };
+  }, []);
+
+  // Screens in tabs and stacks stay mounted underneath: losing focus turns the microphone off too.
+  // (No dependencies: re-running on every render would abort the microphone each time the screen updates.)
+  useFocusEffect(useCallback(() => () => {
+    // The recognizer's own 'end' then resets the button.
+    if (active.current) ExpoSpeechRecognitionModule.abort();
+  }, []));
 
   const toggle = () => (listening ? ExpoSpeechRecognitionModule.stop() : start());
 

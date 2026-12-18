@@ -15,7 +15,7 @@ gaps in your calories, macros and nutrients.** Log by search, barcode, voice, or
 | | |
 |---|---|
 | **Today** | Calorie ring, macro bars, key nutrients, meals; one-tap quick-add of your usual foods. |
-| **Search / scan / speak** | Ranked USDA search (prefers plain, raw, trusted foods and what you eat often), barcode scanning (local DB → Open Food Facts → "add from label"), voice input. |
+| **Search / scan / speak** | Ranked USDA search (prefers plain, raw, trusted foods and what you eat often), barcode scanning (local DB → Open Food Facts → "add from label"), voice input (tap-to-talk, or conversation mode that keeps listening while you think: `docs/VOICE.md`). |
 | **Ask** | Chat or talk: "2 eggs and toast for breakfast", "half a pound of chicken breast", "Christmas cookie recipes", "what can I make with what I have?", "what should I eat to hit my protein?". You get choices with amounts and nutrition; nothing is logged until you tap. |
 | **Week** | 7 days of planned vs. eaten. Weekly budget mode spreads an overage across the remaining days (capped per day); a banner offers to rescale the rest of the plan. "I ate this" turns a planned meal into a log entry. |
 | **Fill the gaps** | An optimizer picks 1–3 foods/recipes (from what you eat, your pantry, favourites, and nutrient-dense staples) at realistic portions to land on your remaining calories, protein and nutrient targets. |
