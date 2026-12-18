@@ -64,6 +64,9 @@ public sealed class AssistantService(
     public async Task<AssistantResponse> HandleAsync(AssistantRequest request, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(request.Text)) throw new Common.ValidationException("Say or type something to search for.");
+        // Checked before any AI call: a huge message would all be sent to Claude as paid input.
+        if (request.Text.Length > AiQuota.MaxMessageLength)
+            throw new Common.ValidationException($"That message is too long ({request.Text.Length:N0} characters). Keep it under {AiQuota.MaxMessageLength:N0}, or split it into a few messages.");
         var today = request.Date ?? clock.Today;
 
         InterpretedRequest interpreted;

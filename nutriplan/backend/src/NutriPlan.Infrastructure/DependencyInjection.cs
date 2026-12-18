@@ -77,7 +77,10 @@ public static class DependencyInjection
         services.AddSingleton<ClaudeJsonClient>();
         services.AddSingleton<ClaudeInterpreter>();
         services.AddSingleton<ILanguageInterpreter>(sp => sp.GetRequiredService<ClaudeInterpreter>());
-        services.AddSingleton<IRecipeIdeaGenerator, ClaudeRecipeIdeaGenerator>();
+        // The paid call goes through the person's new-idea quota (scoped: it needs who's asking).
+        services.AddSingleton<ClaudeRecipeIdeaGenerator>();
+        services.AddSingleton<Application.Assistant.AiQuota>();
+        services.AddScoped<IRecipeIdeaGenerator, QuotaRecipeIdeaGenerator>();
 
         return services;
     }

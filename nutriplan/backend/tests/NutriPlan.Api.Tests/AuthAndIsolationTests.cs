@@ -870,6 +870,23 @@ public sealed class AuthAndIsolationTests(ApiFixture api) : IClassFixture<ApiFix
     }
 
     [PostgresFact]
+    public async Task Ask_rejects_long_messages_and_limits_each_person_per_minute()
+    {
+        var a = await NewMember();
+        var b = await NewMember();
+        var tooLong = new { text = new string('a', 1001), date = Day };
+        for (int i = 0; i < 20; i++)
+        {
+            var r = await a.PostAsJsonAsync("/api/assistant", tooLong);
+            Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);   // checked before any AI call
+            if (i == 0) Assert.Contains("too long", await r.Content.ReadAsStringAsync());
+        }
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await a.PostAsJsonAsync("/api/assistant", tooLong)).StatusCode);
+        // Per person: someone else isn't affected.
+        Assert.Equal(HttpStatusCode.BadRequest, (await b.PostAsJsonAsync("/api/assistant", tooLong)).StatusCode);
+    }
+
+    [PostgresFact]
     public async Task Ask_finds_only_your_own_entries_to_change_or_remove()
     {
         var a = await NewMember();

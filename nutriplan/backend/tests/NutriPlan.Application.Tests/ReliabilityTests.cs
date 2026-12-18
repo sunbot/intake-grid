@@ -250,6 +250,45 @@ public class ReliabilityTests
 
     // ---- Interpreter diagnostics -----------------------------------------------------------------------------
 
+    [Fact]
+    public async Task A_message_over_the_length_cap_is_refused_before_anything_is_interpreted()
+    {
+        var ok = await Assistant(new Unavailable()).HandleAsync(new AssistantRequest(new string('a', AiQuota.MaxMessageLength), Sat));
+        Assert.NotNull(ok);
+        var ex = await Assert.ThrowsAsync<ValidationException>(() =>
+            Assistant(new ThrowingInterpreter()).HandleAsync(new AssistantRequest(new string('a', AiQuota.MaxMessageLength + 1), Sat)));
+        Assert.Contains("too long", ex.Message);
+    }
+
+    private sealed class StepTime : TimeProvider
+    {
+        public DateTimeOffset Now = new(2026, 12, 18, 12, 0, 0, TimeSpan.Zero);
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    [Fact]
+    public void New_recipe_ideas_are_limited_per_person_per_minute_and_per_day()
+    {
+        var time = new StepTime();
+        var quota = new AiQuota(time);
+        var me = Guid.NewGuid();
+        var you = Guid.NewGuid();
+        for (int i = 0; i < AiQuota.IdeasPerMinute; i++) Assert.True(quota.TryTakeIdeas(me));
+        Assert.False(quota.TryTakeIdeas(me), "sixth in a minute");
+        Assert.True(quota.TryTakeIdeas(you), "someone else isn't affected");
+
+        // A minute later the per-minute limit frees up, until 30 in a day.
+        for (int used = AiQuota.IdeasPerMinute; used < AiQuota.IdeasPerDay; used++)
+        {
+            if (used % AiQuota.IdeasPerMinute == 0) time.Now += TimeSpan.FromMinutes(1);
+            Assert.True(quota.TryTakeIdeas(me), $"request {used + 1}");
+        }
+        time.Now += TimeSpan.FromMinutes(5);
+        Assert.False(quota.TryTakeIdeas(me), "31st in a day");
+        time.Now += TimeSpan.FromDays(1);
+        Assert.True(quota.TryTakeIdeas(me), "a day later");
+    }
+
     private sealed class ThrowingInterpreter : ILanguageInterpreter
     {
         public bool IsAvailable => true;

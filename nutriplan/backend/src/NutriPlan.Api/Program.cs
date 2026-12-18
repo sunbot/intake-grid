@@ -57,6 +57,11 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy("external-food", ctx => System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
         ctx.User.FindFirst("sub")?.Value ?? "anonymous",
         _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    // Ask calls Claude: a bounded number of messages per person per minute (new recipe ideas have their own, tighter
+    // quota in AiQuota), so a runaway script or stolen sign-in can't run up the bill.
+    o.AddPolicy("assistant", ctx => System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
+        ctx.User.FindFirst("sub")?.Value ?? "anonymous",
+        _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions { PermitLimit = NutriPlan.Application.Assistant.AiQuota.MessagesPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
     o.OnRejected = async (ctx, ct) => await ctx.HttpContext.Response.WriteAsJsonAsync(new { title = "Too many requests in a short time. Wait a moment and try again.", reason = "RateLimited" }, ct);
 });
 
