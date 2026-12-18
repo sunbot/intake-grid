@@ -31,7 +31,8 @@ public sealed record AccountDto(Guid Id, string DisplayName, string? Email, stri
     public static AccountDto From(AppUser u) => new(u.Id, u.DisplayName, u.Email, u.Role.ToString(), u.IsActive, u.CreatedAt, u.LastLoginAt, u.AccessExpiresAt);
 }
 
-public sealed record InvitationDto(Guid Id, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, bool Accepted, bool Revoked, DateTimeOffset? AccessExpiresAt, string Status);
+public sealed record InvitationDto(Guid Id, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, bool Accepted, bool Revoked, DateTimeOffset? AccessExpiresAt, string Status,
+    Guid? AcceptedBy = null, DateTimeOffset? AcceptedAt = null);
 public sealed record CreatedInvitation(InvitationDto Invitation, string Code)
 {
     public override string ToString() => nameof(CreatedInvitation);
@@ -193,5 +194,6 @@ public sealed class AccountService(IUserDirectory users, IUnitOfWork uow, Micros
     }
 
     private InvitationDto ToDto(Invitation i) => new(i.Id, i.CreatedAt, i.ExpiresAt, i.AcceptedBy is not null, i.RevokedAt is not null,
-        i.AccessExpiresAt, i.AcceptedBy != null ? "Redeemed" : i.RevokedAt != null ? "Revoked" : i.IsOpen(_time.GetUtcNow()) ? "Pending" : "Expired");
+        i.AccessExpiresAt, i.AcceptedBy != null ? "Redeemed" : i.RevokedAt != null ? "Revoked" : i.IsOpen(_time.GetUtcNow()) ? "Pending" : "Expired",
+        i.AcceptedBy, i.AcceptedAt);
 }

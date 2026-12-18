@@ -181,6 +181,12 @@ public sealed class AuthAndIsolationTests(ApiFixture api) : IClassFixture<ApiFix
         var history = await Owner().GetStringAsync("/api/account/invitations");
         Assert.DoesNotContain(body.code, history);
         Assert.Contains("Redeemed", history);
+        // Settings shows who joined with each invitation, and when: only the winner, matched to the members list by id.
+        var redeemed = JsonNode.Parse(history)!.AsArray().Single(i => (string?)i!["id"] == (string?)created["invitation"]!["id"])!;
+        var members = JsonNode.Parse(await Owner().GetStringAsync("/api/account/users"))!.AsArray();
+        var joined = members.Single(u => (string?)u!["id"] == (string?)redeemed["acceptedBy"])!;
+        Assert.Equal(winner == 0 ? "first@example.com" : "second@example.com", (string?)joined["email"]);
+        Assert.NotNull((string?)redeemed["acceptedAt"]);
     }
 
     [PostgresFact]
