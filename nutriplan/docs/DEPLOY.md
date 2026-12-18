@@ -142,6 +142,12 @@ all users once recorded monthly estimates reach $5. Zero pauses immediately. Unk
 calls when a threshold is set. Existing in-flight requests can cross it. Configure provider billing controls for a
 hard limit. The rules parser and saved recipes remain available. Changing this setting requires a server restart.
 
+**Abuse limits on Ask** (`AiQuota`, 2026-12-18): a message over 1,000 characters is refused before any AI call (the app's
+text box stops at 1,000); each person may send 20 Ask messages a minute (rate limiter `assistant`, HTTP 429 "Too many
+requests…"); new recipe ideas (the most expensive model) are limited to 5 a minute and 30 a day per person, after which Ask
+says no ideas were made and why. Counts are in memory (they reset on restart; one server instance assumed). These limit
+how fast one account can spend; the monthly threshold above is still what caps the total.
+
 ## Updating
 
 Push to the branch Render deploys from. Render rebuilds automatically, and database migrations run on startup.

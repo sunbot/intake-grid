@@ -9,6 +9,9 @@ import { useTheme } from '@/theme/ThemeProvider';
  * The message field with the microphone built in. Voice fills the field as you speak and sends when you stop;
  * typing sends with the arrow (or the keyboard's send key). Listening, sending and voice problems show right here.
  */
+/** The server's limit for one Ask message (AiQuota.MaxMessageLength): longer ones would all be sent to Claude. */
+const MAX_MESSAGE = 1000;
+
 export function Composer({ value, onChange, onSend, sending, listenToken, onConversation }: {
   value: string;
   onChange: (v: string) => void;
@@ -37,6 +40,11 @@ export function Composer({ value, onChange, onSend, sending, listenToken, onConv
           {notice.settings ? <TextButton label="Settings" onPress={() => Linking.openSettings()} /> : null}
         </View>
       ) : null}
+      {value.length > MAX_MESSAGE - 100 ? (
+        <AppText variant="caption" tone="secondary" accessibilityLiveRegion="polite" style={{ paddingHorizontal: t.space.lg }}>
+          {value.length} of {MAX_MESSAGE} characters{value.length >= MAX_MESSAGE ? '. Send this and continue in another message.' : ''}
+        </AppText>
+      ) : null}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.space.sm, minHeight: 56, paddingLeft: t.space.lg, paddingRight: 4,
         borderRadius: t.radii.pill, backgroundColor: t.colors.surface, borderWidth: 1, borderColor: listening ? t.colors.primary : t.colors.border }}>
         <TextInput
@@ -46,6 +54,7 @@ export function Composer({ value, onChange, onSend, sending, listenToken, onConv
           placeholderTextColor={listening ? t.colors.primary : t.colors.textMuted}
           onSubmitEditing={() => canSend && onSend(value)}
           returnKeyType="send"
+          maxLength={MAX_MESSAGE}
           accessibilityLabel="Describe what you ate or ask a question"
           style={[t.type.body, { flex: 1, minWidth: 0, color: t.colors.text, minHeight: 48, paddingVertical: t.space.sm }]}
         />

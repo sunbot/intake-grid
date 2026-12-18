@@ -200,7 +200,7 @@ public static class AssistantEndpoints
 {
     public static void MapAssistantEndpoints(this RouteGroupBuilder api)
     {
-        api.MapPost("/assistant", (AssistantRequest r, AssistantService s, CancellationToken ct) => s.HandleAsync(r, ct)).WithTags("Assistant");
+        api.MapPost("/assistant", (AssistantRequest r, AssistantService s, CancellationToken ct) => s.HandleAsync(r, ct)).WithTags("Assistant").RequireRateLimiting("assistant");
         // Which interpreter this server uses for Ask. Reports whether Claude is configured and which model, never the key itself.
         // Each Ask response also says which interpreter handled that request ("Claude", "Rules" or "RulesFallback").
         api.MapGet("/status", (NutriPlan.Application.Abstractions.ILanguageInterpreter ai, Microsoft.Extensions.Options.IOptions<NutriPlan.Infrastructure.Ai.ClaudeOptions> claude,

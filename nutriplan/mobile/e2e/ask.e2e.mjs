@@ -535,3 +535,21 @@ test('a follow-up for another meal gets its own card', async () => {
   assert.equal(await p.getByText('Just added', { exact: true }).count(), 0);
   await ctx.close();
 });
+
+test('a message is capped at the server limit, and a rate-limit answer is shown in words', async () => {
+  const ctx = await phone(b);
+  const p = await ctx.newPage();
+  await mockApi(p, { 'POST /api/assistant': () => [429, { title: 'Too many requests in a short time. Wait a moment and try again.', reason: 'RateLimited' }] });
+  await p.goto(`${server.url}/assistant`);
+  const box = p.getByRole('textbox', { name: 'Describe what you ate or ask a question' });
+  await box.fill('a'.repeat(950));
+  await p.getByText('950 of 1000 characters', { exact: true }).waitFor({ timeout: 15000 });
+  await box.fill('a'.repeat(1005));
+  assert.equal((await box.inputValue()).length, 1000, 'typing stops at 1,000 characters');
+  await box.fill('an apple');
+  assert.equal(await p.getByText(/of 1000 characters/).count(), 0, 'no counter for ordinary messages');
+  await p.getByRole('button', { name: 'Send' }).click();
+  await p.getByText(/Too many requests in a short time/).waitFor({ timeout: 15000 });
+  await p.getByRole('button', { name: 'Try again' }).waitFor();
+  await ctx.close();
+});
