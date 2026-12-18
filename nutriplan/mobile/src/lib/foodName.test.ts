@@ -3,8 +3,9 @@ import { test } from 'node:test';
 import { friendlyFoodName } from './foodName.ts';
 
 test('a category with only a descriptor after it is the food itself', () => {
-  // "Fish, NFS" once showed as just "NFS" in Ask's review.
-  assert.equal(friendlyFoodName('Fish, NFS'), 'Fish');
+  // "Fish, NFS" once showed as just "NFS" in Ask's review; it now says USDA didn't know which fish.
+  assert.equal(friendlyFoodName('Fish, NFS'), 'Fish (unspecified)');
+  assert.equal(friendlyFoodName('Chicken, NFS'), 'Chicken (unspecified)');
   assert.match(friendlyFoodName('Fish, raw'), /^Fish\b/);
   assert.match(friendlyFoodName('Fish, cooked'), /^Fish\b/);
 });

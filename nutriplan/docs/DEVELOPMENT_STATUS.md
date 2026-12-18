@@ -99,6 +99,13 @@ Google Play developer account, upload key and first manual upload to Internal te
 
 ## Increment log
 
+- 2026-12-18 — **Ask refinement** (branch `claude/ask-refinement`, from the owner's revised mockup): one evolving meal
+  card that spoken/typed corrections change on the phone ("make that one ounce", "remove the apple", "for lunch", "make that
+  yesterday"; `followUp.ts`, `sayAmount`); "Today · Snacks ▾" opens a Meal and day sheet; large draft total marked not
+  logged, "+ Add food" / "Log N foods"; short replies with the running total; "Fish (unspecified)"; voice bar with a
+  one-tap Pause and a Voice sheet (mic status, Meal and day, End voice conversation); the microphone never turns back on by
+  itself when you return to Ask (reverts build 60's auto-resume); one "Nutrition from USDA ⓘ" footer naming only real
+  sources; "Your recipes" list and an "AI recipe idea · not saved" card; recipe search reply "No exact matches…".
 - 2026-12-18 — **Ask redesign** (branch `claude/ask-redesign`, from the owner-approved mockup): slim voice bar (⋯ menu for
   Pause/Resume, End conversation, pause length; the status icon resumes), listening again when you come back to Ask,
   follow-ups adding foods to the open review card ("Just added"), a one-line meal picker, one "understood by" line per card,

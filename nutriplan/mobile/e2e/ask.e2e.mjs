@@ -50,12 +50,12 @@ test('exclude an unmatched row, add a searched food with a measure, and log only
   await p.goto(`${server.url}/assistant`);
   await p.getByRole('textbox', { name: 'Describe what you ate or ask a question' }).fill('egg and toast');
   await p.getByRole('button', { name: 'Send' }).click();
-  await p.getByText('3 selected', { exact: true }).waitFor({ timeout: 15000 });
+  await p.getByRole('button', { name: 'Choose a food to log' }).waitFor({ timeout: 15000 });
 
   await p.getByRole('checkbox', { name: 'Include mystery item' }).click();
-  await p.getByRole('button', { name: 'Log 2 selected' }).waitFor();
+  await p.getByRole('button', { name: 'Log 2 foods' }).waitFor();
 
-  await p.getByRole('button', { name: 'Add a food' }).click();
+  await p.getByRole('button', { name: 'Add food' }).click();
   await p.getByRole('textbox', { name: 'Search foods to add' }).fill('oats');
   await p.getByRole('button', { name: 'Add Oats' }).click();
   await p.getByText('Replace this match').waitFor();
@@ -68,7 +68,7 @@ test('exclude an unmatched row, add a searched food with a measure, and log only
   assert.equal(await blocked.isEnabled(), false, 'unresolved added foods cannot be logged');
   await amount.fill('1');
   await p.getByRole('button', { name: 'Done' }).click();
-  const save = p.getByRole('button', { name: 'Log 3 selected' });
+  const save = p.getByRole('button', { name: 'Log 3 foods' });
   await save.waitFor();
   assert.equal(await save.isEnabled(), true, 'choosing a supported amount clears the blocker');
   await save.click();
@@ -141,10 +141,10 @@ test('asking to log your recipe offers it first and logs it with the foods in on
   await p.goto(`${server.url}/assistant`);
   await p.getByRole('textbox', { name: 'Describe what you ate or ask a question' }).fill('my turkey chili and toast for lunch');
   await p.getByRole('button', { name: 'Send' }).click();
-  await p.getByText('2 selected', { exact: true }).waitFor({ timeout: 15000 });
+  await p.getByRole('button', { name: 'Log 2 foods' }).waitFor({ timeout: 15000 });
   await p.getByText('Your recipe', { exact: true }).waitFor();
   await p.getByText('Check servings').waitFor();                           // no count was said: 1 serving, flagged
-  const save = p.getByRole('button', { name: 'Log 2 selected' });
+  const save = p.getByRole('button', { name: 'Log 2 foods' });
   assert.equal(await save.isEnabled(), true, 'the database chili needs an amount, but the recipe is chosen');
 
   await p.getByRole('button', { name: /^Turkey chili, your recipe/ }).click();
@@ -182,7 +182,7 @@ test('asking to plan your recipe reviews it with its servings and plans it with 
   await p.getByRole('button', { name: 'Send' }).click();
   await p.getByText('Your recipe', { exact: true }).waitFor({ timeout: 15000 });
   assert.equal(await p.getByText('Check servings').count(), 0, 'servings were said: not flagged');
-  const save = p.getByRole('button', { name: 'Plan 1 selected' });
+  const save = p.getByRole('button', { name: 'Plan 1 food' });
   assert.equal(await save.isEnabled(), true);
   assert.equal(await p.getByRole('button', { name: /^Plan for/ }).count(), 0, 'no separate one-tap Plan card for the same recipe');
   await save.click();
@@ -295,7 +295,7 @@ test('a failed Log action displays the save error without automatically repeatin
   await p.goto(`${server.url}/assistant`);
   await p.getByRole('textbox', { name: 'Describe what you ate or ask a question' }).fill('egg and toast');
   await p.getByRole('button', { name: 'Send' }).click();
-  await p.getByRole('button', { name: 'Log 2 selected' }).click();
+  await p.getByRole('button', { name: 'Log 2 foods' }).click();
   await p.getByText('Save unavailable').waitFor({ timeout: 5000 });
   assert.equal(calls.filter((c) => c.path === '/api/diary/foods').length, 1);
   await ctx.close();
@@ -357,9 +357,9 @@ test('a log for another day says which day, and sends that date (Phase 5 date re
   await p.goto(`${server.url}/assistant`);
   await p.getByRole('textbox', { name: 'Describe what you ate or ask a question' }).fill('I had an egg last night');
   await p.getByRole('button', { name: 'Send' }).click();
-  await p.getByText('Logging to yesterday, not today').waitFor({ timeout: 15000 });
-  await p.getByRole('button', { name: /^Meal: Dinner on yesterday/i }).waitFor();
-  await p.getByRole('button', { name: 'Log 1 selected' }).click();
+  await p.getByText('Yesterday · Dinner').waitFor({ timeout: 15000 });
+  await p.getByRole('button', { name: /^Meal: Dinner, yesterday/i }).waitFor();
+  await p.getByRole('button', { name: 'Log 1 food' }).click();
   await p.getByText(/Logged to dinner on yesterday/).first().waitFor();
 
   const request = calls.find((c) => c.method === 'POST' && c.path === '/api/diary/foods');
@@ -375,8 +375,8 @@ test('a log for today shows no day banner', async () => {
   await p.goto(`${server.url}/assistant`);
   await p.getByRole('textbox', { name: 'Describe what you ate or ask a question' }).fill('an egg');
   await p.getByRole('button', { name: 'Send' }).click();
-  await p.getByText('1 selected', { exact: true }).waitFor({ timeout: 15000 });
-  assert.equal(await p.getByText(/Logging to/).count(), 0);
+  await p.getByText('Today · Breakfast').waitFor({ timeout: 15000 });
+  assert.equal(await p.getByText(/^Yesterday ·/).count(), 0);
   await ctx.close();
 });
 
@@ -406,7 +406,7 @@ for (const width of [320, 360]) {
   });
 }
 
-test('a follow-up adds its foods to the open card, and the meal is a one-line picker', async () => {
+test('a follow-up adds its foods to the open card, and spoken corrections change it without asking the server', async () => {
   const ctx = await phone(b);
   const p = await ctx.newPage();
   const errors = [];
@@ -420,31 +420,99 @@ test('a follow-up adds its foods to the open card, and the meal is a one-line pi
   });
   await p.goto(`${server.url}/assistant`);
   const box = p.getByRole('textbox', { name: 'Describe what you ate or ask a question' });
-  await box.fill('an egg');
-  await p.getByRole('button', { name: 'Send' }).click();
-  await p.getByText('1 selected', { exact: true }).waitFor({ timeout: 15000 });
-  await p.getByText('from the time of day').waitFor();
+  const say = async (text) => { await box.fill(text); await p.getByRole('button', { name: 'Send' }).click(); };
+  await say('an egg');
+  // Replies are short and carry the draft's own total (egg: 143 kcal/100 g × 50 g).
+  await p.getByText("Added egg. That's 72 calories so far.").waitFor({ timeout: 15000 });
+  await p.getByRole('button', { name: 'Log 1 food' }).waitFor();
 
-  await box.fill('and toast');
-  await p.getByRole('button', { name: 'Send' }).click();
-  await p.getByText(/Added to the list above \(1 food/).waitFor({ timeout: 15000 });
-  await p.getByText('2 selected', { exact: true }).waitFor();
-  assert.equal(await p.getByText(/^\d+ selected$/).count(), 1, 'still one review card');
+  await say('and toast');
+  await p.getByText("Added toast. That's 145 calories so far.").waitFor({ timeout: 15000 });
+  await p.getByRole('button', { name: 'Log 2 foods' }).waitFor();
+  assert.equal(await p.getByRole('button', { name: /^Log \d+ foods?$/ }).count(), 1, 'still one card');
   await p.getByText('Just added', { exact: true }).waitFor();
   assert.equal(await p.getByText('Found 1 food.').count(), 0, 'the follow-up’s own reply isn’t shown');
 
-  await p.getByRole('button', { name: /^Meal: .*chosen from the time of day/ }).click();
-  await p.getByRole('radio', { name: 'Dinner' }).or(p.getByRole('button', { name: 'Dinner', exact: true })).last().click();
-  await p.getByRole('button', { name: 'Meal: Dinner' }).waitFor();
-  assert.equal(await p.getByText('from the time of day').count(), 0, 'chosen now, so no hint');
-  await p.getByRole('button', { name: 'Log 2 selected' }).click();
-  await p.waitForFunction(() => true);
+  await say('Actually, make that 2 slices.');
+  await p.getByText(/^Changed .*toast.* to 2 slices\. That's 218 calories so far\.$/i).waitFor();
+  await say('Remove the egg.');
+  await p.getByText(/^Removed egg.*\. That's 147 calories so far\.$/i).waitFor();
+  await p.getByRole('button', { name: 'Log 1 food' }).waitFor();
+  await say('That was for dinner.');
+  await p.getByText('Moved to dinner.').waitFor();
+  await p.getByRole('button', { name: 'Meal: Dinner, today' }).waitFor();
+  assert.equal(calls.filter((c) => c.path === '/api/assistant').length, 2, 'corrections are made on the phone');
+
+  await p.getByRole('button', { name: 'Log 1 food' }).click();
+  await p.getByText(/Logged to dinner/).first().waitFor();
   const request = calls.find((c) => c.method === 'POST' && c.path === '/api/diary/foods');
-  assert.ok(request, 'logged');
   const body = JSON.parse(request.body);
   assert.equal(body.meal, 'Dinner');
-  assert.deepEqual(body.items, [{ foodId: 'egg', grams: 50 }, { foodId: 'toast', grams: 25 }]);
+  assert.deepEqual(body.items, [{ foodId: 'toast', amount: 2, unit: 'slice' }]);
+  assert.equal(calls.filter((c) => c.path === '/api/diary/foods').length, 1, 'logged once');
   assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('the meal and day sheet: a suggested meal says why only there, and both choices are what gets logged', async () => {
+  const ctx = await phone(b);
+  const p = await ctx.newPage();
+  const calls = await mockApi(p, {
+    'POST /api/assistant': () => ({ ...response, intent: 'LogFood', meal: null, foodMatches: [response.foodMatches[0]] }),
+    'POST /api/diary/foods': (c) => [200, JSON.parse(c.body).items.map((_, i) => ({ id: `e${i}` }))],
+  });
+  await p.goto(`${server.url}/assistant`);
+  await p.getByRole('textbox', { name: 'Describe what you ate or ask a question' }).fill('an egg');
+  await p.getByRole('button', { name: 'Send' }).click();
+  await p.getByRole('button', { name: /^Meal: / }).click({ timeout: 15000 });
+  await p.getByText(/Suggested from the time of day/).waitFor();
+  const chip = (name) => p.getByRole('radio', { name }).or(p.getByRole('button', { name, exact: true })).last();
+  await chip('Lunch').click();
+  await chip('Yesterday').click();
+  assert.equal(await p.getByText(/Suggested from the time of day/).count(), 0, 'chosen now');
+  await p.getByRole('button', { name: 'Done' }).click();
+  await p.getByRole('button', { name: 'Meal: Lunch, yesterday' }).waitFor();
+  await p.getByRole('button', { name: 'Log 1 food' }).click();
+  await p.getByText(/Logged to lunch on yesterday/).first().waitFor();
+  const body = JSON.parse(calls.find((c) => c.path === '/api/diary/foods').body);
+  assert.equal(body.meal, 'Lunch');
+  const t = new Date(); t.setDate(t.getDate() - 1);
+  assert.equal(body.date, `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`);
+  await ctx.close();
+});
+
+test('one footer names the real nutrition source, with details behind ⓘ', async () => {
+  const ctx = await phone(b);
+  const p = await ctx.newPage();
+  await mockApi(p, { 'POST /api/assistant': () => ({ ...response, intent: 'LogFood', interpreter: 'Rules', foodMatches: [response.foodMatches[0]] }) });
+  await p.goto(`${server.url}/assistant`);
+  await p.getByRole('textbox', { name: 'Describe what you ate or ask a question' }).fill('an egg');
+  await p.getByRole('button', { name: 'Send' }).click();
+  await p.getByRole('button', { name: 'Nutrition from USDA. About this answer' }).click({ timeout: 15000 });
+  await p.getByText('About this answer').waitFor();
+  await p.getByText(/Understood by built-in rules/).waitFor();
+  await p.getByText(/not counted as zero/).waitFor();
+  await ctx.close();
+});
+
+test('recipe search: your recipes as a list, and an AI idea marked as not saved with its verification', async () => {
+  const ctx = await phone(b);
+  const p = await ctx.newPage();
+  const lines = [{ position: 0, rawText: 'rice', foodText: 'rice', status: 'Unmatched', matchConfidence: 0 }];
+  const idea = { name: 'Salmon rice bowl', description: '', servings: 2, ingredients: ['rice'], directions: 'Cook.', perServing: N(520, 32, 60, 14), coverage: 0.5, warnings: [], lines };
+  const saved = { id: 'r1', name: 'Teriyaki salmon', servings: 4, perServing: N(450, 30, 40, 15), ingredientCount: 5, unmatchedCount: 0 };
+  await mockApi(p, {
+    'POST /api/assistant': () => ({ ...response, intent: 'FindRecipes', reply: 'No exact matches. I found 1 similar recipe (with "salmon" in the name or tags) and made 1 new idea for you.', foodMatches: [], savedRecipes: [saved], recipeIdeas: [idea] }),
+    'GET /api/recipes': () => [200, []],
+  });
+  await p.goto(`${server.url}/assistant`);
+  await p.getByRole('textbox', { name: 'Describe what you ate or ask a question' }).fill('salmon teriyaki bowl');
+  await p.getByRole('button', { name: 'Send' }).click();
+  await p.getByText('Your recipes', { exact: true }).waitFor({ timeout: 15000 });
+  await p.getByRole('button', { name: /^Your recipe Teriyaki salmon, 450 calories per serving/ }).waitFor();
+  await p.getByText('AI recipe idea · not saved').waitFor();
+  await p.getByText('1 ingredient needs review').waitFor();
+  await p.getByRole('button', { name: 'Save and review (1)' }).waitFor();
   await ctx.close();
 });
 
@@ -459,11 +527,11 @@ test('a follow-up for another meal gets its own card', async () => {
   const box = p.getByRole('textbox', { name: 'Describe what you ate or ask a question' });
   await box.fill('an egg for breakfast');
   await p.getByRole('button', { name: 'Send' }).click();
-  await p.getByText('1 selected', { exact: true }).waitFor({ timeout: 15000 });
+  await p.getByRole('button', { name: 'Log 1 food' }).waitFor({ timeout: 15000 });
   await box.fill('toast for lunch');
   await p.getByRole('button', { name: 'Send' }).click();
-  await p.getByRole('button', { name: 'Meal: Lunch' }).waitFor({ timeout: 15000 });
-  assert.equal(await p.getByText('1 selected', { exact: true }).count(), 2, 'two cards');
+  await p.getByRole('button', { name: 'Meal: Lunch, today' }).waitFor({ timeout: 15000 });
+  assert.equal(await p.getByRole('button', { name: 'Log 1 food' }).count(), 2, 'two cards');
   assert.equal(await p.getByText('Just added', { exact: true }).count(), 0);
   await ctx.close();
 });

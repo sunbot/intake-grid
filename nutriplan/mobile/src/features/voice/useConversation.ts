@@ -73,10 +73,8 @@ export function useConversation({ send, pauseMs, engine }: {
     /** Turns conversation mode off and returns the words not yet sent, for the normal text box. */
     close: () => { const words = transcriptText(stateRef.current.transcript); dispatch({ type: 'close' }); return words; },
     pause: () => dispatch({ type: 'pause', reason: 'user', now: Date.now() }),
-    /** The screen lost focus (another tab, another screen on top): microphone off while you're away. */
+    /** The screen lost focus (another tab, another screen on top): microphone off until you tap Resume (never by itself). */
     leave: () => dispatch({ type: 'pause', reason: 'away', now: Date.now() }),
-    /** Back on the screen: listens again if leaving was what paused it (not a pause you chose, or the app going to the background). */
-    returned: () => dispatch({ type: 'return', now: Date.now() }),
     resume: () => dispatch({ type: 'resume', now: Date.now() }),
     sendNow: () => dispatch({ type: 'sendNow', now: Date.now() }),
     edit: (text: string) => dispatch({ type: 'edit', text, now: Date.now() }),

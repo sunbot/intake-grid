@@ -52,6 +52,8 @@ export function friendlyFoodName(name: string): string {
   if (parts.length > 1 && CATEGORY_PREFIXES.has(parts[0].toLowerCase()) && !parts.slice(1).every(descriptorOnly)) parts = parts.slice(1);
 
   const head = parts[0];
+  // "Fish, NFS" → "Fish (unspecified)": say USDA didn't know the kind rather than hiding it (the stored name keeps "NFS").
+  const unspecified = parts.slice(1).some((p) => /^(nfs|not further specified|ns as to .*)$/i.test(p));
   const headWord = head.toLowerCase().replace(/s$/, '');
   // Poultry "meat only" / "skin not eaten" means no skin, which changes the fat a lot: say it plainly instead of dropping it.
   if (POULTRY.test(head.toLowerCase())) parts = parts.map((p, i) => (i > 0 && /^(meat only|skin not eaten|skinless)$/i.test(p) ? 'skinless' : p));
@@ -75,7 +77,7 @@ export function friendlyFoodName(name: string): string {
     details = prep ? [...details.slice(0, MAX_DETAILS - 1), prep] : details.slice(0, MAX_DETAILS);
   }
 
-  return capitalize([head, ...details].join(', '));
+  return capitalize([head, ...details].join(', ')) + (unspecified && details.length === 0 ? ' (unspecified)' : '');
 }
 
 /** True when the friendly name hides part of the description, so the full name is worth showing too. */
