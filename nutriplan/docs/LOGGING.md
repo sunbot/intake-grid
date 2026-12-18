@@ -244,6 +244,20 @@ a search into a log, and edits search the whole day ("remove the pizza from last
 a plan. When logging to a day other than today, the review says "Logging to yesterday, not today" and the confirmation names
 the day.
 
+## Follow-ups add to the open card
+
+"Half an ounce of fish", then "and an apple": the apple goes into the review card that's still open instead of a second
+card, marked "Just added" (a word, not just colour), and the follow-up shows "Added to the list above". It joins only when
+it is the same kind of request (log, or plan for a plan) for the same day, names no other meal, and found only foods
+(`canJoin` in `features/ask/draft.ts`; a log is `LogFood` or `FindFood`). Anything else gets its own answer: "toast for
+lunch" when the card is on breakfast, another day, a recipe search, a change to a logged entry. Once a card is logged, the
+next foods start a new one. Changing a food already on the card by asking ("make the fish 1 oz") isn't done yet: tap the
+row instead.
+
+The meal is one line at the top of the card ("Snacks ▾ · from the time of day"); tapping it opens the choices. Naming a
+meal ("for lunch") still sets it. Each answer has one "Understood by… · nutrition from USDA" line; a follow-up added to an
+earlier card doesn't repeat it.
+
 ## Needs checking on a physical Android phone (not verifiable in CI)
 
 1. Tap a logged food on Today and Week: the editor opens; Save and Delete there work. Swipe left on a logged food: Delete appears;

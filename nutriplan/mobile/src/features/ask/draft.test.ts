@@ -3,8 +3,8 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { FoodMatch, FoodMatchGroup, RecipeSummary } from '../../api/types';
-import { addFood, amountOptions, blockers, chooseRecipe, commitLabel, draftFrom, isRecipe, recipesToLog, setRecipeServings, needsLook, otherPreparationIndex, preview, replaceItem, selectMatch, setAmount, setIncluded, toRequest, totals, withPickedFood } from './draft.ts';
+import type { AssistantResponse, FoodMatch, FoodMatchGroup, RecipeSummary } from '../../api/types';
+import { addFood, amountOptions, appendGroups, canJoin, blockers, chooseRecipe, commitLabel, draftFrom, isRecipe, recipesToLog, setRecipeServings, needsLook, otherPreparationIndex, preview, replaceItem, selectMatch, setAmount, setIncluded, toRequest, totals, withPickedFood } from './draft.ts';
 
 const per100 = (calories: number, protein = 0, carbs = 0, fat = 0) => ({ calories, protein, carbs, fat, fiber: 0, nutrients: {} });
 
@@ -263,4 +263,32 @@ test('the main button says what to do when something blocks it, and only promise
   assert.equal(commitLabel(ok, false), 'Log 1 selected');
   assert.equal(commitLabel(ok, true), 'Plan 1 selected');
   assert.equal(commitLabel([setIncluded(none[0], false)], false), 'Log 0 selected');
+});
+
+test('a follow-up adds to the open review only when it is the same kind of request for the same day and meal', () => {
+  const open = { planning: false, date: '2026-12-18', meal: 'Snack', saved: false };
+  const next = (over: Partial<AssistantResponse> = {}): AssistantResponse => ({
+    intent: 'LogFood', reply: '', usedLanguageModel: false, meal: null, date: '2026-12-18',
+    foodMatches: [toast], savedRecipes: [], recipeIdeas: [], cookable: [], ...over,
+  });
+  assert.equal(canJoin(open, next()), true, '"and an apple"');
+  assert.equal(canJoin(open, next({ intent: 'FindFood' })), true, 'a bare food is FindFood');
+  assert.equal(canJoin(open, next({ meal: 'Snack' })), true, 'naming the same meal');
+  assert.equal(canJoin(open, next({ meal: 'Lunch' })), false, 'another meal gets its own card');
+  assert.equal(canJoin(open, next({ date: '2026-12-17' })), false, 'another day');
+  assert.equal(canJoin(open, next({ intent: 'PlanMeal' })), false, 'planning is not logging');
+  assert.equal(canJoin({ ...open, planning: true }, next({ intent: 'PlanMeal' })), true, 'planning follow-up to a plan');
+  assert.equal(canJoin({ ...open, saved: true }, next()), false, 'once logged, the card is done');
+  assert.equal(canJoin(open, next({ foodMatches: [] })), false, 'no foods');
+  assert.equal(canJoin(open, next({ intent: 'FindRecipes' })), false);
+  assert.equal(canJoin(open, next({ recipeIdeas: [{} as never] })), false, 'something else to show');
+});
+
+test('appended foods are marked just added, and only the latest ones', () => {
+  let items = draftFrom([eggs]);
+  items = appendGroups(items, [toast], 't1:');
+  assert.deepEqual(items.map((i) => [i.group.text, !!i.added]), [[eggs.text, false], [toast.text, true]]);
+  items = appendGroups(items, [eggs], 't2:');
+  assert.deepEqual(items.map((i) => !!i.added), [false, false, true]);
+  assert.equal(new Set(items.map((i) => i.key)).size, 3, 'keys stay unique');
 });

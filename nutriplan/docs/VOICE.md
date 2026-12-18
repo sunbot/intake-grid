@@ -24,15 +24,21 @@ free, no paid audio API, on-device where the phone has the language installed. A
   words back and waits for a tap (no retry loop). Pausing, going offline, a permission problem and Stop all keep the
   words (Stop hands them to the normal text box).
 - **Microphone off** when you leave Ask, when the app goes to the background (it stays off until you tap Resume), after
-  2 minutes of quiet, and after 5 failed restarts in a row ("The microphone keeps stopping").
+  2 minutes of quiet, and after 5 failed restarts in a row ("The microphone keeps stopping"). Coming back to Ask listens
+  again by itself (with your words kept), but only when leaving Ask was what paused it (the `return` action); a pause
+  you chose, or one from the app going to the background, stays until you tap Resume.
+- **The bar** (2026-12-18, from the owner's "this feels clunky" screenshots): one slim row at the bottom with the status
+  icon, the status and your words (tap to edit), Send when there's something to send, and ⋯ for Pause/Resume, End
+  conversation and the pause length. While paused, the status icon is the Resume button.
 - **States** (icon + words, never colour alone): Listening, take your time · Still listening · sends in N s ·
   Working on it… · Your turn · Paused, your words are kept · Offline, your words are kept · Microphone is off · The phone’s speech service is blocked ·
   Voice input isn't available here. Live announcements are off while listening, so a screen reader's voice isn't
   written down as yours.
 - **Editing.** Tap your words to edit; listening pauses. Send sends the edit and listening carries on; Resume carries on
   without sending.
-- **Each message is a normal Ask message.** Nothing is logged without a tap, as before. Ask doesn't yet use earlier
-  messages as context ("make that two"): planned as follow-ups that change the open review card.
+- **Each message is a normal Ask message.** Nothing is logged without a tap, as before. A follow-up that only names
+  more foods ("and an apple") adds them to the review card that's still open (see LOGGING.md, "Follow-ups add to the
+  open card"). Changing a food on the open card by voice ("make that two") isn't done yet.
 
 ### Code
 
@@ -42,7 +48,7 @@ free, no paid audio API, on-device where the phone has the language installed. A
   food words, on-device when `getSupportedLocales` lists the language as installed (falls back to the platform recognizer if the on-device service refuses, including Android's "insufficient permissions", error 9). "Microphone is off" means Intake Grid's own permission is denied; a refusal by the phone's speech service (Speech Services by Google / the Google app) is shown separately, with the phone's message. Another
   engine (for example a local streaming model) only has to implement `SpeechEngine`.
 - `features/voice/useConversation.ts`: connects them; 250 ms clock while listening, `AppState` for backgrounding.
-- `features/voice/ConversationBar.tsx`: the dock. Reusable: the screen passes `send(text) → Promise<boolean>`.
+- `features/voice/ConversationBar.tsx`: the slim bar. Reusable: the screen passes `send(text) → Promise<boolean>`.
 - Browser tests: `mobile/e2e/voice.e2e.mjs` drive a fake `webkitSpeechRecognition`.
 
 ### Platforms

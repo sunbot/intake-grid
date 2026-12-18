@@ -5,7 +5,7 @@
  * Nutrition shown here is a preview: the per-100 g values USDA provides × the chosen grams. The server works out the
  * saved numbers itself from the food id and grams when you log, so the preview never becomes the source of truth.
  */
-import type { Food, FoodAmount, FoodMatch, FoodMatchGroup, Portion, QuantityStatus, RecipeAmount, RecipeSummary } from '@/api/types';
+import type { AssistantResponse, Food, FoodAmount, FoodMatch, FoodMatchGroup, Portion, QuantityStatus, RecipeAmount, RecipeSummary } from '@/api/types';
 
 export type DraftStatus = QuantityStatus | 'Edited';
 
@@ -26,6 +26,8 @@ export type DraftItem = {
   recipe?: { summary: RecipeSummary; servings: number; assumed: boolean } | null;
   /** The recipe is chosen (the default when there is one) instead of a database food. */
   useRecipe?: boolean;
+  /** Came from your latest follow-up ("and an apple"), so the row says "Just added". */
+  added?: boolean;
 };
 
 /** This item logs your recipe rather than a database food. */
@@ -62,9 +64,9 @@ function fromMatch(group: FoodMatchGroup, matchIndex: number): Pick<DraftItem, '
 }
 
 /** One draft item per food the assistant found, each starting on its best match. */
-export function draftFrom(groups: FoodMatchGroup[]): DraftItem[] {
+export function draftFrom(groups: FoodMatchGroup[], keyPrefix = ''): DraftItem[] {
   return groups.map((group, i) => ({
-    key: `${i}:${group.text}`,
+    key: `${keyPrefix}${i}:${group.text}`,
     group,
     matchIndex: group.matches.length ? 0 : -1,
     included: true,
@@ -248,4 +250,23 @@ export function addFood(items: DraftItem[], food: Food): DraftItem[] {
     status: 'NeedsAmount',
     included: true,
   }];
+}
+
+/**
+ * Follow-ups add to the review that's still open ("half an ounce of fish", then "and an apple") instead of starting a
+ * second card, when they are the same kind of request (log or plan) for the same day, name no other meal, and found
+ * only foods. Anything else (another day, "for lunch" when the card is on snacks, a recipe search, a change to a
+ * logged entry) gets its own answer.
+ */
+export function canJoin(open: { planning: boolean; date: string; meal: string; saved: boolean }, next: AssistantResponse): boolean {
+  if (open.saved || !next.foodMatches.length) return false;
+  // "I had…" is LogFood, a bare "and an apple" is often FindFood: both show the same review card. PlanMeal only joins a plan.
+  if ((next.intent === 'PlanMeal') !== open.planning || !['LogFood', 'FindFood', 'PlanMeal'].includes(next.intent)) return false;
+  if (next.date !== open.date || (next.meal != null && next.meal !== open.meal)) return false;
+  return !next.savedRecipes.length && !next.recipeIdeas.length && !next.cookable.length && !next.gaps && !next.entryEdits?.length;
+}
+
+/** The open review plus a follow-up's foods: the new rows are marked "Just added" (earlier ones no longer are). */
+export function appendGroups(items: DraftItem[], groups: FoodMatchGroup[], keyPrefix: string): DraftItem[] {
+  return [...items.map((i) => (i.added ? { ...i, added: false } : i)), ...draftFrom(groups, keyPrefix).map((i) => ({ ...i, added: true }))];
 }

@@ -8,7 +8,7 @@ import { AppCard, AppText, FilterChip, SecondaryButton, Skeleton } from '@/compo
 import { Composer } from '@/features/ask/Composer';
 import { EntryEditsCard } from '@/features/ask/EntryEditsCard';
 import { OtherResults } from '@/features/ask/OtherResults';
-import { ReviewCard } from '@/features/ask/ReviewCard';
+import { ReviewCard, type ReviewHandle } from '@/features/ask/ReviewCard';
 import { pendingLabel } from '@/features/ask/loading';
 import { today } from '@/lib/format';
 import { usePersistedState } from '@/lib/persisted';
@@ -17,7 +17,8 @@ import { DEFAULT_PAUSE_MS } from '@/features/voice/conversation';
 import { useConversation } from '@/features/voice/useConversation';
 import { useTheme } from '@/theme/ThemeProvider';
 
-type Turn = { id: number; text: string; generateIdeas?: boolean; response?: AssistantResponse; error?: string };
+/** `joined`: this turn's foods went into an earlier turn's open review card ("and an apple"), so it shows no card of its own. */
+type Turn = { id: number; text: string; generateIdeas?: boolean; response?: AssistantResponse; error?: string; joined?: boolean };
 
 const examples = ['2 eggs and toast for breakfast', 'Plan salmon and rice for Friday dinner', 'What could I eat to hit my protein?', 'What can I make with what I have?'];
 
@@ -41,6 +42,9 @@ export default function AskScreen() {
   // One request at a time. A ref, not `assistant.isPending`: conversation mode sends its next message the moment an
   // answer arrives, before the screen has re-rendered.
   const asking = useRef(false);
+  // The review cards on screen, by turn, and the latest one: a follow-up's foods go into it while it's still open.
+  const reviews = useRef(new Map<number, ReviewHandle>());
+  const lastReview = useRef<number | null>(null);
 
   const ask = async (id: number, message: string, generateIdeas?: boolean): Promise<boolean> => {
     setTurns((prev) => prev.map((x) => (x.id === id ? { id, text: message, generateIdeas } : x)));
@@ -48,7 +52,10 @@ export default function AskScreen() {
     asking.current = true;
     try {
       const response = await assistant.mutateAsync({ text: message, date: today(), generateIdeas });
-      setTurns((prev) => prev.map((x) => (x.id === id ? { ...x, response } : x)));
+      const open = lastReview.current !== null && lastReview.current !== id ? reviews.current.get(lastReview.current) : undefined;
+      const joined = open?.join(response, `${id}:`) ?? false;
+      if (!joined && response.foodMatches.length) lastReview.current = id;
+      setTurns((prev) => prev.map((x) => (x.id === id ? { ...x, response, joined } : x)));
     } catch (e) {
       ok = false;
       setTurns((prev) => prev.map((x) => (x.id === id ? { ...x, error: e instanceof Error ? e.message : String(e) } : x)));
@@ -73,9 +80,10 @@ export default function AskScreen() {
   const [pauseMs, setPauseMs] = usePersistedState<number>('intakegrid.voice.pauseMs', DEFAULT_PAUSE_MS);
   const conversation = useConversation({ send: (m) => send(m), pauseMs });
   const conversing = conversation.state.phase !== 'off';
-  // Tabs stay mounted when you switch away, so leaving Ask must turn the microphone off explicitly.
-  const { leave } = conversation;
-  useFocusEffect(useCallback(() => () => leave(), [leave]));
+  // Tabs stay mounted when you switch away, so leaving Ask must turn the microphone off explicitly. Coming back
+  // listens again, but only if leaving was what paused it (a pause you chose, or the app going to the background, stays).
+  const { leave, returned } = conversation;
+  useFocusEffect(useCallback(() => { returned(); return () => leave(); }, [leave, returned]));
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: t.colors.background }} behavior="padding" keyboardVerticalOffset={Platform.OS === 'web' ? 0 : headerHeight}>
@@ -105,7 +113,10 @@ export default function AskScreen() {
                 <View style={{ flexDirection: 'row' }}><SecondaryButton label="Try again" onPress={() => ask(turn.id, turn.text, turn.generateIdeas)} /></View>
               </AppCard>
             ) : null}
-            {turn.response ? <Response r={turn.response} /> : null}
+            {turn.response ? (
+              <Response r={turn.response} joined={!!turn.joined}
+                reviewRef={(h) => { if (h) reviews.current.set(turn.id, h); else reviews.current.delete(turn.id); }} />
+            ) : null}
             {turn.response?.canGenerateIdeas && turn === turns[turns.length - 1] ? (
               <SecondaryButton label="Generate 2 new ideas" disabled={assistant.isPending}
                 onPress={() => send(turn.text, true)} />
@@ -127,25 +138,31 @@ export default function AskScreen() {
   );
 }
 
-function Response({ r }: { r: AssistantResponse }) {
+function Response({ r, joined, reviewRef }: { r: AssistantResponse; joined: boolean; reviewRef: (h: ReviewHandle | null) => void }) {
   const t = useTheme();
   const who = r.interpreter === 'RecipeGeneration' ? 'Recipe ideas requested directly'
     : r.interpreter === 'Claude' || (!r.interpreter && r.usedLanguageModel) ? 'Understood by Claude'
     : r.interpreter === 'RulesFallback' ? 'Claude unavailable, built-in rules used'
     : 'Understood by built-in rules';
-  const provenance = r.foodMatches.length ? `${who} · numbers from the USDA food database` : who;
+  const provenance = r.foodMatches.length ? `${who} · nutrition from USDA` : who;
   return (
     <View style={{ gap: t.space.sm, borderLeftWidth: 3, borderLeftColor: t.colors.primaryLight, paddingLeft: t.space.md }}>
-      <AppText variant="body" tone="secondary">{r.reply}</AppText>
-      {r.foodMatches.length ? <ReviewCard response={r} /> : null}
+      {/* A joined follow-up's own reply ("Review these foods") would point at a card it doesn't have. */}
+      {joined ? null : <AppText variant="body" tone="secondary">{r.reply}</AppText>}
+      {joined ? (
+        <AppText variant="secondary" tone="secondary" accessibilityLiveRegion="polite">
+          Added to the list above ({r.foodMatches.length === 1 ? '1 food' : `${r.foodMatches.length} foods`}, marked “Just added”).
+        </AppText>
+      ) : r.foodMatches.length ? <ReviewCard response={r} ref={reviewRef} /> : null}
       <EntryEditsCard response={r} />
       <OtherResults r={r} />
-      <View accessible accessibilityLabel={`Source: ${provenance}`} style={{ gap: t.space.xs }}>
+      {/* One "understood by" line per card: a follow-up added to an earlier card doesn't repeat it. */}
+      {joined ? null : <View accessible accessibilityLabel={`Source: ${provenance}`} style={{ gap: t.space.xs }}>
         <AppText variant="caption" tone="muted">{provenance}</AppText>
         {r.interpreterNote && r.interpreter === 'RulesFallback' ? (
           <AppText variant="caption" tone="muted">{r.interpreterNote}</AppText>
         ) : null}
-      </View>
+      </View>}
     </View>
   );
 }

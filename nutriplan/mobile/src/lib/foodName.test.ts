@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { friendlyFoodName } from './foodName.ts';
+
+test('a category with only a descriptor after it is the food itself', () => {
+  // "Fish, NFS" once showed as just "NFS" in Ask's review.
+  assert.equal(friendlyFoodName('Fish, NFS'), 'Fish');
+  assert.match(friendlyFoodName('Fish, raw'), /^Fish\b/);
+  assert.match(friendlyFoodName('Fish, cooked'), /^Fish\b/);
+});
+
+test('a category followed by a food still drops the category', () => {
+  assert.equal(friendlyFoodName('Nuts, almonds'), 'Almonds');
+  assert.match(friendlyFoodName('Fish, salmon, Atlantic, farmed, raw'), /^Salmon\b/);
+});
