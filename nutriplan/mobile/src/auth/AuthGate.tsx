@@ -1,7 +1,9 @@
-import { useState, type ReactNode } from 'react';
+import { api } from '@/api/client';
+import { clearInvitation, invitationCode, pendingInvitation, subscribeInvitation } from './invitation';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ActivityIndicator, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AppText, PrimaryButton, SecondaryButton, TextButton } from '@/components/ds';
+import { AppText, PrimaryButton, SecondaryButton, TextButton, useSnackbar } from '@/components/ds';
 import { CloudOff, LogIn, LogOut, RefreshCw, ShieldAlert } from '@/components/ds/icons';
 import { loadSettings, saveSettings } from '@/lib/settings';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -10,12 +12,19 @@ import { useAuth } from './AuthProvider';
 /** Shows the app only to a signed-in, invited, active account; otherwise the matching sign-in or access screen. */
 export function AuthGate({ children }: { children: ReactNode }) {
   const { state } = useAuth();
+  const snackbar = useSnackbar();
+  const pending = useSyncExternalStore(subscribeInvitation, pendingInvitation, pendingInvitation);
+  useEffect(() => {
+    if (state.status !== 'active' || !pending) return;
+    clearInvitation();
+    snackbar({ message: pending === 'invalid' ? 'Invalid invitation link.' : 'You already have access. No invitation needed.' });
+  }, [state.status, pending, snackbar]);
   switch (state.status) {
     case 'active': return <>{children}</>;
     case 'loading':
     case 'checking': return <Centered><Spinner label={state.status === 'checking' ? 'Checking your account…' : 'Loading…'} /></Centered>;
-    case 'signedOut': return <SignInScreen notice={state.notice} />;
-    case 'denied': return <AccessDeniedScreen />;
+    case 'signedOut': return <SignInScreen notice={pending === 'invalid' ? 'Invalid invitation link.' : pending ? 'Invitation ready. Sign in to redeem it.' : state.notice} />;
+    case 'denied': return <AccessDeniedScreen key={state.subject} pending={pending} />;
     case 'unreachable': return <UnreachableScreen message={state.message} />;
     case 'unconfigured': return (
       <Centered>
@@ -100,23 +109,57 @@ function SignInScreen({ notice }: { notice?: string }) {
   );
 }
 
-function AccessDeniedScreen() {
+function AccessDeniedScreen({ pending }: { pending: string }) {
   const t = useTheme();
   const { state, signOut, recheck } = useAuth();
+  const snackbar = useSnackbar();
+  const [input, setInput] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
+  const value = input ?? (pending === 'invalid' ? '' : pending);
+  const redeem = async () => {
+    if (state.status !== 'denied' || request.current) return;
+    const code = invitationCode(value);
+    if (!code) { setError('Invalid invitation. Paste the full link or code.'); return; }
+    setBusy(true);
+    setError(null);
+    try {
+      const controller = new AbortController();
+      request.current = controller;
+      await api('/account/redeem', { method: 'POST', json: { code }, signal: controller.signal }, state.subject);
+      if (controller.signal.aborted) return;
+      clearInvitation();
+      snackbar({ message: 'Registration complete. Welcome to Intake Grid!' });
+      await recheck();
+    } catch (e) {
+      if (!request.current?.signal.aborted) setError(e instanceof Error ? e.message : 'Check your connection and try again.');
+    } finally {
+      request.current = null;
+      setBusy(false);
+    }
+  };
   if (state.status !== 'denied') return null;
   return (
     <Centered>
-      <Title icon={ShieldAlert} title={state.reason === 'Revoked' ? 'Access turned off' : 'Not invited yet'} />
+      <Title icon={ShieldAlert} title={state.reason === 'Revoked' ? 'Access turned off' : state.reason === 'Expired' ? 'Access expired' : state.reason === 'NotInvited' ? 'Join Intake Grid' : 'Verify your email'} />
       <AppText align="center">{state.message}</AppText>
       {state.email ? <AppText tone="secondary" align="center">Signed in as {state.email}</AppText> : null}
       {state.reason === 'NotInvited' ? (
         <View style={{ gap: t.space.xs, padding: t.space.md, borderRadius: t.radii.card, borderWidth: 1, borderColor: t.colors.border, backgroundColor: t.colors.surface }}>
-          <AppText variant="label" tone="secondary">Ask the owner to invite the email on this Google account. Setting up as the owner? Your account ID is:</AppText>
+          <AppText variant="label">Invitation code or link</AppText>
+          <TextInput editable={!busy} value={value} onChangeText={setInput} accessibilityLabel="Invitation code or link"
+            autoCorrect={false} autoCapitalize="none" autoComplete="off" maxLength={512}
+            style={{ color: t.colors.text, minHeight: t.sizes.touch, borderBottomWidth: 1, borderColor: t.colors.border }} />
+          <ErrorLine text={error ?? (pending === 'invalid' && input === null ? 'Invalid invitation link.' : null)} />
+          <PrimaryButton label="Redeem invitation" onPress={redeem} disabled={busy || !value.trim()} loading={busy} fullWidth />
+          <AppText variant="label" tone="secondary">Setting up as the owner? Your account ID is:</AppText>
           <AppText selectable variant="secondary" numeric>{state.subject}</AppText>
         </View>
       ) : null}
-      <PrimaryButton label="Try again" icon={RefreshCw} onPress={() => void recheck()} fullWidth />
-      <SecondaryButton label="Use a different account" icon={LogOut} onPress={() => void signOut()} fullWidth />
+      <PrimaryButton label="Try again" disabled={busy} icon={RefreshCw} onPress={() => void recheck()} fullWidth />
+      <SecondaryButton label="Use a different account" disabled={busy} icon={LogOut} onPress={() => void signOut()} fullWidth />
     </Centered>
   );
 }

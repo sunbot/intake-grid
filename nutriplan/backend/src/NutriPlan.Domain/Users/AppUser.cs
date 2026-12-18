@@ -13,12 +13,13 @@ public sealed class AppUser
 
     private AppUser() { } // EF
 
-    public AppUser(string displayName, string? email, UserRole role = UserRole.Member, Guid? id = null)
+    public AppUser(string displayName, string? email, UserRole role = UserRole.Member, Guid? id = null, DateTimeOffset? accessExpiresAt = null)
     {
         Id = id ?? Guid.NewGuid();
         DisplayName = string.IsNullOrWhiteSpace(displayName) ? "Intake Grid user" : displayName.Trim();
         Email = string.IsNullOrWhiteSpace(email) ? null : email.Trim();
         Role = role;
+        AccessExpiresAt = accessExpiresAt;
         IsActive = true;
         CreatedAt = UpdatedAt = DateTimeOffset.UtcNow;
     }
@@ -32,6 +33,8 @@ public sealed class AppUser
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
     public DateTimeOffset? LastLoginAt { get; private set; }
+
+    public DateTimeOffset? AccessExpiresAt { get; private set; }
 
     public void SignedIn(string? displayName, string? email, DateTimeOffset at)
     {
@@ -68,7 +71,7 @@ public sealed class ExternalIdentity
 }
 
 /// <summary>
-/// Permission for one verified email address to create an account. Stored as a hash, used once, revocable, expiring.
+/// Permission for one code holder or legacy verified email address to create an account. Stored as a hash, used once, revocable, expiring.
 /// Registration is closed unless an invitation exists.
 /// </summary>
 public sealed class Invitation
@@ -84,7 +87,13 @@ public sealed class Invitation
         ExpiresAt = expiresAt;
     }
 
+    // Legacy email hashes are always 64 hex characters. An empty value cannot match any address.
+    public static Invitation ForCode(string hash, Guid by, DateTimeOffset expires, DateTimeOffset? accessExpires) =>
+        new("", by, expires) { TokenHash = hash, AccessExpiresAt = accessExpires };
+
     public Guid Id { get; private set; }
+    public DateTimeOffset? AccessExpiresAt { get; private set; }
+    public string? TokenHash { get; private set; }
     public string EmailHash { get; private set; } = "";
     public Guid InvitedBy { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }

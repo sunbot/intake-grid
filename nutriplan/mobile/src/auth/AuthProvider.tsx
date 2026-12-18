@@ -87,6 +87,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!signInConfigured) return;
     setAuthBridge({
+      uid: () => userRef.current?.uid ?? null,
       token: async (force) => (userRef.current ? userRef.current.getIdToken(force) : null),
       sessionEnded: () => {
         if (ending.current || !userRef.current) return;

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, Share, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Constants from 'expo-constants';
 import * as Clipboard from 'expo-clipboard';
@@ -77,40 +77,89 @@ export default function SettingsScreen() {
   );
 }
 
-/** Owner only: invite a Google account by email, withdraw invitations, and turn people's access off or back on. */
+/** Owner only: create one-time invitations, withdraw invitations, and turn people's access off or back on. */
 function People({ me }: { me: Account }) {
   const snackbar = useSnackbar();
   const qc = useQueryClient();
-  const [email, setEmail] = useState('');
+  const [hours, setHours] = useState('48');
+  const [days, setDays] = useState('');
+  const [issued, setIssued] = useState<{ id: string; link: string; code: string; expiresAt: string } | null>(null);
   const invitations = useQuery({ queryKey: ['account', 'invitations'], queryFn: ({ signal }) => get<Invitation[]>('/account/invitations', signal) });
   const users = useQuery({ queryKey: ['account', 'users'], queryFn: ({ signal }) => get<Account[]>('/account/users', signal) });
   const refresh = () => qc.invalidateQueries({ queryKey: ['account'] });
   const onError = (e: unknown) => snackbar({ message: e instanceof Error ? e.message : String(e) });
 
+  // Keep plaintext only in this screen. The query cache holds the same metadata as the owner list.
+  const pending = issued && invitations.data?.some((item) => item.id === issued.id && item.status === 'Pending');
+  useEffect(() => {
+    if (!issued) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const expire = () => {
+      const remaining = Date.parse(issued.expiresAt) - Date.now();
+      if (pending === false) {
+        // A refresh discovered withdrawal or redemption on another device.
+        setIssued(null);
+      } else if (remaining <= 0) {
+        setIssued(null);
+        void qc.invalidateQueries({ queryKey: ['account', 'invitations'] });
+      } else {
+        // Invitations can last longer than the platform's maximum timeout.
+        timer = setTimeout(expire, Math.min(remaining, 2_147_483_647));
+      }
+    };
+    timer = setTimeout(expire, 0);
+    return () => clearTimeout(timer);
+  }, [issued, pending, qc]);
+
   const invite = useMutation({
-    mutationFn: () => post<Invitation>('/account/invitations', { email }),
-    onSuccess: () => { setEmail(''); refresh(); snackbar({ message: 'Invited. They can now sign in with that Google account (for 14 days).' }); },
+    onMutate: () => setIssued(null),
+    mutationFn: async () => {
+      if (!/^\d+$/.test(hours) || +hours < 1 || +hours > 8760) throw new Error('Choose 1 to 8760 hours.');
+      if (days && (!/^\d+$/.test(days) || +days < 1 || +days > 3650)) throw new Error('Choose 1 to 3650 days or leave blank.');
+      const { apiUrl } = await loadSettings();
+      const accessExpiresAt = days ? new Date(Date.now() + Number(days) * 86400000).toISOString() : null;
+      const { invitation, code } = await post<{ invitation: Invitation; code: string }>('/account/codes', { hours: +hours, accessExpiresAt });
+      qc.setQueryData<Invitation[]>(['account', 'invitations'], (items = []) =>
+        [invitation, ...items.filter((item) => item.id !== invitation.id)]);
+      setIssued({ id: invitation.id, expiresAt: invitation.expiresAt, code, link: `${apiUrl.replace(/\/+$/, '')}/#invite=${code}` });
+    },
+    onSuccess: refresh,
     onError,
   });
-  const revoke = useMutation({ mutationFn: (id: string) => del(`/account/invitations/${id}`), onSuccess: refresh, onError });
+  const revoke = useMutation({
+    mutationFn: (id: string) => del(`/account/invitations/${id}`),
+    onMutate: (id) => { if (id === issued?.id) setIssued(null); },
+    onSettled: refresh,
+    onError,
+  });
   const setActive = useMutation({
     mutationFn: (u: { id: string; active: boolean }) => post<Account>(`/account/users/${u.id}/active`, { active: u.active }),
     onSuccess: refresh,
     onError,
   });
 
-  const open = (invitations.data ?? []).filter((i) => !i.accepted && !i.revoked && new Date(i.expiresAt) > new Date());
   return (
     <Card style={{ gap: spacing.md }}>
       <Text style={font.heading}>People</Text>
       <Text style={font.small}>Only people you invite can sign in. Each person’s diary, plans, recipes and pantry are private to them.</Text>
-      <Field label="Invite a Google account (email)" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="off" />
-      <Button title="Send invitation" icon={UserPlus} onPress={() => invite.mutate()} loading={invite.isPending} disabled={!email.includes('@')} />
-      {open.length ? <Text style={font.small}>Open invitations</Text> : null}
-      {open.map((i) => (
+      <Field label="Invitation lifetime (hours)" value={hours} onChangeText={setHours} keyboardType="number-pad" />
+      <Field label="Access ends in days from now (blank for unlimited)" value={days} onChangeText={setDays} keyboardType="number-pad" />
+      <Button title="Create invitation" icon={UserPlus} onPress={() => invite.mutate()} loading={invite.isPending} disabled={invite.isPending} />
+      {issued && pending && !invite.isPending ? (
+        <View style={{ gap: spacing.sm }}>
+          <Text style={font.small}>Invitation {issued.id.slice(0, 8)}. Share privately. Only the first person to redeem gets access. This code is shown once.</Text>
+          <Text selectable style={font.body}>{issued.code}</Text>
+          <Button title="Copy invitation link" icon={Copy} onPress={() => Clipboard.setStringAsync(issued.link).then((copied) => snackbar({ message: copied ? 'Link copied.' : 'Copy failed. Select the code to copy it manually.' })).catch(onError)} />
+          {Platform.OS !== 'web' ? <Button title="Share invitation" variant="secondary" onPress={() => Share.share({ message: issued.link }).catch(onError)} /> : null}
+          <Button title="Hide code" variant="secondary" onPress={() => setIssued(null)} />
+        </View>
+      ) : null}
+      <Button title="Refresh people and invitations" variant="secondary" compact onPress={() => void refresh()} />
+      {(invitations.data ?? []).map((i) => (
         <View key={i.id} style={styles.row}>
-          <Text style={[font.body, { flex: 1 }]}>Expires {new Date(i.expiresAt).toLocaleDateString()}</Text>
-          <Button title="Withdraw" variant="secondary" compact icon={Trash2} onPress={() => revoke.mutate(i.id)} />
+          <Text style={[font.body, { flex: 1 }]}>{i.status} · {i.id.slice(0, 8)} · deadline {new Date(i.expiresAt).toLocaleString()}
+            {i.accessExpiresAt ? ` · Access until ${new Date(i.accessExpiresAt).toLocaleString()}` : ''}</Text>
+          {i.status === 'Pending' ? <Button title="Revoke" variant="secondary" compact icon={Trash2} onPress={() => revoke.mutate(i.id)} /> : null}
         </View>
       ))}
       {(users.data ?? []).filter((u) => u.id !== me.id).length ? <Text style={font.small}>Members</Text> : null}
@@ -118,8 +167,9 @@ function People({ me }: { me: Account }) {
         <View key={u.id} style={styles.row}>
           <Text style={[font.body, { flex: 1, color: u.isActive ? colors.text : colors.textMuted }]}>
             {u.displayName}{u.email ? ` · ${u.email}` : ''}{u.isActive ? '' : ' · Access off'}
+            {u.accessExpiresAt ? ` · ${Date.parse(u.accessExpiresAt) <= users.dataUpdatedAt ? 'Expired' : 'Access until'} ${new Date(u.accessExpiresAt).toLocaleString()}` : ''}
           </Text>
-          <Button title={u.isActive ? 'Turn off' : 'Turn on'} variant="secondary" compact onPress={() => setActive.mutate({ id: u.id, active: !u.isActive })} />
+          {(!u.accessExpiresAt || Date.parse(u.accessExpiresAt) > users.dataUpdatedAt) ? <Button title={u.isActive ? 'Turn off' : 'Turn on'} variant="secondary" compact onPress={() => setActive.mutate({ id: u.id, active: !u.isActive })} /> : null}
         </View>
       ))}
       {invitations.error || users.error ? <Text style={[font.small, { color: colors.danger }]}>Couldn’t load people. {((invitations.error ?? users.error) as Error).message}</Text> : null}

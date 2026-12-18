@@ -6,16 +6,25 @@ import type { AuthBridge } from './bridge';
  */
 export async function fetchWithAuth(
   doFetch: (url: string, init: RequestInit) => Promise<Response>,
-  auth: Pick<AuthBridge, 'token'> | null,
+  auth: Pick<AuthBridge, 'token' | 'uid'> | null,
   url: string,
   init: RequestInit & { headers: Record<string, string> },
+  expectedUid: string | null = auth?.uid() ?? null,
 ): Promise<Response> {
+  // Never replay a write under a different account, even if Firebase changed in another tab.
+  const checkSession = () => {
+    if (init.signal?.aborted || (auth?.uid() ?? null) !== expectedUid)
+      throw Object.assign(new Error('Request cancelled.'), { name: 'AbortError' });
+  };
   const send = async (forceRefresh: boolean) => {
+    checkSession();
     const token = auth ? await auth.token(forceRefresh) : null;
-    if (init.signal?.aborted) throw new Error('Request cancelled.');
+    checkSession();
     const headers = { ...init.headers };
     if (token) headers.Authorization = `Bearer ${token}`;
-    return doFetch(url, { ...init, headers });
+    const response = await doFetch(url, { ...init, headers });
+    checkSession();
+    return response;
   };
   const first = await send(false);
   return first.status === 401 && auth && !init.signal?.aborted ? send(true) : first;

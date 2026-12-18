@@ -99,6 +99,14 @@ Google Play developer account, upload key and first manual upload to Internal te
 
 ## Increment log
 
+- PR #110 review fixes — Pin invitation redemption to the confirmed UID, remove stale sharing controls
+  and handle invitation fragments before routing even when signed in. Browser tests restore a simulated
+  Firebase session across a full reload with the sign-in gate enabled.
+
+- 2026-12-17 — Single-use invitation links in Settings → People, verified Google redemption and optional
+  account deadlines implemented on `feature/invite-only-registration`. See AUTH.md for rollout and rollback.
+  Owner phone check pending for Android share/copy, browser sign-in, pasted link and expired access.
+
 - 2026-12-18 — **Ask date/meal references and voice conversation mode merged to master** at the owner's request.
   PR #109 (day words worked out by rules, also replacing Claude's date; past-day logs name the day) merged without Codex's
   review (requested, not yet posted). Voice conversation mode (`docs/VOICE.md`: continuous on-device listening, our own pause

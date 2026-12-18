@@ -3,6 +3,8 @@
  * these once. Kept tiny so the client stays testable.
  */
 export type AuthBridge = {
+  /** Local guard for retries. The server derives identity only from the ID token. */
+  uid(): string | null;
   /** The current Firebase ID token (refreshed by Firebase when near expiry), or null when signed out. */
   token(forceRefresh: boolean): Promise<string | null>;
   /** The server rejected even a fresh token: end the session and show sign-in. */
@@ -16,4 +18,4 @@ export const setAuthBridge = (b: AuthBridge | null) => { bridge = b; };
 export const authBridge = () => bridge;
 
 /** Reasons the API gives for an account that is signed in but may not use the app. */
-export const accessDeniedReasons = new Set(['NotInvited', 'Revoked', 'EmailNotVerified']);
+export const accessDeniedReasons = new Set(['NotInvited', 'Revoked', 'Expired', 'EmailNotVerified']);

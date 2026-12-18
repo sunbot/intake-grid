@@ -15,11 +15,11 @@ export class ApiError extends Error {
  * A 401 is retried once with a freshly refreshed token; if that is rejected too, the session ends and the app shows
  * sign-in. Tokens go only in the Authorization header: never in URLs or logs.
  */
-export async function api<T>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
+export async function api<T>(path: string, init: RequestInit & { json?: unknown } = {}, expectedUid = authBridge()?.uid() ?? null): Promise<T> {
   // A read that fails because the server is asleep waits and retries, with a banner; see wake.ts.
   const done = isRead(init.method) ? trackRead() : null;
   try {
-    return await withWakeRetry((signal) => request<T>(path, { ...init, signal }), {
+    return await withWakeRetry((signal) => request<T>(path, { ...init, signal }, expectedUid), {
       method: init.method, signal: init.signal,
       offline: () => typeof navigator !== 'undefined' && navigator.onLine === false,
     });
@@ -28,7 +28,7 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
   }
 }
 
-async function request<T>(path: string, init: RequestInit & { json?: unknown }): Promise<T> {
+async function request<T>(path: string, init: RequestInit & { json?: unknown }, expectedUid: string | null): Promise<T> {
   const { apiUrl } = await loadSettings();
   const auth = authBridge();
   const headers: Record<string, string> = { Accept: 'application/json', ...(init.headers as Record<string, string>) };
@@ -40,14 +40,15 @@ async function request<T>(path: string, init: RequestInit & { json?: unknown }):
 
   let res: Response;
   try {
-    res = await fetchWithAuth(fetch, auth, `${apiUrl}/api${path}`, { ...init, headers, body });
-  } catch {
+    res = await fetchWithAuth(fetch, auth, `${apiUrl}/api${path}`, { ...init, headers, body }, expectedUid);
+  } catch (e) {
+    if (e instanceof Error && e.name === 'AbortError') throw e;
     throw new ApiError(`Can't reach the server at ${apiUrl}. Check your connection.`, 0);
   }
   if (res.status === 204) return undefined as T;
   const text = await res.text();
   // A cancelled response must not change a session if the transport finished late.
-  if (init.signal?.aborted) throw new Error('Request cancelled.');
+  if (init.signal?.aborted || (auth?.uid() ?? null) !== expectedUid) throw new Error('Request cancelled.');
   let data: any;
   try {
     data = text ? JSON.parse(text) : undefined;
