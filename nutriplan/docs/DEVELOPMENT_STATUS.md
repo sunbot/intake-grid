@@ -99,6 +99,14 @@ Google Play developer account, upload key and first manual upload to Internal te
 
 ## Increment log
 
+- 2026-12-18 — **Ask matching fixes** (branch `claude/ask-matching-fixes`, from the owner's Ask screenshots). A bare
+  "fish"/"beef"/"chicken" now means the food itself, not a dish or a meat-free stand-in (`FoodRanker`); filet mignon is matched as
+  beef tenderloin (Ask and recipe lines); "2 steaks (about 8 oz each)" is 16 oz, not 8 (`QuantityTextParser`); a recipe search with
+  no full match falls back to recipe names and tags only, never ingredient lines ("rice" in "1 tsp rice vinegar"), and says so;
+  the recipe idea card's buttons wrap instead of running off the card. Regression tests for each; LOGGING.md has the before/after.
+- 2026-12-18 — PRs #112 (a cooked word no longer turns a dish into another food), #113 (clearer invitation list) and #114
+  (People & access page in Settings; no owner can be switched off) merged to master; APK build 58 from b82c01b.
+
 - PR #110 review fixes — Pin invitation redemption to the confirmed UID, remove stale sharing controls
   and handle invitation fragments before routing even when signed in. Browser tests restore a simulated
   Firebase session across a full reload with the sign-in gate enabled.

@@ -472,6 +472,37 @@ public class ServiceTests
     }
 
     [Fact]
+    public void Ranker_takes_a_bare_category_word_to_mean_the_food_itself()
+    {
+        // "half an ounce of fish" once logged "Fish sandwich, NFS": "Fish, NFS" lost because "NFS" was read as the food's name.
+        var fish = new[]
+        {
+            Row("Fish sandwich, NFS", FoodSource.UsdaSurvey), Row("Fish curry", FoodSource.UsdaSurvey),
+            Row("Fish broth", FoodSource.UsdaSurvey), Row("Fish, NFS", FoodSource.UsdaSurvey),
+        };
+        Assert.Equal("Fish, NFS", FoodRanker.Rank("fish", fish)[0].Food.Name);
+        var beef = new[] { Row("Beef curry", FoodSource.UsdaSurvey), Row("Beef jerky", FoodSource.UsdaSurvey), Row("Beef, NFS", FoodSource.UsdaSurvey) };
+        Assert.Equal("Beef, NFS", FoodRanker.Rank("beef", beef)[0].Food.Name);
+
+        // Meat-free stand-ins and by-products aren't what "chicken" means.
+        var chicken = new[]
+        {
+            Row("Chicken, meatless, NFS", FoodSource.UsdaSurvey), Row("Chicken, tail", FoodSource.UsdaSurvey),
+            Row("Chicken, skin (drumsticks and thighs), raw", FoodSource.UsdaSrLegacy),
+            Row("Chicken, breast, boneless, skinless, raw", FoodSource.UsdaFoundation),
+        };
+        Assert.Equal("Chicken, breast, boneless, skinless, raw", FoodRanker.Rank("chicken", chicken)[0].Food.Name);
+        var thigh = new[] { Row("Chicken, skin (drumsticks and thighs), raw", FoodSource.UsdaSrLegacy), Row("Chicken, thigh, meat and skin, raw", FoodSource.UsdaSrLegacy) };
+        Assert.Equal("Chicken, thigh, meat and skin, raw", FoodRanker.Rank("chicken thigh", thigh, recipeIngredient: true)[0].Food.Name);
+    }
+
+    [Theory]
+    [InlineData("filet mignon", "beef tenderloin steak")]
+    [InlineData("grilled filet mignon", "grilled beef tenderloin steak")]
+    [InlineData("beef fillet mignon", "beef tenderloin steak")]
+    public void Filet_mignon_is_searched_as_tenderloin(string said, string expected) => Assert.Equal(expected, FoodService.AsUsdaSpells(said));
+
+    [Fact]
     public void Ranker_boosts_foods_you_log_often()
     {
         var a = new FoodSearchRow(MakeFood("Yogurt, Greek, plain, nonfat", FoodSource.UsdaFoundation), 0.4, 0);

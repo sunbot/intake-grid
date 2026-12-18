@@ -44,10 +44,15 @@ public static partial class FoodRanker
     /// <summary>Descriptors USDA uses for the plain, default form of a food.</summary>
     private static readonly HashSet<string> DefaultDescriptors = ["whole", "plain", "fresh", "regular", "long-grain", "all commercial varieties", "nfs"];
 
-    /// <summary>Signals a processed/derived product rather than the food itself.</summary>
-    /// <summary>Organ meats and by-products: never what a plain "chicken" or "beef" means, so a strong penalty unless asked for.</summary>
-    private static readonly HashSet<string> OrganWords = ["giblet", "giblets", "foot", "gizzard", "gizzards", "liver", "livers", "heart", "hearts", "neck", "necks", "feet", "tongue", "kidney", "kidneys", "tripe", "brain", "brains"];
+    /// <summary>Organ meats, by-products and meat-free stand-ins ("Chicken, meatless", "Chicken, tail", "Chicken, back"): never
+    /// what a plain "chicken" or "beef" means, so a strong penalty unless asked for.</summary>
+    private static readonly HashSet<string> OrganWords =
+    [
+        "giblet", "giblets", "foot", "gizzard", "gizzards", "liver", "livers", "heart", "hearts", "neck", "necks", "feet", "tongue", "kidney",
+        "kidneys", "tripe", "brain", "brains", "tail", "back", "meatless", "vegetarian",
+    ];
 
+    /// <summary>Signals a processed/derived product rather than the food itself.</summary>
     private static readonly HashSet<string> ProcessedWords =
     [
         "breaded", "nugget", "tender", "ground", "topping", "roll", "patty", "patties", "stick", "imitation", "babyfood", "canned", "dried",
@@ -85,7 +90,12 @@ public static partial class FoodRanker
         var querySet = queryTokens.ToHashSet();
 
         // The "head" segment names the food itself: skip a leading category ("Nuts, almonds").
-        var head = segments.Length > 1 && CategoryPrefixes.Contains(segments[0]) ? segments[1] : segments.FirstOrDefault() ?? "";
+        // Descriptor segments ("NFS", "raw", "fresh") aren't a food, so the head is the first segment after the category that
+        // is one ("Pork, fresh, belly, raw" → belly); with none, the category is the food itself ("Fish, NFS", "Beef, raw").
+        // Otherwise a plain "fish" ranked "Fish sandwich, NFS" above "Fish, NFS".
+        var head = segments.Length > 1 && CategoryPrefixes.Contains(segments[0])
+            ? segments.Skip(1).FirstOrDefault(s => !IsDescriptorOnly(s)) ?? segments[0]
+            : segments.FirstOrDefault() ?? "";
         var headTokens = Tokens(head).ToList();
 
         // Coverage: share of query words found in the name (or brand).
@@ -129,6 +139,9 @@ public static partial class FoodRanker
         if (recipeIngredient && nameTokens.Contains("nfs")) score -= RecipeNfsPenalty;
         score -= 4 * nameTokens.Count(t => ProcessedWords.Contains(t) && !querySet.Contains(t));
         score -= 14 * nameTokens.Count(t => OrganWords.Contains(t) && !querySet.Contains(t));
+        // Skin on its own ("Chicken, skin (drumsticks and thighs)") is a by-product too; "with skin" or "meat and skin" isn't.
+        if (!querySet.Contains("skin") && segments.Skip(1).Any(s => s == "skin" || s.StartsWith("skin (", StringComparison.Ordinal)))
+            score -= 14;
 
         // Plain is better: penalise extra words that weren't asked for.
         // For a recipe ingredient, USDA's parenthetical notes ("(Includes foods for USDA's Food Distribution Program)",
@@ -180,6 +193,9 @@ public static partial class FoodRanker
 
         return score;
     }
+
+    private static bool IsDescriptorOnly(string segment) =>
+        DefaultDescriptors.Contains(segment) || FoodPreparation.IsCookedWord(segment) || FoodPreparation.IsRawWord(segment);
 
     public const double MeasuredPortionBoost = 2;
     public const double RecipeSurveyPenalty = 5;

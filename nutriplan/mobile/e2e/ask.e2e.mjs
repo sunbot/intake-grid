@@ -379,3 +379,29 @@ test('a log for today shows no day banner', async () => {
   assert.equal(await p.getByText(/Logging to/).count(), 0);
   await ctx.close();
 });
+
+// "Save and review (2)" ran off the right edge of the idea card on a phone: the two buttons were in a row that couldn't wrap.
+for (const width of [320, 360]) {
+  test(`a recipe idea's buttons stay inside the card at ${width} px`, async () => {
+    const ctx = await b.newContext({ viewport: { width, height: 800 }, hasTouch: true, isMobile: true });
+    const p = await ctx.newPage();
+    const lines = [0, 1].map((position) => ({ position, rawText: `line ${position}`, foodText: `line ${position}`, status: 'Unmatched', matchConfidence: 0 }));
+    const idea = { name: 'Teriyaki filet mignon bowls', description: 'Quick', servings: 4, ingredients: ['line 0', 'line 1'], directions: 'Cook.', perServing: N(400, 30, 40, 12), coverage: 0.5, warnings: [], lines };
+    await mockApi(p, {
+      'POST /api/assistant': () => ({ ...response, intent: 'FindRecipes', reply: '1 new idea.', foodMatches: [], recipeIdeas: [idea] }),
+      'GET /api/recipes': () => [200, []],
+    });
+    await p.goto(`${server.url}/assistant`);
+    await p.getByRole('textbox', { name: 'Describe what you ate or ask a question' }).fill('teriyaki filet mignon');
+    await p.getByRole('button', { name: 'Send' }).click();
+    const save = p.getByRole('button', { name: 'Save and review (2)' });
+    await save.waitFor({ timeout: 15000 });
+    const row = await p.getByTestId('idea-actions').boundingBox();
+    for (const name of ['Ingredients', 'Save and review (2)']) {
+      const box = await p.getByRole('button', { name }).boundingBox();
+      assert.ok(box.x >= row.x - 0.5 && box.x + box.width <= row.x + row.width + 0.5, `${name} spans ${box.x}–${box.x + box.width}, its row ${row.x}–${row.x + row.width}`);
+      assert.ok(box.x + box.width <= width, `${name} ends at ${box.x + box.width}, screen is ${width}`);
+    }
+    await ctx.close();
+  });
+}

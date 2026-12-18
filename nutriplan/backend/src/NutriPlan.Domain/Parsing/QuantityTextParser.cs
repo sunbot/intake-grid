@@ -171,8 +171,9 @@ public static partial class QuantityTextParser
                  && (unit is null || CountUnits.Contains(unit) || Units.Units.Find(unit) is { Kind: UnitKind.Volume or UnitKind.Mass }))
         {
             // A weight in the note is the most precise amount there is: "1 cup (220 g) brown sugar" → 220 g,
-            // "4 chicken breasts (about 1½ pounds)" → 1.5 lb in total.
-            amount = innerQty!.Amount;
+            // "4 chicken breasts (about 1½ pounds)" → 1.5 lb in total; "2 steaks (about 8 oz each)" → 2 × 8 oz.
+            var perItem = (unit is null || CountUnits.Contains(unit)) && amount > 1 && EachWord().IsMatch(parenContent!);
+            amount = perItem ? amount * innerQty!.Amount : innerQty!.Amount;
             unit = innerQty.Unit;
         }
 
@@ -439,5 +440,8 @@ public static partial class QuantityTextParser
     [GeneratedRegex(@"^(?:(?:ok(?:ay)?|so|um+|uh+)[, ]+)?(?:i(?:'ve|\s+have)?\s+(?:just\s+)?(?:had|ate|eaten|drank|drunk|consumed)|(?:please\s+)?(?:log|add|track|record))\s+", RegexOptions.IgnoreCase)] private static partial Regex LeadingVerb();
     [GeneratedRegex(@"\b(hundred|thousand)\s+and\s+(?=\w)", RegexOptions.IgnoreCase)] private static partial Regex HundredAnd();
     [GeneratedRegex(@"^\d{2,3}/\d{2,3}$")] private static partial Regex PercentRatio();
+    [GeneratedRegex(@"\beach\b", RegexOptions.IgnoreCase)]
+    private static partial Regex EachWord();
+
     [GeneratedRegex(@"\s*(?:,|;|\band\b(?!\s+(?:a\s+)?(?:half|quarter|third)\b)|\bwith\b|\bplus\b|\n)\s*", RegexOptions.IgnoreCase)] private static partial Regex ItemSeparator();
 }

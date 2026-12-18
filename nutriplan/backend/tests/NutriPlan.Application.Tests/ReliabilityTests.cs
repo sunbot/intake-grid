@@ -439,6 +439,26 @@ public class ReliabilityTests
         Assert.Empty(r.SavedRecipes);                                   // "Banana bread" has eggs, but isn't what was asked for
     }
 
+    [Fact]
+    public async Task A_recipe_search_with_no_full_match_falls_back_to_names_and_tags_not_ingredient_lines()
+    {
+        // "teriyaki rice bowl" once listed every recipe with "1 tsp rice vinegar" in it.
+        var noodles = new Domain.Recipes.Recipe("Sesame noodles", 4);
+        noodles.SetIngredientLines(["8 oz noodles", "1 tsp rice vinegar"]);
+        _store.Recipes.Add(noodles);
+        var fried = new Domain.Recipes.Recipe("Fried rice", 4);
+        fried.SetIngredientLines(["2 cups cooked rice", "2 eggs"]);
+        _store.Recipes.Add(fried);
+        var teriyaki = new Domain.Recipes.Recipe("Chicken thighs", 4);
+        teriyaki.SetCategories(["Teriyaki"]);
+        _store.Recipes.Add(teriyaki);
+
+        var r = await Assistant(null).HandleAsync(new AssistantRequest("teriyaki rice bowl recipes", Sat));
+        Assert.Equal("FindRecipes", r.Intent);
+        Assert.Equal(["Chicken thighs", "Fried rice"], r.SavedRecipes.Select(s => s.Name).Order());
+        Assert.StartsWith("None of your recipes has all of that. 2 have \"teriyaki\" or \"rice\" in the name or tags", r.Reply);
+    }
+
     private Domain.Recipes.Recipe SavedRecipe(string name, double kcalPerServing)
     {
         var recipe = new Domain.Recipes.Recipe(name, 4);

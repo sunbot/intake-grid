@@ -41,6 +41,7 @@ public class ImportTests
     [InlineData("Rao's Homemade marinara sauce", "spaghetti sauce")]
     [InlineData("bone-in pork shoulder", "pork fresh shoulder whole separable lean and fat raw")]
     [InlineData("ground cumin", "spices cumin seed")]
+    [InlineData("filet mignon steaks", "beef tenderloin steak raw")]
     [InlineData("kosher salt", "salt table")]
     [InlineData("extra-virgin olive oil", "oil olive salad or cooking")]
     [InlineData("spaghetti", "pasta dry enriched")]
