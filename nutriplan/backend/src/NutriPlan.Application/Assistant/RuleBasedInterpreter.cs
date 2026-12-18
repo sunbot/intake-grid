@@ -21,7 +21,7 @@ public static partial class RuleBasedInterpreter
             return new InterpretedRequest(AssistantIntent.WhatCanIMake, [], null, null, null, null, null);
 
         if (FillGaps().IsMatch(lower))
-            return new InterpretedRequest(AssistantIntent.FillGaps, [], null, DateFrom(lower, today), null, null, null);
+            return new InterpretedRequest(AssistantIntent.FillGaps, [], null, DateReferences.Find(lower, today, forward: true)?.Date, null, null, null);
 
         // "remove the cookie from yesterday", "change my lunch rice to 1 cup": a logged entry, found and previewed, never
         // changed until confirmed.
@@ -29,14 +29,14 @@ public static partial class RuleBasedInterpreter
         {
             var what = EntryTarget(t[rm.Length..]);
             return new InterpretedRequest(AssistantIntent.RemoveEntry, SplitTargets(what).Select(w => new InterpretedItem(w, null, null, null, null, null)).ToList(),
-                EntryMeal(lower), DateFrom(lower, today) ?? WeekdayFrom(lower, today, forward: false), null, null, null);
+                EntryMeal(lower), DateReferences.Find(lower, today, forward: false)?.Date, null, null, null);
         }
         if (ChangeVerb().Match(lower) is { Success: true } ch && ToAmount().Match(t, ch.Length) is { Success: true } to)
         {
             var what = EntryTarget(t[ch.Length..to.Index]);
             var amount = QuantityTextParser.Parse(to.Groups[1].Value + " x");
             return new InterpretedRequest(AssistantIntent.ChangeEntry, [new InterpretedItem(what, amount.Amount, amount.Unit, null, null, null)],
-                EntryMeal(lower), DateFrom(lower, today) ?? WeekdayFrom(lower, today, forward: false), null, null, null);
+                EntryMeal(lower), DateReferences.Find(lower, today, forward: false)?.Date, null, null, null);
         }
 
         if (RecipeWords().IsMatch(lower))
@@ -49,18 +49,22 @@ public static partial class RuleBasedInterpreter
             return new InterpretedRequest(AssistantIntent.FindRecipes, [], null, null, query.Length == 0 ? t : query, count, null);
         }
 
-        var meal = MealFrom(lower);
         var wantsPlan = PlanWords().IsMatch(lower);
         // "Friday": the coming Friday when planning, the last one when logging ("I had pizza on Friday").
-        var date = DateFrom(lower, today) ?? WeekdayFrom(lower, today, forward: wantsPlan || !LogVerbs().IsMatch(lower) && !lower.Contains("had") && !lower.Contains("ate"));
-        var isLog = LogVerbs().IsMatch(lower) || meal is not null;
+        var found = DateReferences.Find(lower, today, Forward(lower, wantsPlan));
+        var date = found?.Date;
+        // Meal words are read with the day words taken out, so "for tomorrow's breakfast" is breakfast. Only a meal the
+        // person named makes it a log; one the day words imply ("last night" = dinner) just fills the meal in.
+        var named = MealFrom(DateReferences.Strip(lower));
+        var meal = named ?? found?.Meal;
+        var isLog = LogVerbs().IsMatch(lower) || named is not null;
         // Anything for a future day is a plan: you can't have eaten it yet.
         var isPlan = wantsPlan || date > today;
 
         var cleaned = PlanWords().Replace(t, " ");
+        // Day words first, so "for tomorrow's breakfast" becomes "for breakfast" and the meal words then go too.
+        cleaned = DateReferences.Strip(cleaned);
         cleaned = ExplicitMeal().Replace(cleaned, " ");
-        cleaned = DatePhrase().Replace(cleaned, " ");
-        cleaned = WeekdayPhrase().Replace(cleaned, " ");
         cleaned = MultiSpace().Replace(cleaned, " ").Trim();
 
         var items = QuantityTextParser.SplitItems(cleaned)
@@ -92,24 +96,24 @@ public static partial class RuleBasedInterpreter
         };
     }
 
-    public static DateOnly? DateFrom(string lower, DateOnly today) =>
-        lower.Contains("yesterday") ? today.AddDays(-1) :
-        lower.Contains("tomorrow") ? today.AddDays(1) :
-        lower.Contains("today") ? today : null;
+    /// <summary>A bare weekday or month-day points forward unless the sentence says it was eaten ("I had…").</summary>
+    private static bool Forward(string lower, bool wantsPlan) =>
+        wantsPlan || !LogVerbs().IsMatch(lower) && !lower.Contains("had") && !lower.Contains("ate");
 
-    private static readonly string[] Weekdays = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
-
-    /// <summary>"friday", "on fri", "next tuesday" → that date: the coming one (forward) or the most recent one.</summary>
-    public static DateOnly? WeekdayFrom(string lower, DateOnly today, bool forward)
+    /// <summary>
+    /// The date the rules read from the words, for a request someone else (the language model) understood: plans look
+    /// forward, logs and edits back, anything else as the rules would. Null when there are no day words.
+    /// </summary>
+    public static DateOnly? DateFor(string text, DateOnly today, AssistantIntent intent)
     {
-        var m = WeekdayPhrase().Match(lower);
-        if (!m.Success) return null;
-        var word = m.Groups["day"].Value;
-        var target = Array.FindIndex(Weekdays, d => d.StartsWith(word[..3]));
-        if (target < 0) return null;
-        var diff = (target - (int)today.DayOfWeek + 7) % 7;
-        if (forward) return today.AddDays(diff == 0 && m.Groups["next"].Success ? 7 : diff);
-        return today.AddDays(diff == 0 ? 0 : diff - 7);
+        var lower = text.Trim().ToLowerInvariant();
+        var forward = intent switch
+        {
+            AssistantIntent.PlanMeal => true,
+            AssistantIntent.LogFood or AssistantIntent.ChangeEntry or AssistantIntent.RemoveEntry => false,
+            _ => Forward(lower, PlanWords().IsMatch(lower)),
+        };
+        return DateReferences.Find(lower, today, forward)?.Date;
     }
 
     private static string? CookedStateFrom(string text)
@@ -144,9 +148,6 @@ public static partial class RuleBasedInterpreter
     [GeneratedRegex(@"\b(?:for|at|during|as|after|before)\s+(?:my\s+|the\s+|a\s+)?(?<meal>breakfast|lunch|dinner|supper|snacks?)\b|^\s*(?<meal>breakfast|lunch|dinner|supper|snacks?)\s*[:,-]\s*|\s(?<meal>breakfast|lunch|dinner|supper|snacks?)\s*[.!]?\s*$", RegexOptions.IgnoreCase)]
     private static partial Regex ExplicitMeal();
 
-    [GeneratedRegex(@"\b(yesterday|today|tomorrow|this morning|tonight)\b", RegexOptions.IgnoreCase)]
-    private static partial Regex DatePhrase();
-
     [GeneratedRegex(@"\b(cooked|grilled|roasted|baked|fried|boiled|steamed|broiled|scrambled|sauteed|poached)\b")]
     private static partial Regex CookedWords();
 
@@ -156,16 +157,11 @@ public static partial class RuleBasedInterpreter
     [GeneratedRegex(@"^(plan|schedule|let'?s have|i'?ll have|i want to have)\b|\b(to|on|in) (my|the) (meal )?plan\b|\bmeal plan\b|\bplan (for|to have)\b", RegexOptions.IgnoreCase)]
     private static partial Regex PlanWords();
 
-    /// <summary>Full day names anywhere ("friday dinner"); short ones only after on/this/for/next, so "sun-dried" isn't Sunday.</summary>
-    [GeneratedRegex(@"\b(?:(?:on|this|for|(?<next>next)) (?<day>mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)\b|(?:(?:on|this|for|(?<next>next)) )?(?<day>monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b)", RegexOptions.IgnoreCase)]
-    private static partial Regex WeekdayPhrase();
-
     /// <summary>What to find, without meal/day words: "my lunch rice" → "rice", "the cookie from yesterday" → "cookie".</summary>
     private static string EntryTarget(string text)
     {
         var x = AnyMeal().Replace(text, " ");
-        x = DatePhrase().Replace(x, " ");
-        x = WeekdayPhrase().Replace(x, " ");
+        x = DateReferences.Strip(x);
         x = EntryFiller().Replace(x, " ");
         return MultiSpace().Replace(x, " ").Trim(' ', '.', ',', '!', '?');
     }

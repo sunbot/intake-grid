@@ -13,7 +13,6 @@ API 25, all with PostgreSQL; app unit 242; browser 77; typecheck and lint clean.
 
 | Agent | Branch | Areas / files | Since |
 |---|---|---|---|
-| Claude | `claude/voice-conversation-mode` | Voice conversation mode: `mobile/src/features/voice/*`, `components/VoiceButton.tsx`, Ask `Composer` and screen, `docs/VOICE.md` | 2026-12-17 |
 
 **Independent review of Codex's merged work** (2026-12-14, Claude; code read, suites run, nothing deployed or device-tested):
 - Sound: AI metering (`AiMeter`, table `ai_usage`: month/feature/model totals only, no account ids, prompts or results; additive migration
@@ -100,6 +99,11 @@ Google Play developer account, upload key and first manual upload to Internal te
 
 ## Increment log
 
+- 2026-12-18 — **Ask date/meal references and voice conversation mode merged to master** at the owner's request.
+  PR #109 (day words worked out by rules, also replacing Claude's date; past-day logs name the day) merged without Codex's
+  review (requested, not yet posted). Voice conversation mode (`docs/VOICE.md`: continuous on-device listening, our own pause
+  timer, one message at a time, microphone off in the background or away from Ask) plus tap-to-talk fixes. Gate on the merged
+  result: all suites passed with PostgreSQL. Test APKs 53 (dates) and 54 (voice) built; not device verified.
 - 2026-12-16 — **Plant variety & omega-3 (draft-2) merged to master** at the owner's request: PR #107 plus its code-review fixes, PR #108
   (13 findings from the first review, then Codex's review: 1 blocker, 6 should-fix, 5 nits, all addressed). The endpoint requires
   `schema=2` (older builds get 426 "Update Intake Grid"). Gate on the merged result: all suites passed with PostgreSQL. Expert nutrition

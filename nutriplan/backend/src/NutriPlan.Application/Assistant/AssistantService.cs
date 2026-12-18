@@ -80,6 +80,10 @@ public sealed class AssistantService(
             {
                 interpreted = await interpreter.InterpretAsync(request.Text, today, ct);
                 info = new InterpreterInfo("Claude", null);
+                // Day words are worked out by the rules, not the model: its calendar arithmetic is only used for phrasing
+                // the rules don't know.
+                if (RuleBasedInterpreter.DateFor(request.Text, today, interpreted.Intent) is { } ruled)
+                    interpreted = interpreted with { Date = ruled };
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

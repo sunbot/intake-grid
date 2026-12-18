@@ -280,6 +280,21 @@ public class ReliabilityTests
     }
 
     [Fact]
+    public async Task The_rules_work_out_the_day_even_when_claude_read_the_request()
+    {
+        _store.AddFood("Egg, whole, raw", 143, 12.6, 0.7, 9.5, portions: new FoodPortion("large", 50));
+        // The model got its calendar arithmetic wrong (Saturday 21 Nov: last Tuesday is the 17th, not the 18th).
+        var wrong = new InterpretedRequest(AssistantIntent.LogFood, [new InterpretedItem("egg", 2, null, null, null, null)], null, Sat.AddDays(-3), null, null, null);
+        var r = await Assistant(new FakeClaude(wrong)).HandleAsync(new AssistantRequest("I had 2 eggs last tuesday", Sat));
+        Assert.Equal("Claude", r.Interpreter);
+        Assert.Equal(new DateOnly(2026, 11, 17), r.Date);
+
+        // Words the rules don't know keep the model's date.
+        var weekend = wrong with { Date = Sat.AddDays(1) };
+        Assert.Equal(Sat.AddDays(1), (await Assistant(new FakeClaude(weekend)).HandleAsync(new AssistantRequest("2 eggs at the weekend", Sat))).Date);
+    }
+
+    [Fact]
     public async Task The_response_says_rules_handled_it_when_claude_is_off()
     {
         _store.AddFood("Egg, whole, raw", 143, 12.6, 0.7, 9.5, portions: new FoodPortion("large", 50));

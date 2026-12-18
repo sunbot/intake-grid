@@ -206,6 +206,26 @@ written, so it is all or nothing, with the same idempotency key as logging). Pla
 Undo removes exactly the entries just planned. A recipe already in the review isn't listed again as a card; a partly-named recipe
 ("plan chili" when yours is "Turkey chili verde") still appears as a card with a one-tap Plan button for 1 serving.
 
+## Days and meals in what you ask
+
+Ask works the day out from your phone's date with fixed rules (`DateReferences`), never by a language model's arithmetic: when
+Claude understood the sentence, a day the rules recognise replaces Claude's (`RuleBasedInterpreter.DateFor`); Claude's date is
+kept only for wording the rules don't know ("the weekend").
+
+- today, tonight, this morning/evening, yesterday, tomorrow, the day before yesterday, the day after tomorrow;
+- "last Tuesday" (always before today, so on a Wednesday "last Wednesday" is a week ago), "next Tuesday" (on a Tuesday, a week on);
+  a bare "Tuesday" is the coming one when planning and the last one when you say you had it ("I had pizza on Tuesday");
+- "2 days ago", "a couple of days ago", "a week ago", "in 3 days" (up to 60 days or 8 weeks; further than that is not read as a day);
+- "Dec 3", "December 3rd", "3 Dec", "the 3rd of December": the nearest one, so "Jan 2" said on 16 December is next month;
+- possessives: "tomorrow's breakfast", "yesterday's lunch rice", "Friday's dinner".
+
+Some words also give the meal when you didn't name one: last night, tonight, this evening, "Friday night" → dinner; this
+morning, "yesterday morning" → breakfast. A meal you name wins ("popcorn as a snack last night"), an implied meal never turns
+a search into a log, and edits search the whole day ("remove the pizza from last night" looks in every meal). Numeric dates
+(12/3) are not read: they clash with fractions and mean different days in different countries. A day in the future is always
+a plan. When logging to a day other than today, the review says "Logging to yesterday, not today" and the confirmation names
+the day.
+
 ## Needs checking on a physical Android phone (not verifiable in CI)
 
 1. Tap a logged food on Today and Week: the editor opens; Save and Delete there work. Swipe left on a logged food: Delete appears;
@@ -242,6 +262,8 @@ Undo removes exactly the entries just planned. A recipe already in the review is
 9. Plan by asking: "plan 2 servings of <your recipe> for Friday dinner" shows the recipe with 2 servings; change the servings, tap
    Plan; Week shows it on Friday under dinner as planned (not eaten); Undo removes it.
 10. Large text (Android font size at maximum) on the editor, rows, Ask review and scanner.
+11. Ask "I had an egg last night": the review says "Logging to yesterday, not today", the meal is Dinner, and after Log the egg
+    is on yesterday's dinner (Today → ‹). Ask "plan oatmeal for tomorrow's breakfast": Week shows it tomorrow at breakfast.
 
 ## Removing items from the grocery list
 

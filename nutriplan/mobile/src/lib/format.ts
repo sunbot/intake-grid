@@ -21,6 +21,12 @@ export function addDays(iso: string, days: number): string {
   return toIsoDate(d);
 }
 
+/** A day inside a sentence: "today", "yesterday", "tomorrow", else "Tuesday, Dec 15". */
+export function dayInSentence(iso: string): string {
+  const label = dayLabel(iso);
+  return label === 'Today' || label === 'Yesterday' || label === 'Tomorrow' ? label.toLowerCase() : label;
+}
+
 export function dayLabel(iso: string): string {
   const t = today();
   if (iso === t) return 'Today';
