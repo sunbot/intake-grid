@@ -77,3 +77,11 @@ Words typed before tapping the mic stay in front of what you say; the mic stops 
 10. Tap-to-talk: type "two eggs", tap the mic, say "and toast": "two eggs and toast" is sent.
 11. Web (Chrome on the computer): conversation mode works, pauses don't send early, closing the tab or switching tabs
     stops the microphone indicator.
+
+## Android microphone permission (fixed 2026-12-18)
+
+Until build 54, voice never worked in the APK: expo-image-picker's `"microphonePermission": false` in `app.json` makes its
+plugin strip `RECORD_AUDIO` from the manifest (`tools:node="remove"`), whatever other libraries ask for, so Android refused the
+microphone without asking. The web build was unaffected. That option is gone, and `src/features/voice/permissions.test.ts`
+fails if a plugin option strips the microphone again. Check a new APK with
+`unzip -p IntakeGrid.apk AndroidManifest.xml | strings -el | grep RECORD_AUDIO`.

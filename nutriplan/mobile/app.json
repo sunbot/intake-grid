@@ -54,8 +54,7 @@
         "expo-image-picker",
         {
           "cameraPermission": "Photograph nutrition labels",
-          "photosPermission": "Choose a photo of a nutrition label",
-          "microphonePermission": false
+          "photosPermission": "Choose a photo of a nutrition label"
         }
       ],
       ["expo-build-properties", { "android": { "minSdkVersion": 26 } }]
