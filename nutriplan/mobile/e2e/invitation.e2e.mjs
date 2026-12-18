@@ -75,11 +75,10 @@ test('a mobile link survives a full sign-in reload and redemption locks account 
   assert.equal(leaked, false);
 });
 
-test('active sessions strip incoming links and owners cannot share stale invitations', async (t) => {
+test('active sessions strip incoming links and an invitation code is shown once, in the sheet', async (t) => {
   const page = await openSignIn(t);
   let attempt = 0;
-  let status = 'Pending';
-  const invitation = () => ({ id: 'test-id', status, expiresAt: new Date(Date.now() + 3600000).toISOString() });
+  const invitation = () => ({ id: 'test-id', status: 'Pending', expiresAt: new Date(Date.now() + 3600000).toISOString() });
   const calls = await mockApi(page, {
     'GET /api/account/session': () => ({ state: 'Active', user: { id: 'owner', role: 'Owner', displayName: 'Owner' } }),
     'GET /api/account/users': () => [200, []],
@@ -89,38 +88,45 @@ test('active sessions strip incoming links and owners cannot share stale invitat
   await page.goto(server.url);
   await page.getByText('Continue with Google', { exact: true }).first().waitFor();
   await seedSession(page);
-  await page.goto(server.url + '/settings');
-  const create = page.getByText('Create invitation', { exact: true }).first();
-  const copy = page.getByText('Copy invitation link', { exact: true }).first();
-  await create.waitFor();
+  await page.goto(server.url + '/people');
+  const open = page.getByRole('button', { name: 'Create invitation' }).first();
+  await open.waitFor();
   await page.evaluate((code) => { location.hash = 'invite=' + code; }, code);
   await page.getByText(/already have access/).first().waitFor();
   assert.equal(new URL(page.url()).hash, '');
   assert.equal(await page.evaluate(() => sessionStorage.getItem('pendingInvitation')), null);
   assert.ok(!calls.some((c) => c.path.endsWith('/redeem')));
 
-  await create.click();
+  const sheetCreate = page.getByTestId('bottom-sheet').getByRole('button', { name: 'Create invitation' });
+  const copy = page.getByText('Copy invitation link', { exact: true }).first();
+  await open.click();
+  await page.getByText('Invitation can be used for', { exact: true }).first().waitFor();
+  await page.getByText('1 week', { exact: true }).first().click();
+  await page.getByText('90 days', { exact: true }).first().click();
+  await sheetCreate.click();
   await copy.waitFor();
-  await create.click();
+  const body = JSON.parse(calls.find((c) => c.path === '/api/account/codes').body);
+  assert.equal(body.hours, 168);
+  assert.ok(Math.abs(Date.parse(body.accessExpiresAt) - (Date.now() + 90 * 86400000)) < 120000);
+  await page.getByText(code, { exact: true }).first().waitFor();
+  await page.getByText('Done', { exact: true }).first().click();
+  // Shown once: closing the sheet forgets the code.
+  await page.getByTestId('bottom-sheet').waitFor({ state: 'detached' });
+  assert.equal(await page.getByText(code, { exact: true }).count(), 0);
+  await open.click();
+  await sheetCreate.click();
   await page.getByText('Try later', { exact: true }).first().waitFor();
-  assert.equal(await copy.isVisible(), false);
-  await create.click();
-  await copy.waitFor();
-  status = 'Revoked';
-  await page.getByText('Refresh people and invitations', { exact: true }).first().click();
-  await page.getByText('Show past invitations (1)', { exact: true }).first().click();
-  await page.getByText('Cancelled', { exact: true }).first().waitFor();
   assert.equal(await copy.isVisible(), false);
 });
 
-
-test('the invitation list says what happened in words, with past invitations folded away', async (t) => {
+test('People & access: members and invitations in words, history in a sheet, access changes confirmed', async (t) => {
   const page = await openSignIn(t);
   const soon = new Date(Date.now() + 2 * 86400000).toISOString();
   const past = new Date(Date.now() - 5 * 86400000).toISOString();
+  const member = (id, displayName, isActive) => ({ id, displayName, email: `${id}@example.com`, role: 'Member', isActive, accessExpiresAt: null, createdAt: past, lastLoginAt: null });
   const calls = await mockApi(page, {
-    'GET /api/account/session': () => ({ state: 'Active', user: { id: 'owner', role: 'Owner', displayName: 'Owner' } }),
-    'GET /api/account/users': () => [200, [{ id: 'jess', displayName: 'Jess', email: 'jess@example.com', role: 'Member', isActive: true, accessExpiresAt: null }]],
+    'GET /api/account/session': () => ({ state: 'Active', user: { id: 'owner', role: 'Owner', displayName: 'Angela Sun', email: 'owner@example.com', isActive: true } }),
+    'GET /api/account/users': () => [200, [member('nate', 'Nathan Cockram', false), { ...member('owner', 'Angela Sun', true), role: 'Owner' }, member('jess', 'Jessica', true)]],
     'GET /api/account/invitations': () => [200, [
       { id: '66a2e446-a', status: 'Pending', expiresAt: soon, accessExpiresAt: null },
       { id: '101bde54-b', status: 'Redeemed', expiresAt: soon, accessExpiresAt: null, acceptedBy: 'jess', acceptedAt: past },
@@ -128,26 +134,55 @@ test('the invitation list says what happened in words, with past invitations fol
       { id: 'bc775a30-d', status: 'Expired', expiresAt: past, accessExpiresAt: null },
     ]],
     'DELETE /api/account/invitations/66a2e446-a': () => [204, null],
+    'POST /api/account/users/jess/active': () => member('jess', 'Jessica', false),
+    'POST /api/account/users/nate/active': () => member('nate', 'Nathan Cockram', true),
   });
   await page.goto(server.url);
   await page.getByText('Continue with Google', { exact: true }).first().waitFor();
   await seedSession(page);
+
+  // Settings links to the page with a summary; the old refresh button is gone.
   await page.goto(server.url + '/settings');
-  await page.getByText('Not used yet', { exact: true }).first().waitFor();
+  await page.getByText('3 members · 1 pending invitation', { exact: true }).first().click();
+  await page.getByLabel('Members: 3').first().waitFor();
+  await page.getByLabel('Pending invitations: 1').first().waitFor();
+  assert.equal(await page.getByText(/Refresh people/).count(), 0);
+
+  // The owner is first, marked in words, and has no way to be turned off.
+  await page.getByText('You', { exact: true }).first().waitFor();
+  await page.getByText('Owner', { exact: true }).first().waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Options for Angela Sun' }).count(), 0);
+  await page.getByText('Access off', { exact: true }).first().waitFor();
+
   await page.getByText(/^Use by .* · Code 66a2e446$/).first().waitFor();
-  // History is folded away; nothing reads "deadline" or shows seconds.
-  assert.equal(await page.getByText('Used by Jess', { exact: true }).count(), 0);
-  await page.getByText('Show past invitations (3)', { exact: true }).first().click();
-  await page.getByText('Used by Jess', { exact: true }).first().waitFor();
+  assert.equal(await page.getByText('Used by Jessica', { exact: true }).count(), 0);
+  await page.getByText('Invitation history', { exact: true }).first().click();
+  await page.getByText('Used by Jessica', { exact: true }).first().waitFor();
   await page.getByText('Cancelled before anyone used it · Code bac1a2c3', { exact: true }).first().waitFor();
   await page.getByText('Expired unused', { exact: true }).first().waitFor();
   const text = await page.locator('body').innerText();
   assert.doesNotMatch(text, /deadline/i);
   assert.doesNotMatch(text, /\d:\d\d:\d\d/);
-  await page.getByText('Hide past invitations', { exact: true }).first().click();
-  assert.equal(await page.getByText('Used by Jess', { exact: true }).count(), 0);
-  await page.getByRole('button', { name: /^Cancel invitation: Use by .* · Code 66a2e446$/ }).first().click();
+  await page.getByRole('button', { name: 'Close' }).last().click();
+  await page.getByTestId('bottom-sheet').waitFor({ state: 'detached' });
+
+  await page.getByText('Revoke', { exact: true }).first().click();
   await expectCall(calls, 'DELETE', '/api/account/invitations/66a2e446-a');
+
+  // Revoking someone's access asks first; restoring doesn't.
+  await page.getByRole('button', { name: 'Options for Jessica' }).click();
+  await page.getByText('Revoke access', { exact: true }).first().click();
+  await page.getByText('Revoke Jessica’s access?', { exact: true }).first().waitFor();
+  assert.ok(!calls.some((c) => c.path === '/api/account/users/jess/active'));
+  await page.getByTestId('bottom-sheet').last().getByText('Revoke access', { exact: true }).click();
+  await expectCall(calls, 'POST', '/api/account/users/jess/active');
+  assert.equal(JSON.parse(calls.find((c) => c.path === '/api/account/users/jess/active').body).active, false);
+  await page.getByText('Jessica can no longer sign in.', { exact: true }).first().waitFor();
+
+  await page.getByRole('button', { name: 'Options for Nathan Cockram' }).click();
+  await page.getByText('Restore access', { exact: true }).first().click();
+  await expectCall(calls, 'POST', '/api/account/users/nate/active');
+  assert.equal(JSON.parse(calls.find((c) => c.path === '/api/account/users/nate/active').body).active, true);
 });
 
 async function expectCall(calls, method, path) {

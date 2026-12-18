@@ -183,6 +183,7 @@ public sealed class AccountService(IUserDirectory users, IUnitOfWork uow, Micros
         RequireOwner(by);
         if (userId == by.Id) throw new ValidationException("You can't deactivate your own account.");
         var user = await users.GetAsync(userId, ct) ?? throw new NotFoundException("User not found.");
+        if (!active && user.Role == UserRole.Owner) throw new ValidationException("An owner's access can't be turned off.");
         if (active) user.Reactivate(); else user.Deactivate();
         await uow.SaveChangesAsync(ct);
         return AccountDto.From(user);

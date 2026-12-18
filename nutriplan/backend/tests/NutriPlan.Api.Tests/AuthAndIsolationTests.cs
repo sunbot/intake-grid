@@ -522,6 +522,16 @@ public sealed class AuthAndIsolationTests(ApiFixture api) : IClassFixture<ApiFix
 
         var me = await Json(await member.GetAsync("/api/account/session"));
         var id = (string)me["user"]!["id"]!;
+        var owner = await Json(await Owner().GetAsync("/api/account/session"));
+        var ownerId = (string)owner["user"]!["id"]!;
+        // A member can't turn anyone off (the owner included), create codes or revoke invitations.
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.PostAsJsonAsync($"/api/account/users/{ownerId}/active", new { active = false })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.PostAsJsonAsync(Codes, new { })).StatusCode);
+        var code = await CreateCode();
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.DeleteAsync($"/api/account/invitations/{code["invitation"]!["id"]}")).StatusCode);
+        // The owner can't lock themselves out.
+        Assert.Equal(HttpStatusCode.BadRequest, (await Owner().PostAsJsonAsync($"/api/account/users/{ownerId}/active", new { active = false })).StatusCode);
+        (await Owner().GetAsync("/api/targets")).EnsureSuccessStatusCode();
         (await Owner().PostAsJsonAsync($"/api/account/users/{id}/active", new { active = false })).EnsureSuccessStatusCode();
         var after = await member.GetAsync("/api/targets");
         Assert.Equal(HttpStatusCode.Forbidden, after.StatusCode);
