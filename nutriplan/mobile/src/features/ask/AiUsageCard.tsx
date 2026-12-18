@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import { View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { get } from '@/api/client';
 import { AppCard, AppText, SecondaryButton } from '@/components/ds';
+import { ChevronDown, ChevronUp, RefreshCw } from '@/components/ds/icons';
 import { useTheme } from '@/theme/ThemeProvider';
 
 type Report = {
@@ -17,19 +19,23 @@ type Report = {
 
 const usd = (cost: number) => '$' + cost.toFixed(5);
 
-/** Owner-only, loaded on demand. No requests on the Today path. */
+/** Owner-only, loaded on demand (no requests on the Today path). Open shows the report; Hide folds it back to one line. */
 export function AiUsageCard() {
   const t = useTheme();
   const report = useQuery({
     queryKey: ['account', 'ai-usage'], enabled: false,
     queryFn: ({ signal }) => get<Report>('/account/ai-usage', signal),
   });
+  const [open, setOpen] = useState(false);
   const data = report.data;
+  const show = () => { setOpen(true); void report.refetch(); };
   return (
     <AppCard style={{ gap: t.space.md }}>
       <AppText variant="cardTitle">AI usage</AppText>
       <AppText variant="secondary" tone="secondary">Monthly totals across all accounts. Estimates use standard Claude API rates.</AppText>
-      {report.isError ? (
+      {!open ? (
+        data ? <AppText variant="bodyStrong">{data.month.slice(0, 7)} UTC · {usd(data.estimatedUsd)} estimated</AppText> : null
+      ) : report.isError ? (
         <AppText variant="secondary" tone="error">Usage unavailable. Check that the server supports AI reporting.</AppText>
       ) : data ? <>
         <AppText variant="bodyStrong">{data.month.slice(0, 7)} UTC · {usd(data.estimatedUsd)} estimated</AppText>
@@ -48,7 +54,12 @@ export function AiUsageCard() {
           </View>
         ))}
       </> : null}
-      <SecondaryButton label={data ? 'Refresh AI usage' : 'Show AI usage'} onPress={() => void report.refetch()} loading={report.isFetching} />
+      {open ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: t.space.sm }}>
+          <SecondaryButton label="Hide AI usage" icon={ChevronUp} onPress={() => setOpen(false)} style={{ flexGrow: 1, flexBasis: 140 }} />
+          <SecondaryButton label="Refresh" icon={RefreshCw} onPress={() => void report.refetch()} loading={report.isFetching} style={{ flexGrow: 1, flexBasis: 140 }} />
+        </View>
+      ) : <SecondaryButton label="Show AI usage" icon={ChevronDown} onPress={show} loading={report.isFetching} />}
     </AppCard>
   );
 }
