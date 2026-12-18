@@ -32,6 +32,7 @@ Build a trustworthy, fast, intuitive nutrition and recipe-planning experience. P
   (`RecipeGraph`), edits are pushed up to every recipe that uses the changed one (`RecipeService.PropagateAsync`), and a
   recipe used elsewhere can't be deleted. Recipe measures (`RecipeMeasures`) are servings, plus weight/volume only from the
   finished weight/volume you entered; don't estimate them from ingredients. Diary/plan snapshots never follow recipe edits.
+- Voice (`docs/VOICE.md`): the phone's own recognizer only (no paid audio API). Conversation mode's timing rules live in the pure `mobile/src/features/voice/conversation.ts` state machine (unit-tested): our timer decides when a message is sent, never the recognizer's end of speech.
 - `mobile`: Expo SDK 58, React Native/TypeScript, Expo Router, TanStack Query; keep reusable logic outside route components.
 
 Dependencies point inward. Don't put business rules in endpoints or nutrition calculation in UI. Reuse existing patterns rather than creating unnecessary services or frameworks.
