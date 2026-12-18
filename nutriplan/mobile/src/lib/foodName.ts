@@ -47,7 +47,9 @@ export function friendlyFoodName(name: string): string {
   if (!s.includes(',')) return capitalize(s);
 
   let parts = s.split(',').map((p) => p.trim()).filter(Boolean);
-  if (parts.length > 1 && CATEGORY_PREFIXES.has(parts[0].toLowerCase())) parts = parts.slice(1);
+  // Skip the category only when a food follows it: "Fish, NFS" and "Fish, raw" are fish itself, not "NFS" or "Raw".
+  const descriptorOnly = (p: string) => { const l = p.toLowerCase(); return NOISE.some((re) => re.test(l)) || /^(raw|cooked)$/.test(l) || COOKING.test(l); };
+  if (parts.length > 1 && CATEGORY_PREFIXES.has(parts[0].toLowerCase()) && !parts.slice(1).every(descriptorOnly)) parts = parts.slice(1);
 
   const head = parts[0];
   const headWord = head.toLowerCase().replace(/s$/, '');

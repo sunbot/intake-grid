@@ -151,6 +151,8 @@ export type Action =
   | { type: 'sendNow'; now: number }
   | { type: 'pause'; reason: PauseReason; now: number }
   | { type: 'resume'; now: number }
+  /** You came back to the screen: listening starts again only if leaving the screen was what paused it. */
+  | { type: 'return'; now: number }
   | { type: 'edit'; text: string; now: number }
   | { type: 'sent'; ok: boolean; now: number }
   | { type: 'setPause'; ms: number }
@@ -289,6 +291,10 @@ export function reduce(s: ConversationState, a: Action): Step {
       return done({ ...s, phase: 'paused', pauseReason: a.reason, engineRunning: false, restartingSince: null, transcript: settleInterim(s.transcript), notice },
         ...stopEngine(s));
     }
+
+    case 'return':
+      if (s.phase !== 'paused' || s.pauseReason !== 'away') return done(s);
+      return startEngine({ ...s, pauseReason: null, notice: null, restartsInRow: 0, afterRestart: s.transcript.segments.length > 0 }, a.now);
 
     case 'resume':
       if (s.phase !== 'paused' && s.phase !== 'offline' && s.phase !== 'blocked') return done(s);

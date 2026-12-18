@@ -318,3 +318,22 @@ test('leaving the screen turns the microphone off and says why', () => {
   assert.match(h.state.notice ?? '', /left Ask/);
   assert.equal(transcriptText(h.state.transcript), 'a pear');
 });
+
+test('coming back to the screen listens again, but only after a pause caused by leaving it', () => {
+  const h = harness();
+  h.open();
+  h.say('a pear', false);
+  h.act({ type: 'pause', reason: 'away', now: h.now });
+  h.act({ type: 'return', now: h.now });
+  assert.equal(h.state.phase, 'starting');
+  assert.equal(h.state.notice, null);
+  assert.equal(transcriptText(h.state.transcript), 'a pear', 'your words are kept');
+
+  for (const reason of ['user', 'background', 'editing'] as const) {
+    const g = harness();
+    g.open();
+    g.act({ type: 'pause', reason, now: g.now });
+    g.act({ type: 'return', now: g.now });
+    assert.equal(g.state.phase, 'paused', `a ${reason} pause stays paused`);
+  }
+});

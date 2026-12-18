@@ -41,7 +41,7 @@ async function openConversation(p, pause = '2 s') {
   await p.getByRole('button', { name: 'Conversation: keep listening while I talk' }).click();
   await p.getByText('Listening, take your time').waitFor({ timeout: 15000 });
   if (pause) {
-    await p.getByRole('button', { name: 'Conversation settings' }).click();
+    await p.getByRole('button', { name: 'Conversation options' }).click();
     await p.getByRole('button', { name: pause, exact: true }).click();
     await p.keyboard.press('Escape');
   }
@@ -140,7 +140,8 @@ test('a failed send puts the words back; going to the background turns the micro
   const before = (await speech(p)).starts;
   assert.equal((await speech(p)).starts, before, 'it does not start again by itself');
 
-  await p.getByRole('button', { name: 'Stop' }).click();
+  await p.getByRole('button', { name: 'Conversation options' }).click();
+  await p.getByRole('button', { name: /End conversation/ }).click();
   const box = p.getByRole('textbox', { name: 'Describe what you ate or ask a question' });
   await box.waitFor();
   assert.equal(await box.inputValue(), 'salmon and rice', 'unsent words go back to the text box');
@@ -173,8 +174,26 @@ test('switching to another tab turns the microphone off', async () => {
   await say(p, 'an apple', false);
   await p.getByRole('tab', { name: /Today/ }).first().click();
   await p.waitForFunction(() => window.__speech.stops >= 1, null, { timeout: 5000 });
+  const stopped = await speech(p);
+  // Coming back listens again (the slim bar's promise), with your words kept.
   await p.getByRole('tab', { name: /Ask/ }).first().click();
-  await p.getByText('Paused, your words are kept').waitFor();
-  await p.getByText('Paused when you left Ask.').waitFor();
+  await p.waitForFunction((n) => window.__speech.starts > n, stopped.starts, { timeout: 5000 });
+  await p.getByRole('button', { name: /Your words: an apple/ }).waitFor();
+  await ctx.close();
+});
+
+test('pause and resume from the slim bar: the ⋯ menu pauses, the mic icon resumes', async () => {
+  const ctx = await phone(b);
+  const p = await ctx.newPage();
+  await fakeSpeech(p);
+  await mockApi(p, {});
+  await openConversation(p, null);
+  await p.getByRole('button', { name: 'Conversation options' }).click();
+  await p.getByRole('button', { name: /Pause listening/ }).click();
+  await p.getByText('Paused', { exact: true }).waitFor();
+  const before = (await speech(p)).starts;
+  await p.getByRole('button', { name: 'Resume listening', exact: true }).click();
+  await p.waitForFunction((n) => window.__speech.starts > n, before, { timeout: 5000 });
+  await p.getByText('Listening, take your time').waitFor();
   await ctx.close();
 });

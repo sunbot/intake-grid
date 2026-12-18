@@ -99,6 +99,10 @@ Google Play developer account, upload key and first manual upload to Internal te
 
 ## Increment log
 
+- 2026-12-18 — **Ask redesign** (branch `claude/ask-redesign`, from the owner-approved mockup): slim voice bar (⋯ menu for
+  Pause/Resume, End conversation, pause length; the status icon resumes), listening again when you come back to Ask,
+  follow-ups adding foods to the open review card ("Just added"), a one-line meal picker, one "understood by" line per card,
+  and "Fish, NFS" displayed as "Fish" (not "NFS"). Unit and browser tests for each.
 - 2026-12-18 — **Ask matching fixes** (branch `claude/ask-matching-fixes`, from the owner's Ask screenshots). A bare
   "fish"/"beef"/"chicken" now means the food itself, not a dish or a meat-free stand-in (`FoodRanker`); filet mignon is matched as
   beef tenderloin (Ask and recipe lines); "2 steaks (about 8 oz each)" is 16 oz, not 8 (`QuantityTextParser`); a recipe search with

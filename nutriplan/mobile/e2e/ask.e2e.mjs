@@ -358,7 +358,7 @@ test('a log for another day says which day, and sends that date (Phase 5 date re
   await p.getByRole('textbox', { name: 'Describe what you ate or ask a question' }).fill('I had an egg last night');
   await p.getByRole('button', { name: 'Send' }).click();
   await p.getByText('Logging to yesterday, not today').waitFor({ timeout: 15000 });
-  await p.getByText('Meal on Yesterday').waitFor();
+  await p.getByRole('button', { name: /^Meal: Dinner on yesterday/i }).waitFor();
   await p.getByRole('button', { name: 'Log 1 selected' }).click();
   await p.getByText(/Logged to dinner on yesterday/).first().waitFor();
 
@@ -405,3 +405,65 @@ for (const width of [320, 360]) {
     await ctx.close();
   });
 }
+
+test('a follow-up adds its foods to the open card, and the meal is a one-line picker', async () => {
+  const ctx = await phone(b);
+  const p = await ctx.newPage();
+  const errors = [];
+  p.on('pageerror', (e) => errors.push(e.message));
+  const first = { ...response, intent: 'LogFood', meal: null, foodMatches: [response.foodMatches[0]] };   // egg, no meal named
+  const second = { ...response, intent: 'FindFood', meal: null, reply: 'Found 1 food.', foodMatches: [{ ...response.foodMatches[1], text: 'and toast' }] };
+  let n = 0;
+  const calls = await mockApi(p, {
+    'POST /api/assistant': () => (n++ === 0 ? first : second),
+    'POST /api/diary/foods': (c) => [200, JSON.parse(c.body).items.map((_, i) => ({ id: `e${i}` }))],
+  });
+  await p.goto(`${server.url}/assistant`);
+  const box = p.getByRole('textbox', { name: 'Describe what you ate or ask a question' });
+  await box.fill('an egg');
+  await p.getByRole('button', { name: 'Send' }).click();
+  await p.getByText('1 selected', { exact: true }).waitFor({ timeout: 15000 });
+  await p.getByText('from the time of day').waitFor();
+
+  await box.fill('and toast');
+  await p.getByRole('button', { name: 'Send' }).click();
+  await p.getByText(/Added to the list above \(1 food/).waitFor({ timeout: 15000 });
+  await p.getByText('2 selected', { exact: true }).waitFor();
+  assert.equal(await p.getByText(/^\d+ selected$/).count(), 1, 'still one review card');
+  await p.getByText('Just added', { exact: true }).waitFor();
+  assert.equal(await p.getByText('Found 1 food.').count(), 0, 'the follow-up’s own reply isn’t shown');
+
+  await p.getByRole('button', { name: /^Meal: .*chosen from the time of day/ }).click();
+  await p.getByRole('radio', { name: 'Dinner' }).or(p.getByRole('button', { name: 'Dinner', exact: true })).last().click();
+  await p.getByRole('button', { name: 'Meal: Dinner' }).waitFor();
+  assert.equal(await p.getByText('from the time of day').count(), 0, 'chosen now, so no hint');
+  await p.getByRole('button', { name: 'Log 2 selected' }).click();
+  await p.waitForFunction(() => true);
+  const request = calls.find((c) => c.method === 'POST' && c.path === '/api/diary/foods');
+  assert.ok(request, 'logged');
+  const body = JSON.parse(request.body);
+  assert.equal(body.meal, 'Dinner');
+  assert.deepEqual(body.items, [{ foodId: 'egg', grams: 50 }, { foodId: 'toast', grams: 25 }]);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('a follow-up for another meal gets its own card', async () => {
+  const ctx = await phone(b);
+  const p = await ctx.newPage();
+  let n = 0;
+  await mockApi(p, {
+    'POST /api/assistant': () => (n++ === 0 ? { ...response, intent: 'LogFood', foodMatches: [response.foodMatches[0]] } : { ...response, intent: 'LogFood', meal: 'Lunch', foodMatches: [response.foodMatches[1]] }),
+  });
+  await p.goto(`${server.url}/assistant`);
+  const box = p.getByRole('textbox', { name: 'Describe what you ate or ask a question' });
+  await box.fill('an egg for breakfast');
+  await p.getByRole('button', { name: 'Send' }).click();
+  await p.getByText('1 selected', { exact: true }).waitFor({ timeout: 15000 });
+  await box.fill('toast for lunch');
+  await p.getByRole('button', { name: 'Send' }).click();
+  await p.getByRole('button', { name: 'Meal: Lunch' }).waitFor({ timeout: 15000 });
+  assert.equal(await p.getByText('1 selected', { exact: true }).count(), 2, 'two cards');
+  assert.equal(await p.getByText('Just added', { exact: true }).count(), 0);
+  await ctx.close();
+});
