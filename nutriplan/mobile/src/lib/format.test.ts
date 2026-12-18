@@ -1,7 +1,7 @@
 /** Date handling around time-zone and month/year/DST boundaries: dates are local calendar days, never UTC instants. */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addDays, fromIsoDate, toIsoDate } from './format.ts';
+import { addDays, dayInSentence, dayLabel, fromIsoDate, toIsoDate } from './format.ts';
 
 function inZone<T>(zone: string, fn: () => T): T {
   const before = process.env.TZ;
@@ -31,4 +31,13 @@ test('adding days crosses month, year and DST changes without skipping or repeat
     assert.equal(addDays('2026-11-01', 1), '2026-11-02'); // fall-back day
     assert.equal(addDays('2026-03-01', -1), '2026-02-28');
   });
+});
+
+test('a day inside a sentence is lower-case when it is a word, and the full label otherwise', () => {
+  const now = toIsoDate(new Date());
+  assert.equal(dayInSentence(now), 'today');
+  assert.equal(dayInSentence(addDays(now, -1)), 'yesterday');
+  assert.equal(dayInSentence(addDays(now, 1)), 'tomorrow');
+  const older = addDays(now, -5);
+  assert.equal(dayInSentence(older), dayLabel(older));
 });

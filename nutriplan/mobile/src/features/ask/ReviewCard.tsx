@@ -9,7 +9,7 @@ import { formatQuantity, matchMeasure, parseQuantity, roundAmount } from '@/feat
 import { AppCard, AppText, Badge, BottomSheet, FilterChip, PrimaryButton, SearchField, SecondaryButton, TextButton, useSnackbar } from '@/components/ds';
 import { CalendarClock, ChefHat, Check, ChevronRight, CircleAlert, CircleMinus, Plus, Square, SquareCheck } from '@/components/ds/icons';
 import { friendlyFoodName } from '@/lib/foodName';
-import { dayLabel, mealForNow, meals, today, type Meal } from '@/lib/format';
+import { dayInSentence, dayLabel, mealForNow, meals, today, type Meal } from '@/lib/format';
 import { haptic } from '@/lib/haptics';
 import { useTheme } from '@/theme/ThemeProvider';
 import { caloriesText, usdaRestaurantShort } from '@/features/foods/basis';
@@ -52,6 +52,9 @@ export function ReviewCard({ response }: { response: AssistantResponse }) {
   const busy = logFoods.isPending || plan.addFoods.isPending;
   const date = response.date;
   const when = date === today() ? 'today' : dayLabel(date).split(',')[0];
+  // A log for another day ("last night", "2 days ago") says so, so it can't look like it's going on today.
+  const otherDay = !planning && date !== today();
+  const loggedTo = `Logged to ${mealLabel(meal).toLowerCase()}${otherDay ? ` on ${dayInSentence(date)}` : ''}`;
   const editingItem = items.find((i) => i.key === editing) ?? null;
 
   const update = (next: DraftItem) => setItems((xs) => replaceItem(xs, next));
@@ -70,7 +73,7 @@ export function ReviewCard({ response }: { response: AssistantResponse }) {
       haptic.success();
       setSaved({ count: ids.length, ids });
       snackbar({
-        message: planning ? `Planned ${ids.length} ${ids.length === 1 ? 'item' : 'items'} for ${when}` : `Logged ${ids.length} ${ids.length === 1 ? 'item' : 'items'} to ${mealLabel(meal).toLowerCase()}`,
+        message: planning ? `Planned ${ids.length} ${ids.length === 1 ? 'item' : 'items'} for ${when}` : `Logged ${ids.length} ${ids.length === 1 ? 'item' : 'items'} to ${mealLabel(meal).toLowerCase()}${otherDay ? ` on ${dayInSentence(date)}` : ''}`,
         actionLabel: 'Undo',
         onAction: () => {
           ids.forEach((id) => (planning ? plan.remove.mutate(id) : delEntry.mutate(id)));
@@ -91,7 +94,7 @@ export function ReviewCard({ response }: { response: AssistantResponse }) {
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.space.sm }} accessibilityLiveRegion="polite">
           <Check size={20} strokeWidth={2.2} color={t.colors.success} />
           <AppText variant="bodyStrong" style={{ flex: 1 }}>
-            {planning ? `Planned for ${when} · ${mealLabel(meal).toLowerCase()}` : `Logged to ${mealLabel(meal).toLowerCase()}`} · {r0(sum.calories)} kcal
+            {planning ? `Planned for ${when} · ${mealLabel(meal).toLowerCase()}` : loggedTo} · {r0(sum.calories)} kcal
           </AppText>
         </View>
         <View style={{ flexDirection: 'row' }}>
@@ -108,6 +111,11 @@ export function ReviewCard({ response }: { response: AssistantResponse }) {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <CalendarClock size={16} strokeWidth={2} color={t.colors.primary} />
             <AppText variant="label" tone="primary">Planning for {dayLabel(date)} — not logged as eaten</AppText>
+          </View>
+        ) : otherDay ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <CalendarClock size={16} strokeWidth={2} color={t.colors.primary} />
+            <AppText variant="label" tone="primary">Logging to {dayInSentence(date)}, not today</AppText>
           </View>
         ) : null}
         <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: t.space.sm, flexWrap: 'wrap' }}>
@@ -134,7 +142,7 @@ export function ReviewCard({ response }: { response: AssistantResponse }) {
 
       <View style={{ padding: t.space.lg, gap: t.space.md }}>
         <View style={{ gap: t.space.xs }}>
-          <AppText variant="label" tone="secondary">{planning ? `Meal on ${when}` : 'Meal'}</AppText>
+          <AppText variant="label" tone="secondary">{planning || otherDay ? `Meal on ${when}` : 'Meal'}</AppText>
           {!response.meal ? <AppText variant="caption" tone="muted">No meal was mentioned, so this is chosen from the time of day. Tap another to change it.</AppText> : null}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: t.space.sm }}>
             {meals.map((m) => <FilterChip key={m} label={mealLabel(m)} selected={m === meal} onPress={() => { haptic.select(); setMeal(m); }} />)}

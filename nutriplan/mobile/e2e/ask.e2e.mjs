@@ -339,3 +339,43 @@ test('the benchmark works on an older server with no native module and makes no 
   assert.equal(calls.filter(c => c.method === 'POST' || c.path.includes('ai-benchmark')).length, 0);
   await ctx.close();
 });
+
+test('a log for another day says which day, and sends that date (Phase 5 date references)', async () => {
+  const ctx = await phone(b);
+  const p = await ctx.newPage();
+  const errors = [];
+  p.on('pageerror', (e) => errors.push(e.message));
+  const t = new Date();
+  t.setDate(t.getDate() - 1);
+  const yesterday = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+  const lastNight = { ...response, intent: 'LogFood', meal: 'Dinner', date: yesterday, foodMatches: response.foodMatches.slice(0, 1) };
+  const calls = await mockApi(p, {
+    'POST /api/assistant': () => lastNight,
+    'POST /api/diary/foods': (c) => [200, JSON.parse(c.body).items.map((_, i) => ({ id: `entry-${i + 1}` }))],
+  });
+
+  await p.goto(`${server.url}/assistant`);
+  await p.getByRole('textbox', { name: 'Describe what you ate or ask a question' }).fill('I had an egg last night');
+  await p.getByRole('button', { name: 'Send' }).click();
+  await p.getByText('Logging to yesterday, not today').waitFor({ timeout: 15000 });
+  await p.getByText('Meal on Yesterday').waitFor();
+  await p.getByRole('button', { name: 'Log 1 selected' }).click();
+  await p.getByText(/Logged to dinner on yesterday/).first().waitFor();
+
+  const request = calls.find((c) => c.method === 'POST' && c.path === '/api/diary/foods');
+  assert.equal(JSON.parse(request.body).date, yesterday, 'the entry goes to the day that was said');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('a log for today shows no day banner', async () => {
+  const ctx = await phone(b);
+  const p = await ctx.newPage();
+  await mockApi(p, { 'POST /api/assistant': () => ({ ...response, foodMatches: response.foodMatches.slice(0, 1) }) });
+  await p.goto(`${server.url}/assistant`);
+  await p.getByRole('textbox', { name: 'Describe what you ate or ask a question' }).fill('an egg');
+  await p.getByRole('button', { name: 'Send' }).click();
+  await p.getByText('1 selected', { exact: true }).waitFor({ timeout: 15000 });
+  assert.equal(await p.getByText(/Logging to/).count(), 0);
+  await ctx.close();
+});
