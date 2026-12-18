@@ -94,6 +94,12 @@ Copy the link or use Android sharing immediately. Starting another invitation cl
 sharing controls even if creation fails. Refreshing People hides links once redeemed, revoked or expired. The server cannot recover the code. If lost, revoke it
 and create another. Anyone with the link and a verified Google account can claim it first. Share privately.
 
+The invitation list says what happened in words (`mobile/src/features/people/invitations.ts`, unit-tested):
+"Not used yet" (with "Use by …" and a Cancel button, which revokes it), "Used by {name}" with the day they joined
+(`acceptedBy`/`acceptedAt` on `GET /api/account/invitations`, matched to the members list), "Cancelled" and "Expired unused".
+Only unused invitations show at first; the rest are under "Show past invitations". The 8-character code is the start of the
+invitation's id, to tell them apart. Times have no seconds.
+
 The link opens the hosted web app. The fragment stays out of HTTP requests. The app strips it from browser
 history and uses per-tab session storage to survive Google redirects. Sign in, check the displayed account
 and tap **Redeem invitation**. The client pins retries to that UID. Switching accounts cancels the

@@ -108,6 +108,49 @@ test('active sessions strip incoming links and owners cannot share stale invitat
   await copy.waitFor();
   status = 'Revoked';
   await page.getByText('Refresh people and invitations', { exact: true }).first().click();
-  await page.getByText(/Revoked/).first().waitFor();
+  await page.getByText('Show past invitations (1)', { exact: true }).first().click();
+  await page.getByText('Cancelled', { exact: true }).first().waitFor();
   assert.equal(await copy.isVisible(), false);
 });
+
+
+test('the invitation list says what happened in words, with past invitations folded away', async (t) => {
+  const page = await openSignIn(t);
+  const soon = new Date(Date.now() + 2 * 86400000).toISOString();
+  const past = new Date(Date.now() - 5 * 86400000).toISOString();
+  const calls = await mockApi(page, {
+    'GET /api/account/session': () => ({ state: 'Active', user: { id: 'owner', role: 'Owner', displayName: 'Owner' } }),
+    'GET /api/account/users': () => [200, [{ id: 'jess', displayName: 'Jess', email: 'jess@example.com', role: 'Member', isActive: true, accessExpiresAt: null }]],
+    'GET /api/account/invitations': () => [200, [
+      { id: '66a2e446-a', status: 'Pending', expiresAt: soon, accessExpiresAt: null },
+      { id: '101bde54-b', status: 'Redeemed', expiresAt: soon, accessExpiresAt: null, acceptedBy: 'jess', acceptedAt: past },
+      { id: 'bac1a2c3-c', status: 'Revoked', expiresAt: past, accessExpiresAt: null },
+      { id: 'bc775a30-d', status: 'Expired', expiresAt: past, accessExpiresAt: null },
+    ]],
+    'DELETE /api/account/invitations/66a2e446-a': () => [204, null],
+  });
+  await page.goto(server.url);
+  await page.getByText('Continue with Google', { exact: true }).first().waitFor();
+  await seedSession(page);
+  await page.goto(server.url + '/settings');
+  await page.getByText('Not used yet', { exact: true }).first().waitFor();
+  await page.getByText(/^Use by .* · Code 66a2e446$/).first().waitFor();
+  // History is folded away; nothing reads "deadline" or shows seconds.
+  assert.equal(await page.getByText('Used by Jess', { exact: true }).count(), 0);
+  await page.getByText('Show past invitations (3)', { exact: true }).first().click();
+  await page.getByText('Used by Jess', { exact: true }).first().waitFor();
+  await page.getByText('Cancelled before anyone used it · Code bac1a2c3', { exact: true }).first().waitFor();
+  await page.getByText('Expired unused', { exact: true }).first().waitFor();
+  const text = await page.locator('body').innerText();
+  assert.doesNotMatch(text, /deadline/i);
+  assert.doesNotMatch(text, /\d:\d\d:\d\d/);
+  await page.getByText('Hide past invitations', { exact: true }).first().click();
+  assert.equal(await page.getByText('Used by Jess', { exact: true }).count(), 0);
+  await page.getByRole('button', { name: /^Cancel invitation: Use by .* · Code 66a2e446$/ }).first().click();
+  await expectCall(calls, 'DELETE', '/api/account/invitations/66a2e446-a');
+});
+
+async function expectCall(calls, method, path) {
+  for (let i = 0; i < 50 && !calls.some((c) => c.method === method && c.path === path); i++) await new Promise((r) => setTimeout(r, 100));
+  assert.ok(calls.some((c) => c.method === method && c.path === path), `${method} ${path} was called`);
+}

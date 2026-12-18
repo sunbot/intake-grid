@@ -17,6 +17,7 @@ import { startupTiming } from '@/features/today/startup';
 import { clearPreview } from '@/features/today/previewStore';
 import { buildInfo } from '@/features/about/buildInfo';
 import { buildEnv } from '@/lib/buildEnv';
+import { invitationRow, splitInvitations } from '@/features/people/invitations';
 
 /** Your account, where Intake Grid finds its server, and (for the owner) who may use it. */
 export default function SettingsScreen() {
@@ -86,6 +87,8 @@ function People({ me }: { me: Account }) {
   const [issued, setIssued] = useState<{ id: string; link: string; code: string; expiresAt: string } | null>(null);
   const invitations = useQuery({ queryKey: ['account', 'invitations'], queryFn: ({ signal }) => get<Invitation[]>('/account/invitations', signal) });
   const users = useQuery({ queryKey: ['account', 'users'], queryFn: ({ signal }) => get<Account[]>('/account/users', signal) });
+  const [showPast, setShowPast] = useState(false);
+  const invitationList = useMemo(() => splitInvitations(invitations.data ?? []), [invitations.data]);
   const refresh = () => qc.invalidateQueries({ queryKey: ['account'] });
   const onError = (e: unknown) => snackbar({ message: e instanceof Error ? e.message : String(e) });
 
@@ -155,13 +158,23 @@ function People({ me }: { me: Account }) {
         </View>
       ) : null}
       <Button title="Refresh people and invitations" variant="secondary" compact onPress={() => void refresh()} />
-      {(invitations.data ?? []).map((i) => (
-        <View key={i.id} style={styles.row}>
-          <Text style={[font.body, { flex: 1 }]}>{i.status} · {i.id.slice(0, 8)} · deadline {new Date(i.expiresAt).toLocaleString()}
-            {i.accessExpiresAt ? ` · Access until ${new Date(i.accessExpiresAt).toLocaleString()}` : ''}</Text>
-          {i.status === 'Pending' ? <Button title="Revoke" variant="secondary" compact icon={Trash2} onPress={() => revoke.mutate(i.id)} /> : null}
-        </View>
-      ))}
+      {(invitations.data ?? []).length ? <Text style={font.small}>Invitations</Text> : null}
+      {[...invitationList.open, ...(showPast ? invitationList.past : [])].map((i) => {
+        const row = invitationRow(i, users.data ?? []);
+        return (
+          <View key={i.id} style={styles.row}>
+            <View style={{ flex: 1 }}>
+              <Text style={font.body}>{row.title}</Text>
+              <Text style={font.small}>{row.detail}</Text>
+            </View>
+            {row.canRevoke ? <Button title="Cancel" variant="secondary" compact icon={Trash2} accessibilityLabel={`Cancel invitation: ${row.detail}`} onPress={() => revoke.mutate(i.id)} /> : null}
+          </View>
+        );
+      })}
+      {invitationList.past.length ? (
+        <Button title={showPast ? 'Hide past invitations' : `Show past invitations (${invitationList.past.length})`} variant="secondary" compact
+          onPress={() => setShowPast((v) => !v)} />
+      ) : null}
       {(users.data ?? []).filter((u) => u.id !== me.id).length ? <Text style={font.small}>Members</Text> : null}
       {(users.data ?? []).filter((u) => u.id !== me.id).map((u) => (
         <View key={u.id} style={styles.row}>
