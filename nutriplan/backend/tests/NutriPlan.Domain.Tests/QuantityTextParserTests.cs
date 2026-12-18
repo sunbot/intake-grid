@@ -32,6 +32,10 @@ public class QuantityTextParserTests
     [InlineData("**1 cup** whole milk", 1, "cup", "whole milk")]
     [InlineData("- Olive oil (about 2 tbsp for searing)", 2, "tbsp", "Olive oil")]
     [InlineData("1.5 cups flour", 1.5, "cups", "flour")]
+    // A weight in the note is per item when it says "each"; otherwise it is the total.
+    [InlineData("2 filet mignon steaks (about 8 oz each)", 16, "oz", "filet mignon steaks")]
+    [InlineData("4 chicken breasts (about 1 1/2 pounds)", 1.5, "pounds", "chicken breasts")]
+    [InlineData("1 steak (about 8 oz each)", 8, "oz", "steak")]
     public void Parses_amount_unit_and_food(string input, double amount, string? unit, string food)
     {
         var result = QuantityTextParser.Parse(input);

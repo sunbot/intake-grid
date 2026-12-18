@@ -48,6 +48,7 @@ public static partial class IngredientQuery
         (Rx(@"\b(italian|seasoned)\s+(bread\s*crumbs|breadcrumbs)\b"), "bread crumbs dry grated seasoned", null),
         (Rx(@"\b(panko|bread\s*crumbs|breadcrumbs)\b"), "bread crumbs dry grated plain", null),
         (Rx(@"\b(marinara|pasta sauce|spaghetti sauce|tomato basil sauce|arrabbiata)\b"), "spaghetti sauce", null),
+        (Rx(@"\b(filet|fillet)s? mignons?\b"), "beef tenderloin steak raw", null),   // the same cut: USDA names it tenderloin
         (Rx(@"\b(pork shoulder|pork butt|boston butt)\b"), "pork fresh shoulder whole separable lean and fat raw", null),
         (Rx(@"\bcumin\b"), "spices cumin seed", null),
         (Rx(@"\b(italian seasoning|herbes de provence|mixed herbs)\b"), "spices oregano dried", "dried oregano for a dried herb blend"),

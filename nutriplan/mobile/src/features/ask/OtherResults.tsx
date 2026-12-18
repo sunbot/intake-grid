@@ -116,9 +116,10 @@ function IdeaCard({ idea }: { idea: RecipeIdea }) {
         </View>
       ) : null}
       {error ? <AppText variant="secondary" tone="error">{error}</AppText> : null}
-      <View style={{ flexDirection: 'row', gap: t.space.sm, marginTop: t.space.xs }}>
-        <SecondaryButton label={open ? 'Hide' : 'Ingredients'} onPress={() => setOpen(!open)} />
-        <PrimaryButton label={toReview ? `Save and review (${toReview})` : 'Save recipe'} loading={create.isPending} onPress={save} />
+      {/* Wraps instead of running off the card: on a narrow phone (or a large font) "Save and review (2)" goes to its own line. */}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: t.space.sm, marginTop: t.space.xs }} testID="idea-actions">
+        <SecondaryButton label={open ? 'Hide' : 'Ingredients'} onPress={() => setOpen(!open)} style={{ flexGrow: 1 }} />
+        <PrimaryButton label={toReview ? `Save and review (${toReview})` : 'Save recipe'} loading={create.isPending} onPress={save} style={{ flexGrow: 1 }} />
       </View>
     </AppCard>
   );

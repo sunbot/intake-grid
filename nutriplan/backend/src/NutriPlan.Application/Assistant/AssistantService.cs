@@ -130,12 +130,20 @@ public sealed class AssistantService(
             {
                 var query = interpreted.RecipeQuery ?? request.Text;
                 List<RecipeSummaryDto> saved = request.GenerateIdeas ? [] : (await recipeService.ListAsync(query, null, ct)).Take(10).ToList();
+                List<string> partialWords = [];
                 if (!request.GenerateIdeas && saved.Count == 0)
                 {
-                    // Try each word against your library ("christmas cookies" → recipes tagged Christmas).
-                    var words = query.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => w.Length > 3);
+                    // Nothing has every word: try each word against recipe names and tags ("christmas cookies" → recipes tagged
+                    // Christmas). Only names and tags: an ingredient line is too loose ("rice" is in "1 tsp rice vinegar").
+                    var words = query.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                        .Select(w => w.Trim(',', '.', '?', '!').ToLowerInvariant())
+                        .Where(w => w.Length > 3 && !RecipeQueryFillers.Contains(w)).Distinct();
                     foreach (var w in words)
-                        saved.AddRange((await recipeService.ListAsync(w, null, ct)).Where(r => saved.All(s => s.Id != r.Id)));
+                    {
+                        var hits = (await recipeService.ListAsync(w, null, ct)).Where(r => r.MatchedOn is null or "Category").ToList();
+                        if (hits.Count > 0) partialWords.Add(w);
+                        saved.AddRange(hits.Where(r => saved.All(s => s.Id != r.Id)));
+                    }
                     saved = saved.Take(10).ToList();
                 }
 
@@ -161,6 +169,9 @@ public sealed class AssistantService(
                 {
                     (0, 0) when !ideaGenerator.IsAvailable => "No saved recipes match. Add a Claude API key to get new recipe ideas, or import from Paprika / a link.",
                     (0, 0) => "I couldn't find recipes for that.",
+                    (> 0, _) when partialWords.Count > 0 =>
+                        $"None of your recipes has all of that. {saved.Count} {(saved.Count == 1 ? "has" : "have")} {string.Join(" or ", partialWords.Select(w => $"\"{w}\""))} in the name or tags"
+                        + (ideas.Count > 0 ? $", and {ideas.Count} new ideas (nutrition calculated from USDA data)." : "."),
                     _ => $"{(saved.Count > 0 ? $"{saved.Count} from your recipes" : "")}{(saved.Count > 0 && ideas.Count > 0 ? " and " : "")}{(ideas.Count > 0 ? $"{ideas.Count} new ideas (nutrition calculated from USDA data)" : "")}.",
                 };
                 return Response(interpreted, reply, info, meal, date, saved: saved, ideas: ideas)
@@ -243,6 +254,10 @@ public sealed class AssistantService(
     /// Food for a future day can only be planned, never logged as eaten — whatever the interpreter said.
     /// (Before this, "plan pizza for Friday" from the language model fell through to logging.)
     /// </summary>
+    /// <summary>Words in a recipe request that don't describe the dish.</summary>
+    private static readonly HashSet<string> RecipeQueryFillers =
+        ["recipe", "recipes", "some", "with", "show", "make", "give", "find", "want", "like", "would", "really", "something", "dish", "dishes", "meal", "meals", "ideas", "idea"];
+
     public static AssistantIntent ResolveIntent(AssistantIntent intent, DateOnly date, DateOnly today) =>
         intent is AssistantIntent.LogFood or AssistantIntent.FindFood && date > today ? AssistantIntent.PlanMeal : intent;
 

@@ -108,12 +108,17 @@ public sealed class FoodService(
 
     private static readonly System.Text.RegularExpressions.Regex Words = new(@"[A-Za-z]+", System.Text.RegularExpressions.RegexOptions.Compiled);
 
+    /// <summary>Cut names USDA doesn't use, for the same cut under its USDA name: filet mignon is beef tenderloin.</summary>
+    private static readonly System.Text.RegularExpressions.Regex FiletMignon =
+        new(@"\b(?:beef\s+)?(?:filet|fillet)s?\s+mignons?\b", System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
     /// <summary>A search phrase as USDA spells it: a whole-query synonym, else word-level spelling variants.</summary>
     public static string AsUsdaSpells(string query)
     {
         // Chain names USDA spells differently ("chick fil a" → "CHICK-FIL-A", "kentucky fried chicken" → "KFC").
         var trimmed = UsdaRestaurantFoods.WithChainSpellings(query.Trim());
         if (Synonyms.TryGetValue(trimmed, out var synonym)) return synonym;
+        trimmed = FiletMignon.Replace(trimmed, "beef tenderloin steak");
         return Words.Replace(trimmed, m => SpellingVariants.TryGetValue(m.Value, out var v) ? v : m.Value);
     }
 

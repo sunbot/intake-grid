@@ -203,6 +203,17 @@ offered "Fish, cooked, as ingredient" with no amount; it is now "Macaroni or noo
 named with their state ("cooked rice", "raw spinach") are unchanged. On 40 cooked/raw lines against local USDA data, only
 cooked oatmeal, macaroni and cheese, mashed potatoes and roasted sweet potato changed, each to the right food.
 
+A bare category word means the food itself (`FoodRanker`, 2026-12-18). USDA names many foods "Category, part" ("Nuts,
+almonds", "Chicken, breast"), so the ranker reads the part as the food. When every segment after the category is only a
+descriptor ("NFS", "raw", "fresh", "plain"), the category is the food: "half an ounce of fish" is now "Fish, raw" or "Fish, NFS",
+not "Fish sandwich, NFS"; "beef" is "Beef, NFS", not "Beef curry". Meat-free stand-ins and by-products ("Chicken, meatless",
+"Chicken, tail", "Chicken, back", "Chicken, skin (…)") get the same strong penalty as organ meats, so "chicken" is chicken meat
+and "chicken thigh" in a recipe is the thigh, not the skin. Filet mignon, which USDA calls beef tenderloin, is searched as
+"beef tenderloin steak" (`FoodService.AsUsdaSpells`, also for recipe lines in `IngredientQuery`). Checked on 97 everyday
+logging lines and the recipe matching benchmark against local USDA data: the benchmark is unchanged; on the logging lines
+only fish, beef, chicken, pork (Ask), chicken thigh (recipe), filet mignon, bacon (Ask: turkey bacon instead of meatless bacon)
+and a recipe's "1 potato" (a whole potato instead of 38 g of potato skin) changed.
+
 ## Planning your recipes by asking
 
 "Plan 2 servings of turkey chili for Friday dinner" (a future day is always planning, never logging) uses the same review card as
