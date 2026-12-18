@@ -13,6 +13,7 @@ API 25, all with PostgreSQL; app unit 242; browser 77; typecheck and lint clean.
 
 | Agent | Branch | Areas / files | Since |
 |---|---|---|---|
+| Claude | `claude/voice-conversation-mode` | Voice conversation mode: `mobile/src/features/voice/*`, `components/VoiceButton.tsx`, Ask `Composer` and screen, `docs/VOICE.md` | 2026-12-17 |
 
 **Independent review of Codex's merged work** (2026-12-14, Claude; code read, suites run, nothing deployed or device-tested):
 - Sound: AI metering (`AiMeter`, table `ai_usage`: month/feature/model totals only, no account ids, prompts or results; additive migration
