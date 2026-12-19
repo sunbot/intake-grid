@@ -6,10 +6,10 @@ stands right now.
 ## Agent handoff (2026-12-14)
 
 Two agents work here (Claude Code and Codex) plus the owner. Rules: root `AGENTS.md`. Shared check: `bash nutriplan/scripts/gate.sh`.
-Fresh baseline on master `77f86f4` + this change (gate output): backend Domain 299, Application 450, Infrastructure 71 (+2 skipped),
+Historical baseline on master `77f86f4` + the 2026-12-14 workflow change (gate output at that time): backend Domain 299, Application 450, Infrastructure 71 (+2 skipped),
 API 25, all with PostgreSQL; app unit 242; browser 77; typecheck and lint clean. CI on master green; `android-latest` is build 48 (`77f86f4`).
 
-**In flight** (add a row before you start, remove it when you merge):
+**In flight** (advisory; check current GitHub open PRs and branch heads first):
 
 | Agent | Branch | Areas / files | Since |
 |---|---|---|---|
@@ -41,9 +41,7 @@ API 25, all with PostgreSQL; app unit 242; browser 77; typecheck and lint clean.
   changes that `AGENTS.md` now routes through the other agent's review. Test APKs 43, 44 and 46 were published from `codex/*` branches.
   The Today preview uses SecureStore on Android only; its size limits have not been checked for iOS.
 
-**Open owner decisions:** the two-agent merge rule (proposed in `AGENTS.md`: own branches, merge after the shared gate, a reviewed
-PR only for risky areas; alternatives: PRs for everything, or direct-to-master for both); default Ask model and monthly AI cap;
-branch protection on master (require green CI).
+**Merge policy:** root `AGENTS.md` is the single source of truth; all changes use PRs and owner-authorized merges, including agent/docs changes. PR #104 proposed this policy; reconcile/close it after the replacement PR is accepted. Branch protection/rulesets are an owner-controlled GitHub setting and remain to be enabled. **Other open owner decisions:** default Ask model and monthly AI cap. PR #105 remains separate; do not treat its model changes as merged.
 
 **Owner items outstanding:** create the `stable-phase3` tag at `429462b` (GitHub Releases → new tag); add the repository secret
 `NUTRIPLAN_DATABASE_URL` so the folate backfill can run; note the Render and Neon regions; phone checks on build 48 (Phase 4, nutrition
@@ -104,6 +102,8 @@ Google Play developer account, upload key and first manual upload to Internal te
 - Production can't be audited from here (no network access; correctly). Run `scripts/audit/food_data_audit.sql` read-only.
 
 ## Increment log
+
+- 2026-12-19 — Engineering workflow refinement (PR #127; owner adjustment: an agent may merge its own PR when the owner tells it to; the gate's migrations check is left to CI when a runtime override is in use): align PR rules, consolidate Hearth guidance, record existing design decisions, add on-demand skills, and make required gate checks fail closed. No app feature, release, deployment or production data change.
 
 - 2026-12-18 — **Ask refinement** (branch `claude/ask-refinement`, from the owner's revised mockup): one evolving meal
   card that spoken/typed corrections change on the phone ("make that one ounce", "remove the apple", "for lunch", "make that

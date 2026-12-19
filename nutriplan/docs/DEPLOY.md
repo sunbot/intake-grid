@@ -25,6 +25,10 @@ URL format directly in `DATABASE_URL`.
 
 The code must be in a GitHub repo Render can see. This project lives in the `nutriplan/` folder of `sunbot/intake-grid`.
 
+The service's **Build Filters** (Settings) limit auto-deploys to changes the image uses: included paths `nutriplan/backend/**`,
+`nutriplan/mobile/**`, `nutriplan/Dockerfile`, `nutriplan/.dockerignore`; ignored `nutriplan/**/*.md`. Docs-only merges don't redeploy.
+If the Dockerfile starts copying another folder, add it to the included paths.
+
 1. Sign up at **render.com** with GitHub and allow access to the repo.
 2. **New → Web Service** → pick the repo → branch `master` (the default branch).
 3. Settings:

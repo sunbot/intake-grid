@@ -10,33 +10,28 @@ owner. These rules exist so they never overwrite each other and so "done" means 
 3. Read the affected section of `nutriplan/docs/PRODUCT_ROADMAP.md` and the matching feature docs. For Ask use `LOGGING.md` and, for speech, `VOICE.md`. Search by heading or symbol before loading long files. Expand when a change crosses areas or context is missing.
 4. For mobile work, follow `nutriplan/mobile/AGENTS.md` and the versioned Expo SDK 58 docs.
 
-Use `intake-fix` for a requested bug fix and `intake-review` for a review or recheck. If skills are unavailable, read the matching `.claude/skills/<name>/SKILL.md` directly. Examples live in `nutriplan/docs/AGENT_WORKFLOWS.md`. A review alone authorizes no changes. Keep replies short. Lead with findings or outcome, tests and any unresolved risk.
+Use `intake-fix` for a requested bug fix and `intake-review` for a review or recheck. For planning, UX, architecture, model evaluation and release readiness use the corresponding opt-in skills listed in `nutriplan/docs/AGENT_WORKFLOWS.md`. If skills are unavailable, read the matching `.claude/skills/<name>/SKILL.md` directly. Examples live in `nutriplan/docs/AGENT_WORKFLOWS.md`. A review alone authorizes no changes. Keep replies short. Lead with findings or outcome, tests and any unresolved risk.
 
 ## One gate, everywhere
 
-Before anything reaches `master`, run **`bash nutriplan/scripts/gate.sh`** and report its exact output. It runs the backend suites
-against a disposable PostgreSQL, typecheck, lint, app unit tests and the browser tests, and prints `ALL SUITES PASSED` only if all
-passed. Rules for reporting:
+Before requesting merge, run **`bash nutriplan/scripts/gate.sh`** on the candidate revision and report its output. If the environment cannot run the full gate, open a draft PR, state what was not run, and use required CI before requesting merge. It runs the backend suites
+against a disposable PostgreSQL, typecheck, lint, app unit tests and the browser tests, and prints `ALL REQUIRED SUITES PASSED` only when required checks succeed. Rules for reporting:
 
 - Say which commands you ran and what they printed. Never claim a check you did not run.
-- A skipped test is not a pass (the database tests skip silently without PostgreSQL; the gate refuses to run without it).
+- A skipped required test is not a pass. The only expected backend skips are the two opt-in USDA audit benchmarks (`MatchingBenchmark` and `LogVsRecipeComparison`), which require a separate audit database and are not release checks. The gate requires nonempty reports and passing disposable PostgreSQL/API isolation tests. Mobile unit and browser suites must execute and have no skipped/todo tests.
 - Browser tests prove the web build only. Android-only behaviour (touch, keyboard, sheets, native modules) needs a phone check,
   which goes on the owner's list in `docs/DEVELOPMENT_STATUS.md`.
 - If an older .NET runtime than the one pinned in `NutriPlan.Api.csproj` is installed, pass
-  `GATE_DOTNET_ARGS="-p:RuntimeFrameworkVersion=<installed>"` and say so. Don't edit the pin to make a local run pass.
+  `GATE_DOTNET_ARGS="-p:RuntimeFrameworkVersion=<installed>"` and say so. With an override the gate skips the migrations check (it prints a NOTE) and CI's migrations step covers it. Don't edit the pin to make a local run pass.
 
 ## Branches and merging
 
 - Each agent works on its **own branch**, named `<agent>/<topic>` (`claude/…`, `codex/…`). Never commit to another agent's branch.
-- Before merging: `git fetch`, merge `origin/master` into your branch, run the gate **on that merged result**, then merge to
-  `master`. Never force-push. Never rewrite history that is already on the remote.
-- **Needs a pull request, reviewed by the other agent or the owner before merging:** anything touching authentication or
-  ownership scoping, database migrations, nutrition calculation or units, AI calls, spending or metering, GitHub workflows, secrets
-  handling, or deployment. These are the places where a mistake costs data, money or trust.
-- Anything else (UI, tests, docs, small fixes) may merge straight to `master` once the gate passes.
+- Every change, including Markdown, agent instructions, skills, tests and tiny UI fixes, goes through a pull request. Never push directly to `master`, force-push, or rewrite remote history.
+- Before merge, synchronize with current `origin/master`, run the gate on the candidate/merged result and require green CI. Use a concise PR for trivial edits; do not skip review or checks. The other agent or the owner reviews the exact head SHA. Merging needs the owner's say-so: the owner merges, or tells an agent to merge, and that may be the implementing agent merging its own PR ("merge it once CI passes"). The instruction covers that PR at a green, reviewed head; it isn't standing approval for later PRs. Without it, report the PR as ready and leave it open.
+- Changes to authentication, user ownership, migrations, nutrition, units, AI calls/costs, workflow permissions, secrets or deployment require a particularly careful independent review and relevant targeted tests.
 - One migration in flight at a time, additive only, timestamped after the latest. Check `dotnet ef migrations has-pending-model-changes`.
-- Don't both edit the same file at once. Before starting, read the **In flight** list in `docs/DEVELOPMENT_STATUS.md` and add your
-  row (agent, branch, areas/files). Remove it when you merge. Shared hot spots, change them deliberately and merge soon:
+- Check open PRs and **In flight** in `docs/DEVELOPMENT_STATUS.md` before editing. Record scope on the working branch or draft PR; do not push a coordination-only commit to master. The in-flight list is advisory, not a lock. Coordinate overlapping edits, and clear completed entries in the next relevant PR. Shared hot spots, change them deliberately and merge soon:
   `Program.cs`, `DependencyInjection.cs`, `AssistantService.cs`, `mobile/package.json` and its lockfile, `.github/workflows/*`,
   `docs/DEVELOPMENT_STATUS.md` (add at the top of the log; never rewrite another agent's entries).
 - Every commit message ends with a trailer naming the agent (for example `Co-Authored-By: <agent name>`), so history shows who did what.

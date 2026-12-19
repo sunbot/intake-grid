@@ -1,8 +1,8 @@
 # Nutritional Intelligence — assessment, proposal and log
 
-Status: **Phase 1 (assessment) and an architecture proposal. Nothing is built. Phase 2 (research) has barely started.**
-Branch: `feature/nutritional-intelligence-engine` (the owner named it; AGENTS.md's `claude/…` convention is waived for it).
-Nothing here is merged or deployed. The Phase 7 checkpoint (scientific release gate) is a hard stop for owner approval.
+**Current status:** the plant variety and omega-3 draft-2 implementation was merged in PRs #107/#108 on 2026-12-16, as recorded in [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) and [PRODUCT_ROADMAP.md](PRODUCT_ROADMAP.md). This is not scientific or commercial release clearance. Check the implementation log (section 8), current source and [release gate](nutritional-intelligence/RELEASE_GATE.md) before relying on older proposals.
+
+Sections 1–7 below preserve the original assessment and proposed architecture for the `feature/nutritional-intelligence-engine` branch; their status statements are historical. The scientific release gate remains an owner checkpoint.
 
 This document separates three kinds of statement. **Verified** means I read the code or called the real API in this session.
 **Proposed** is a design choice for the owner to accept or change. **Unknown** means it needs research or an expert.

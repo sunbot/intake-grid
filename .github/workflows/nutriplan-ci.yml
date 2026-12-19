@@ -1,12 +1,12 @@
 # NutriPlan CI: build + test the backend (incl. real Postgres), type-check + lint the app.
-# Optional deploy: on a push to the default branch (master), after both jobs pass, ping a Render deploy hook (only if the secret exists).
+# Optional deploy: on a push to the default branch (master), after all required jobs pass, ping a Render deploy hook (only if the secret exists).
 name: NutriPlan CI
 
 on:
   push:
     paths: ["nutriplan/**", ".github/workflows/nutriplan-ci.yml"]
+  # Always run on PRs, including root instructions and skill-only changes. Required checks must not be left pending.
   pull_request:
-    paths: ["nutriplan/**", ".github/workflows/nutriplan-ci.yml"]
   workflow_dispatch:
 
 concurrency:
@@ -46,7 +46,12 @@ jobs:
           dotnet-version: 10.0.x
       - run: dotnet restore
       - run: dotnet build --no-restore -c Release
-      - run: dotnet test --no-build -c Release --logger "trx;LogFileName=results.trx"
+      - name: Backend test execution and TRX verification
+        env:
+          GATE_RESULTS_DIR: ${{ runner.temp }}/nutriplan-gate
+        run: bash ../scripts/test-backend.sh --no-build -c Release
+      - name: Gate verifier tests
+        run: python3 -m unittest discover -s ../scripts -p "test_gate*.py"
       - name: Reference-builder script tests
         run: python3 -m unittest discover -s ../scripts/nutritional-intelligence -p 'test_*.py'
       - name: Check the database model matches the migrations
@@ -59,7 +64,7 @@ jobs:
         if: always()
         with:
           name: backend-test-results
-          path: nutriplan/backend/tests/**/TestResults/*.trx
+          path: ${{ runner.temp }}/nutriplan-gate/**/*.trx
 
   app:
     name: App (type-check + lint + web build)
@@ -77,7 +82,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npx tsc --noEmit
       - name: Unit tests (Node test runner)
-        run: npm test
+        run: bash ../scripts/run-tap.sh npm test
       - run: npx expo lint
       - name: Web export (same build the Docker image uses)
         run: npx expo export --platform web
@@ -102,7 +107,7 @@ jobs:
       - name: Web build for the tests (mocked API, sign-in gate bypassed; never deployed)
         run: npm run e2e:build
       - name: Browser regression tests (diary swipe/edit/delete, scanner, Fill the Gaps, macro summary)
-        run: npm run e2e
+        run: bash ../scripts/run-tap.sh npm run e2e
 
   deploy:
     name: Deploy (Render hook)
