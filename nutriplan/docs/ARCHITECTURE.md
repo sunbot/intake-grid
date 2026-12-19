@@ -25,7 +25,7 @@ rule testable without a database and every provider swappable.
 | Parsing "1 ½ cups flour, sifted" | `Domain/Parsing/QuantityTextParser.cs` |
 | Label sanity check (calories vs macros) | `Domain/Nutrients/EnergyConsistency.cs` |
 | Weekly budget / "I strayed" math | `Domain/Planning/WeeklyBudget.cs` |
-| Gap-filling optimizer | `Domain/Planning/GapFiller.cs` (scoring rules documented at the top) + `Application/Planning/GapFillService.cs` (candidates, portions) |
+| Fill the Gaps recommender (V2) | `Domain/Planning/GapRecommender.cs`, `GapFillPolicy.cs`, `GapRoles.cs`, `GapExplainer.cs` + `Application/Planning/GapFillService.cs`; see [FILL_THE_GAPS.md](FILL_THE_GAPS.md) |
 | Search ranking | `Application/Foods/FoodRanker.cs` (pure; unit-tested) + `Infrastructure/Persistence/Repositories.cs` (candidate SQL) |
 | Everyday-word synonyms ("toast", "oj") | `FoodService.Synonyms` |
 | Recipe ingredient matching | `Application/Recipes/RecipeService.MatchIngredientsAsync`, `IngredientQuery.cs` |
@@ -37,7 +37,7 @@ rule testable without a database and every provider swappable.
 | USDA import | `Infrastructure/Usda/UsdaImporter.cs` |
 | Barcode sources | implement `IBarcodeProvider`, register in `Infrastructure/DependencyInjection.cs` (tried in order) |
 | DB schema | entities + `Persistence/NutriPlanDbContext.cs`, then `dotnet ef migrations add <Name> --project src/NutriPlan.Infrastructure --startup-project src/NutriPlan.Api --output-dir Persistence/Migrations` |
-| App colors / spacing | `mobile/src/lib/theme.ts` |
+| App design tokens / reusable components | `mobile/src/theme/tokens.ts`, `useTheme()`, `mobile/src/components/ds/`; see [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md). `src/lib/theme.ts` is legacy. |
 | API calls & cache invalidation | `mobile/src/api/hooks.ts` |
 
 ## Key decisions
@@ -64,9 +64,9 @@ confirm.
 **Weekly budget is capped.** An overage is spread across remaining days, at most ±15 % per day (configurable);
 anything that can't be absorbed is shown, not hidden. Unlogged past days count as on-target, not as zero.
 
-**Gap filling is an optimizer, not a chatbot.** Weighted squared distance to remaining targets; overshooting
-calories costs 3×; goals only penalise shortfall; limits only penalise excess. Beam search with per-item quantity
-tuning over whole-step portions (≤1.5 × a normal serving). Swap in OR-Tools behind the same inputs if needed.
+**Gap filling is a deterministic recommender, not a chatbot.** V2 evaluates the calorie situation, reliable nutrient gaps, hard limits, real portions and coherent combinations. At/over target it does not add food. `GapFillPolicy` owns thresholds; do not restore V1's weighted-error optimizer. See [FILL_THE_GAPS.md](FILL_THE_GAPS.md) for current details.
+
+Significant decision records are indexed in [decisions/README.md](decisions/README.md).
 
 ## Data sources
 

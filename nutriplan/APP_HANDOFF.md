@@ -1,5 +1,7 @@
 # Intake Grid (formerly NutriPlan) — Application Handoff (for UI/UX & product collaborators)
 
+> **Historical snapshot, not current instructions.** The branch-specific description below is preserved for context. For current behavior, verify the source and consult [architecture](docs/ARCHITECTURE.md), [design system](docs/DESIGN_SYSTEM.md), [status](docs/DEVELOPMENT_STATUS.md) and the [root agent rules](../AGENTS.md).
+
 > **Purpose.** A factual description of the NutriPlan codebase as it exists on branch `claude/nutrition-meal-planning-app-9e9qj9`
 > (repo folder `nutriplan/`), written for another AI or designer who will help with UI/UX and product work.
 > Everything below was checked against the code. Where something exists in the backend but has no UI, or exists in the UI but
