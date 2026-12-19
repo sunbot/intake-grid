@@ -103,6 +103,8 @@ Google Play developer account, upload key and first manual upload to Internal te
 
 ## Increment log
 
+- 2026-12-19 — **Ask corrections** (PR #126): food names of several words ("change the chicken thighs to 4 oz"); a food named after the amount, with or without "of" ("make that 3 oz chicken thighs"), is the target rather than the food added last; a name that fits several rows, or two different foods named for one amount, asks which and changes nothing (`findTarget`); shorter blocked labels ("Set amount"); the card moves under a new reply without remounting, and the list follows with one animated scroll (web: scroll anchoring off, which had snapped the list to the top). Regression tests in `followUp.test.ts` and `e2e/ask-corrections.e2e.mjs`. Phone check outstanding: scroll smoothness on Android.
+
 - 2026-12-19 — Engineering workflow refinement (PR #127; owner adjustment: an agent may merge its own PR when the owner tells it to; the gate's migrations check is left to CI when a runtime override is in use): align PR rules, consolidate Hearth guidance, record existing design decisions, add on-demand skills, and make required gate checks fail closed. No app feature, release, deployment or production data change.
 
 - 2026-12-18 — **Ask refinement** (branch `claude/ask-refinement`, from the owner's revised mockup): one evolving meal

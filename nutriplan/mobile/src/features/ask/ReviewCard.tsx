@@ -10,7 +10,7 @@ import { AppCard, AppText, Badge, BottomSheet, IconButton, PrimaryButton, Search
 import { CalendarClock, ChefHat, Check, ChevronDown, ChevronRight, CircleAlert, CircleMinus, Plus, Square, SquareCheck, Trash2, Undo2 } from '@/components/ds/icons';
 import { MacroSummary } from './MacroSummary';
 import { MealDayPicker, mealLabel } from './MealDayPicker';
-import { draftCommand, findRows } from './followUp';
+import { LAST, draftCommand, findRows, findTarget } from './followUp';
 import { friendlyFoodName } from '@/lib/foodName';
 import { addDays, dayInSentence, dayLabel, mealForNow, today, type Meal } from '@/lib/format';
 import type { Card, Saved, Snapshot } from './session';
@@ -100,8 +100,23 @@ export function applyCommand(card: Card, text: string): { after?: Snapshot; labe
     if (card.planning && day < today()) return { reply: 'Plans are for today or later. To log it as eaten, ask again without “plan”.' };
     return { after: { ...d, date: day }, label: `moving to ${dayInSentence(day)}`, reply: `Moved to ${dayInSentence(day)}.` };
   }
-  const keys = rowsNamed(d.items, cmd.target);
+  const found = findTarget(cmd, rowsFor(d.items), lastAddedKey(d.items));
+  if ('conflict' in found) {
+    // Two foods named for one amount ("change the chicken to 4 oz of collards"): ask, rather than pick one.
+    const [a, b] = found.conflict;
+    const amount = cmd.kind === 'amount' ? [String(cmd.amount), cmd.unit].filter(Boolean).join(' ') : 'that';
+    return { reply: `You named the ${a} and the ${b}. Which one should be ${amount}? Say “make the ${a} ${amount}”, or tap it on the card.` };
+  }
+  const keys = found.keys;
   if (!keys.length) return null;   // not on this card: Ask handles it (it may be about your diary)
+  if (keys.length > 1 && cmd.target !== LAST) {
+    // A name that fits more than one food: ask, rather than guess which one ("the chicken": thighs or breast?).
+    // Named as you said them ("chicken thighs or chicken breast"); USDA names only if those are the same.
+    const rows = d.items.filter((i) => keys.includes(i.key));
+    const said = rows.map((i) => (isRecipe(i) ? lower(rowName(i)) : i.group.foodQuery.trim().toLowerCase()));
+    const names = new Set(said).size === said.length && said.every(Boolean) ? said : rows.map((i) => lower(rowName(i)));
+    return { reply: `Which ${cmd.target} do you mean: ${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}? Say its full name, or tap it on the card.` };
+  }
   if (cmd.kind === 'remove') {
     const removed = d.items.filter((i) => keys.includes(i.key));
     const rest = d.items.filter((i) => !keys.includes(i.key));
@@ -118,9 +133,11 @@ export function applyCommand(card: Card, text: string): { after?: Snapshot; labe
 
 /** The keys of the rows a target names ("the fish", or "that" for the food added last). */
 function rowsNamed(items: DraftItem[], target: string): string[] {
-  const lastAdded = [...items].reverse().find((i) => i.added) ?? null;
-  return findRows(target, items.map((i) => ({ key: i.key, names: rowNames(i) })), lastAdded?.key ?? null);
+  return findRows(target, rowsFor(items), lastAddedKey(items));
 }
+
+const rowsFor = (items: DraftItem[]) => items.map((i) => ({ key: i.key, names: rowNames(i) }));
+const lastAddedKey = (items: DraftItem[]) => [...items].reverse().find((i) => i.added)?.key ?? null;
 
 /** A correction aimed at food on a card that's already logged ("make the fish two ounces" after Log): never applied here. */
 export function aimsAtSaved(card: Card, text: string): boolean {

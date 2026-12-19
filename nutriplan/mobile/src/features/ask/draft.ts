@@ -178,13 +178,13 @@ export function blockers(items: DraftItem[]): DraftItem[] {
 
 /**
  * What the main button says. When something blocks it, it says what to do instead of promising to log foods that can't be
- * logged yet: "Choose a food to log", "Choose an amount to log", "Fix 2 foods to log".
+ * logged yet: "Choose food", "Set amount", "Fix 2 foods". Short, so it fits beside Add food on a phone without being cut
+ * off; the row itself says what's missing.
  */
 export function commitLabel(items: DraftItem[], planning: boolean): string {
-  const verb = planning ? 'plan' : 'log';
   const blocked = blockers(items);
-  if (blocked.length === 1) return `Choose ${!selectedMatch(blocked[0]) ? 'a food' : 'an amount'} to ${verb}`;
-  if (blocked.length > 1) return `Fix ${blocked.length} foods to ${verb}`;
+  if (blocked.length === 1) return !selectedMatch(blocked[0]) ? 'Choose food' : 'Set amount';
+  if (blocked.length > 1) return `Fix ${blocked.length} foods`;
   const n = active(items).length;
   return `${planning ? 'Plan' : 'Log'} ${n} ${n === 1 ? 'food' : 'foods'}`;
 }

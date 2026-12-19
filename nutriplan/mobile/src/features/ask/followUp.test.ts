@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { LAST, draftCommand, findRows, historyCommand, parseAmount } from './followUp.ts';
+import { LAST, draftCommand, findRows, findTarget, historyCommand, parseAmount } from './followUp.ts';
 
 test('amount corrections', () => {
   assert.deepEqual(draftCommand('Actually, make that one ounce.'), { kind: 'amount', target: LAST, amount: 1, unit: 'ounce' });
@@ -66,4 +66,66 @@ test('history words are recognised before corrections; anything more specific is
   for (const s of ['start over', 'Clear the conversation', 'start again']) assert.equal(historyCommand(s), 'reset', s);
   assert.equal(historyCommand('undo lunch'), 'unclear');
   for (const s of ['scratch the toast', 'remove the apple', 'make that one ounce', 'two eggs']) assert.equal(historyCommand(s), null, s);
+});
+
+test('multi-word food names in amount corrections; a food named after "of" beats "that"', () => {
+  const amt = (target: string, amount: number, unit: string | null) => ({ kind: 'amount', target, amount, unit });
+  assert.deepEqual(draftCommand('change the chicken thighs to 4 oz'), amt('chicken thighs', 4, 'oz'));
+  assert.deepEqual(draftCommand('make that 3 oz of chicken thighs'), amt('chicken thighs', 3, 'oz'));
+  assert.deepEqual(draftCommand('Actually, make the chicken thighs 4 ounces.'), amt('chicken thighs', 4, 'ounces'));
+  assert.deepEqual(draftCommand('set the chicken thighs to four ounces'), amt('chicken thighs', 4, 'ounces'));
+  assert.deepEqual(draftCommand('change chicken thighs to 4 oz'), amt('chicken thighs', 4, 'oz'));
+  assert.deepEqual(draftCommand('the chicken thighs were 4 oz'), amt('chicken thighs', 4, 'oz'));
+  assert.deepEqual(draftCommand('make it 2 cups of brown rice'), amt('brown rice', 2, 'cups'));
+  assert.deepEqual(draftCommand('make the 2 eggs 3'), amt('2 eggs', 3, null), '"the" alone is not a name');
+  // Unchanged: pronouns, one-word names and the existing phrasings.
+  assert.deepEqual(draftCommand('change the chicken to 4 oz'), amt('chicken', 4, 'oz'));
+  assert.deepEqual(draftCommand('make that one ounce'), amt(LAST, 1, 'ounce'));
+  assert.deepEqual(draftCommand('make it two apples'), amt(LAST, 2, 'apples'));
+  assert.equal(draftCommand('make that chicken thighs instead'), null, 'no amount: goes to Ask');
+});
+
+test('a row called exactly the name wins; otherwise every row that fits is returned for the caller to ask', () => {
+  const rows = [
+    { key: 't', names: ['Chicken, thigh, skinless, roasted', 'chicken thighs'] },
+    { key: 'b', names: ['Chicken, breast, skinless, roasted', 'chicken breast'] },
+    { key: 'g', names: ['Collards, boiled', 'collard greens'] },
+  ];
+  assert.deepEqual(findRows('chicken thighs', rows, 'g'), ['t'], 'named beats the newest row');
+  assert.deepEqual(findRows('chicken', rows, 'g'), ['t', 'b'], 'ambiguous');
+  const withPlain = [...rows, { key: 'c', names: ['Chicken, roasted', 'chicken'] }];
+  assert.deepEqual(findRows('chicken', withPlain, 'g'), ['c'], 'the row called just "chicken"');
+});
+
+test('a food named straight after the unit (no "of") is the food the amount is about', () => {
+  const amt = (target: string, amount: number, unit: string | null) => ({ kind: 'amount', target, amount, unit });
+  assert.deepEqual(draftCommand('make that 3 oz chicken thighs'), amt('chicken thighs', 3, 'oz'));
+  assert.deepEqual(draftCommand('Actually, make that three ounces chicken thighs.'), amt('chicken thighs', 3, 'ounces'));
+  assert.deepEqual(draftCommand('make it 2 cups brown rice'), amt('brown rice', 2, 'cups'));
+  assert.deepEqual(draftCommand('make that a tablespoon olive oil'), amt('olive oil', 1, 'tablespoon'));
+  // Not a unit: kept as the unit word, as before ("two eggs" is a count of the last food).
+  assert.deepEqual(draftCommand('make that two eggs'), amt(LAST, 2, 'eggs'));
+  assert.deepEqual(draftCommand('make that 3 oz'), amt(LAST, 3, 'oz'));
+});
+
+test('two foods named for one amount are both kept, for the card to check', () => {
+  const amt = (target: string, amount: number, unit: string, also: string) => ({ kind: 'amount', target, amount, unit, also });
+  assert.deepEqual(draftCommand('change the chicken thighs to 4 oz of collards'), amt('chicken thighs', 4, 'oz', 'collards'));
+  assert.deepEqual(draftCommand('make the chicken 3 oz collard greens'), amt('chicken', 3, 'oz', 'collard greens'));
+  assert.deepEqual(draftCommand('change the chicken to 4 oz of chicken thighs'), amt('chicken', 4, 'oz', 'chicken thighs'));
+});
+
+test('findTarget: the same food under two names is fine, the narrower name wins, different foods conflict', () => {
+  const rows = [
+    { key: 't', names: ['Chicken, thigh, skinless, roasted', 'chicken thighs'] },
+    { key: 'g', names: ['Collards, boiled', 'collard greens'] },
+  ];
+  const both = [...rows, { key: 'b', names: ['Chicken, breast, skinless, roasted', 'chicken breast'] }];
+  assert.deepEqual(findTarget({ target: 'chicken thighs' }, rows, 'g'), { keys: ['t'] }, 'no second name: findRows');
+  assert.deepEqual(findTarget({ target: LAST }, rows, 'g'), { keys: ['g'] });
+  assert.deepEqual(findTarget({ target: 'chicken', also: 'chicken thighs' }, rows, 'g'), { keys: ['t'] }, 'same row');
+  assert.deepEqual(findTarget({ target: 'chicken', also: 'chicken thighs' }, both, 'g'), { keys: ['t'] }, 'narrower wins');
+  assert.deepEqual(findTarget({ target: 'chicken thighs', also: 'chicken' }, both, 'g'), { keys: ['t'] }, 'either order');
+  assert.deepEqual(findTarget({ target: 'chicken thighs', also: 'collards' }, rows, 'g'), { conflict: ['chicken thighs', 'collards'] });
+  assert.deepEqual(findTarget({ target: 'chicken', also: 'rice' }, rows, 'g'), { conflict: ['chicken', 'rice'] }, 'not on the card');
 });
