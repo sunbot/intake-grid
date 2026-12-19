@@ -103,7 +103,7 @@ Google Play developer account, upload key and first manual upload to Internal te
 
 ## Increment log
 
-- 2026-12-19 — Proposed engineering workflow refinement: align PR rules, consolidate Hearth guidance, record existing design decisions, add on-demand skills, and make required gate checks fail closed. No app feature, release, deployment or production data change intended. Validation and exact status belong to the associated PR; CI and owner approval are required before merge.
+- 2026-12-19 — Engineering workflow refinement (PR #127; owner adjustment: an agent may merge its own PR when the owner tells it to; the gate's migrations check is left to CI when a runtime override is in use): align PR rules, consolidate Hearth guidance, record existing design decisions, add on-demand skills, and make required gate checks fail closed. No app feature, release, deployment or production data change.
 
 - 2026-12-18 — **Ask refinement** (branch `claude/ask-refinement`, from the owner's revised mockup): one evolving meal
   card that spoken/typed corrections change on the phone ("make that one ounce", "remove the apple", "for lunch", "make that
