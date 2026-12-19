@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { ScrollView as PlainScrollView, StyleSheet, View } from 'react-native';
 import { RefreshControl, ScrollView } from 'react-native-gesture-handler';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CalendarDays, ChevronLeft, ChevronRight, CloudOff } from '@/components/ds/icons';
 import { useClearMeal, useCopyMeal, useSaveMealAsRecipe, useSplitEntry, useDeleteDiaryEntries, useDeleteEntry, useLogFood, useLogRecipe, useMoveDiaryEntries, usePlanMutations, useUpdateEntry } from '@/api/hooks';
@@ -28,6 +28,10 @@ export default function TodayScreen() {
   const insets = useSafeAreaInsets();
   const snackbar = useSnackbar();
   const [date, setDate] = useState(today());
+  // Opened on a given day (an Ask receipt for yesterday's meal): show that day.
+  const { date: openOn } = useLocalSearchParams<{ date?: string }>();
+  const [openedOn, setOpenedOn] = useState<string | undefined>(undefined);
+  if (openOn !== openedOn) { setOpenedOn(openOn); if (openOn && /^\d{4}-\d{2}-\d{2}$/.test(openOn)) setDate(openOn); }
   const quickMeal = mealForNow(); // default for "Log food", "Scan" and Recent
   const [recentMeal, setRecentMeal] = useState<Meal>(quickMeal); // where Recent chips add to; you can change it
   const [pickingMeal, setPickingMeal] = useState(false);

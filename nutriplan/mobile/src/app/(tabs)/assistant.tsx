@@ -1,15 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View, type ScrollViewInstance } from 'react-native';
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useAssistant } from '@/api/hooks';
 import type { AssistantResponse } from '@/api/types';
-import { AppCard, AppText, BottomSheet, FilterChip, PrimaryButton, SecondaryButton, Skeleton } from '@/components/ds';
-import { Info } from '@/components/ds/icons';
+import { AppCard, AppText, BottomSheet, FilterChip, IconButton, ListRow, PrimaryButton, SecondaryButton, Skeleton, TextButton, useSnackbar } from '@/components/ds';
+import { Ellipsis, History, Info, Redo2, RotateCcw } from '@/components/ds/icons';
 import { Composer } from '@/features/ask/Composer';
 import { EntryEditsCard } from '@/features/ask/EntryEditsCard';
 import { OtherResults } from '@/features/ask/OtherResults';
-import { ReviewCard, cardReply, type ReviewHandle } from '@/features/ask/ReviewCard';
+import { ReviewCard, addingLabel, aimsAtSaved, applyCommand, cardReply, joinCard, newCard, soFar, type ReviewHandle } from '@/features/ask/ReviewCard';
+import { historyCommand } from '@/features/ask/followUp';
+import { mealLabel } from '@/features/ask/MealDayPicker';
+import {
+  addCard, change, emptySession, lastStep, latestCard, live, markSaved, nextStep, openCard, record, redo, startOverMessage, undo, unsaved,
+  type Card, type Session, type Turn,
+} from '@/features/ask/session';
 import { interpreterLine, nutritionSources, sourceLine } from '@/features/ask/sources';
 import { pendingLabel } from '@/features/ask/loading';
 import { today } from '@/lib/format';
@@ -19,71 +25,161 @@ import { DEFAULT_PAUSE_MS } from '@/features/voice/conversation';
 import { useConversation } from '@/features/voice/useConversation';
 import { useTheme } from '@/theme/ThemeProvider';
 
-/**
- * `joined`: this turn's foods went into an earlier turn's open review card ("and an apple"), with this short reply, so it
- * shows no card of its own. `local`: a correction to the open card ("make that one ounce") answered on the phone.
- */
-type Turn = { id: number; text: string; generateIdeas?: boolean; response?: AssistantResponse; error?: string; joined?: string | null; local?: string };
-
 const examples = ['2 eggs and toast for breakfast', 'Plan salmon and rice for Friday dinner', 'What could I eat to hit my protein?', 'What can I make with what I have?'];
 
+/** What Start over put aside, so Undo can bring it back (until new work starts). */
+type Cleared = { session: Session; text: string };
+
 /**
- * Ask: say or type what you ate (or want to plan, or are looking for). Foods come back as one review with USDA
- * matches, amounts and calories — nothing is logged until you tap Log all.
+ * Ask: say or type what you ate (or want to plan, or are looking for). Foods come back as one meal draft with USDA
+ * matches, amounts and calories, shown under the latest reply that changed it. Nothing is logged until you tap Log.
+ * Undo, redo and Start over work on the session (`features/ask/session.ts`), the same for voice, typing and touch.
  */
 export default function AskScreen() {
   const t = useTheme();
+  const snackbar = useSnackbar();
+  const navigation = useNavigation();
   const [text, setText] = useState('');
   const { listen } = useLocalSearchParams<{ listen?: string }>();
   const [listenToken, setListenToken] = useState<string | undefined>(listen);
   useEffect(() => { if (listen) setListenToken(listen); }, [listen]);
-  const [turns, setTurns] = useState<Turn[]>([]);
   const assistant = useAssistant();
   const scroll = useRef<ScrollViewInstance>(null);
   // Android draws edge to edge, so the window doesn't resize for the keyboard: pad by its height on both platforms.
   const headerHeight = useHeaderHeight();
 
-  /** Resolves true when an answer came back, false on an error (shown on the turn). */
-  // One request at a time. A ref, not `assistant.isPending`: conversation mode sends its next message the moment an
-  // answer arrives, before the screen has re-rendered.
-  const asking = useRef(false);
-  // The review cards on screen, by turn, and the latest one: a follow-up's foods go into it while it's still open.
+  // The session, read synchronously through the ref (an answer can arrive before the screen re-renders).
+  const [session, setSessionState] = useState<Session>(emptySession);
+  const sessionRef = useRef(session);
+  const update = useCallback((f: (s: Session) => Session) => { sessionRef.current = f(sessionRef.current); setSessionState(sessionRef.current); }, []);
+  const turns = session.turns;
+  const setTurn = (id: number, f: (x: Turn) => Turn) => update((s) => ({ ...s, turns: s.turns.map((x) => (x.id === id ? f(x) : x)) }));
+
+  // One request at a time: the turn being answered. A ref, since conversation mode sends its next message the moment an
+  // answer arrives. `epoch` changes on Start over, so a late answer from before it is ignored.
+  const asking = useRef<number | null>(null);
+  const [pending, setPending] = useState(false);
+  const epoch = useRef(0);
+  // A card being saved: no undo, correction or Start over until it's done.
+  const saving = useRef<number | null>(null);
   const reviews = useRef(new Map<number, ReviewHandle>());
-  const lastReview = useRef<number | null>(null);
-  // Whether there's a meal card for the voice options' "Meal and day" (state, since refs aren't read while rendering).
-  const [hasCard, setHasCard] = useState(false);
+  const [cleared, setClearedState] = useState<Cleared | null>(null);
+  const clearedRef = useRef<Cleared | null>(null);
+  const setCleared = (c: Cleared | null) => { clearedRef.current = c; setClearedState(c); };
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+
+  const scrollToEnd = (ms: number) => setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), ms);
+  const totalOf = (id: number) => soFar(sessionRef.current.cards[id]?.draft.items ?? []);
 
   const ask = async (id: number, message: string, generateIdeas?: boolean): Promise<boolean> => {
-    setTurns((prev) => prev.map((x) => (x.id === id ? { id, text: message, generateIdeas } : x)));
-    let ok = true;
-    asking.current = true;
+    setTurn(id, () => ({ id, text: message, generateIdeas }));
+    const mine = epoch.current;
+    asking.current = id;
+    setPending(true);
     try {
       const response = await assistant.mutateAsync({ text: message, date: today(), generateIdeas });
-      const open = lastReview.current !== null && lastReview.current !== id ? reviews.current.get(lastReview.current) : undefined;
-      const joined = open?.join(response, `${id}:`) ?? null;
-      if (!joined && response.foodMatches.length) { lastReview.current = id; setHasCard(true); }
-      setTurns((prev) => prev.map((x) => (x.id === id ? { ...x, response, joined } : x)));
+      const turn = sessionRef.current.turns.find((x) => x.id === id);
+      if (epoch.current !== mine || !turn || turn.canceled) return true;   // canceled or cleared: a late answer changes nothing
+      const open = generateIdeas ? null : openCard(sessionRef.current);
+      const joined = open ? joinCard(open, response, `${id}:`) : null;
+      if (open && joined) {
+        update((s) => change(s, open.id, joined.after, joined.label, id));
+        setTurn(id, (x) => ({ ...x, response, reply: joined.reply, card: open.id }));
+      } else if (response.foodMatches.length) {
+        const card = newCard(id, response);
+        // After a logged meal, a follow-up starts a separate draft, and says so.
+        const prev = latestCard(sessionRef.current);
+        const again = prev?.saved && !card.planning && !prev.planning && prev.saved.meal === card.draft.meal && prev.saved.date === card.draft.date;
+        const name = mealLabel(card.draft.meal).toLowerCase();
+        update((s) => addCard(s, card, addingLabel(response)));
+        setTurn(id, (x) => ({ ...x, response, card: id,
+          reply: again ? `Started a new ${name} entry with ${response.foodMatches.map((g) => g.text.replace(/^(and|also|plus|with)\s+/i, '')).join(' and ')}. Your previous ${name} is already logged.` : undefined }));
+      } else {
+        setTurn(id, (x) => ({ ...x, response }));
+      }
+      scrollToEnd(100);
+      return true;
     } catch (e) {
-      ok = false;
-      setTurns((prev) => prev.map((x) => (x.id === id ? { ...x, error: e instanceof Error ? e.message : String(e) } : x)));
+      if (epoch.current === mine && !sessionRef.current.turns.find((x) => x.id === id)?.canceled)
+        setTurn(id, (x) => ({ ...x, error: e instanceof Error ? e.message : String(e) }));
+      scrollToEnd(100);
+      return false;
     } finally {
-      asking.current = false;
+      if (asking.current === id) { asking.current = null; setPending(false); }
     }
-    setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 100);
-    return ok;
   };
+
+  /** A reply worked out on the phone, as its own turn. */
+  const localTurn = (id: number, message: string, reply: string, extra?: Partial<Turn>) =>
+    update((s) => ({ ...s, turns: [...s.turns, { id, text: message, reply, ...extra }] }));
+
+  const doUndo = (anchor?: number): { reply: string; card?: number } => {
+    if (saving.current !== null) return { reply: 'Saving this meal. One moment.' };
+    const r = undo(sessionRef.current, anchor);
+    if (!r) return { reply: 'No meal changes to undo.' };
+    update(() => r.session);
+    return { reply: `Undid ${r.step.label}. ${totalOf(r.step.card)}`, card: r.step.card };
+  };
+  const doRedo = (anchor?: number): { reply: string; card?: number } => {
+    if (saving.current !== null) return { reply: 'Saving this meal. One moment.' };
+    const r = redo(sessionRef.current, anchor);
+    if (!r) return { reply: 'Nothing to redo.' };
+    update(() => r.session);
+    return { reply: `Redid ${r.step.label}. ${totalOf(r.step.card)}`, card: r.step.card };
+  };
+  /** The Undo button on the card and the snackbars: no turn, the card stays where it is. */
+  const undoByTap = () => { const r = doUndo(); snackbar(r.card !== undefined ? { message: r.reply, actionLabel: 'Redo', onAction: redoByTap } : { message: r.reply }); };
+  const redoByTap = () => { const r = doRedo(); snackbar(r.card !== undefined ? { message: r.reply, actionLabel: 'Undo', onAction: undoByTap } : { message: r.reply }); };
 
   const send = (message: string, generateIdeas?: boolean): Promise<boolean> => {
     const m = message.trim();
-    if (!m || asking.current) return Promise.resolve(false);
+    if (!m) return Promise.resolve(false);
+    const history = generateIdeas ? null : historyCommand(m);
+    if (history === 'reset') { if (!generateIdeas) setText(''); startOver(); return Promise.resolve(true); }
     const id = Date.now();
-    // "Remove the apple", "make that one ounce", "for lunch": changes to the open card are made here, without asking the server.
-    const open = lastReview.current !== null ? reviews.current.get(lastReview.current) : undefined;
-    const local = generateIdeas ? null : open?.command(m) ?? null;
-    setTurns((prev) => [...prev, local ? { id, text: m, local } : { id, text: m }]);
+    if (asking.current !== null) {
+      // "Scratch that" while an answer is on its way cancels that request; the meal stays as it was.
+      if (history !== 'undo') return Promise.resolve(false);
+      const pendingId = asking.current;
+      asking.current = null;
+      setPending(false);
+      update((s) => ({ ...s, turns: [...s.turns.map((x) => (x.id === pendingId ? { ...x, canceled: true } : x)), { id, text: m, reply: 'Canceled that request.' }] }));
+      setText('');
+      scrollToEnd(50);
+      return Promise.resolve(true);
+    }
+    setCleared(null);   // new work ends the chance to restore a cleared conversation
     if (!generateIdeas) setText('');
-    setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
-    return local ? Promise.resolve(true) : ask(id, m, generateIdeas);
+    scrollToEnd(50);
+    if (history === 'undo' || history === 'redo') {
+      const r = history === 'undo' ? doUndo(id) : doRedo(id);
+      localTurn(id, m, r.reply, r.card !== undefined ? { card: r.card } : undefined);
+      return Promise.resolve(true);
+    }
+    if (history === 'unclear') {
+      localTurn(id, m, 'Do you mean the last change to the meal? Say “undo”, or tap Undo on the meal card.');
+      return Promise.resolve(true);
+    }
+    // "Remove the apple", "make that one ounce", "for lunch": changes to the open card are made here, without asking the server.
+    const open = generateIdeas ? null : openCard(sessionRef.current);
+    if (open) {
+      const c = saving.current === open.id ? { reply: 'Saving this meal. One moment.' } : applyCommand(open, m);
+      if (c) {
+        if (c.after && c.label) update((s) => change(s, open.id, c.after!, c.label!, id));
+        localTurn(id, m, c.reply, { card: open.id });
+        return Promise.resolve(true);
+      }
+    } else {
+      const last = latestCard(sessionRef.current);
+      if (last?.saved && aimsAtSaved(last, m)) {
+        localTurn(id, m, last.planning ? 'That meal is already planned. You can change it in Week.' : 'That meal is already logged. You can change it in Today.',
+          { link: { label: last.planning ? 'View in Week' : 'View in Today', date: last.saved.date, planning: last.planning } });
+        return Promise.resolve(true);
+      }
+    }
+    update((s) => ({ ...s, turns: [...s.turns, { id, text: m }] }));
+    return ask(id, m, generateIdeas);
   };
 
   // Conversation mode: keeps listening, sends each finished message here, one at a time (docs/VOICE.md).
@@ -94,6 +190,64 @@ export default function AskScreen() {
   // back on by itself: coming back shows it paused, with your words and the open card kept, until you tap Resume.
   const { leave } = conversation;
   useFocusEffect(useCallback(() => () => leave(), [leave]));
+
+  /** Start over: straight away when nothing unlogged would be lost (with Undo), otherwise after the confirmation sheet. */
+  const startOver = () => {
+    setMenuOpen(false);
+    if (saving.current !== null) { snackbar({ message: 'Saving a meal. Start over when it’s done.' }); return; }
+    const u = unsaved(sessionRef.current, text);
+    if (!u.foods && !u.pending && !u.typed) reset();
+    else setConfirmReset(true);
+  };
+  const reset = () => {
+    setConfirmReset(false);
+    const before = sessionRef.current;
+    if (!before.turns.length && !text.trim()) return;
+    const hadDraft = Object.values(before.cards).some((c) => !c.saved && c.draft.items.length);
+    setCleared({ session: before, text });
+    epoch.current++;
+    asking.current = null;
+    setPending(false);
+    update(() => emptySession);
+    setText('');
+    // Clearing stops capture; it never turns a paused microphone back on.
+    if (conversation.state.phase !== 'off' && conversation.state.phase !== 'paused') conversation.pause();
+    snackbar({ message: hadDraft ? 'Conversation and draft cleared.' : 'Conversation cleared.', actionLabel: 'Undo', onAction: restore, durationMs: 8000 });
+  };
+  /** Brings back the cleared conversation and drafts. A request that was still running comes back as text to send again. */
+  const restore = () => {
+    const c = clearedRef.current;
+    setMenuOpen(false);
+    if (!c || sessionRef.current.turns.length) return;
+    const stillPending = c.session.turns.filter((x) => !x.response && !x.error && !x.reply && !x.canceled);
+    update(() => ({ ...c.session, turns: c.session.turns.filter((x) => !stillPending.includes(x)) }));
+    setText([c.text.trim(), ...stillPending.map((x) => x.text)].filter(Boolean).join(' '));
+    setCleared(null);
+    const drafts = Object.values(c.session.cards).some((x) => !x.saved);
+    snackbar({ message: drafts ? 'Meal and conversation restored.' : 'Conversation restored.' });
+  };
+
+  // "⋯" in the header: Start over, Redo and Restore (microphone settings stay in the voice bar's own menu).
+  useEffect(() => {
+    navigation.setOptions({ headerRight: () => <IconButton icon={Ellipsis} label="Conversation options" onPress={() => setMenuOpen(true)} /> });
+  }, [navigation]);
+
+  const redoNext = nextStep(session);
+  const undoNext = lastStep(session);
+  const canRestore = !!cleared && !turns.length;
+  const u = unsaved(session, text);
+  const openId = openCard(session)?.id ?? null;
+
+  const renderCard = (card: Card) => (
+    <ReviewCard key={`card-${card.id}`} card={card} undoLabel={undoNext?.card === card.id ? undoNext.label : null}
+      ref={(h) => { if (h) reviews.current.set(card.id, h); else reviews.current.delete(card.id); }}
+      onChange={(after, label) => update((s) => change(s, card.id, after, label))}
+      onLive={(f) => update((s) => (s.cards[card.id] ? live(s, card.id, f(s.cards[card.id].draft)) : s))}
+      onRecord={(before, label) => update((s) => (s.cards[card.id] ? record(s, card.id, before, label(s.cards[card.id].draft)) : s))}
+      onUndo={undoByTap}
+      onSaved={(saved) => update((s) => markSaved(s, card.id, saved))}
+      onBusy={(b) => { saving.current = b ? card.id : null; }} />
+  );
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: t.colors.background }} behavior="padding" keyboardVerticalOffset={Platform.OS === 'web' ? 0 : headerHeight}>
@@ -111,33 +265,41 @@ export default function AskScreen() {
           </View>
         ) : null}
 
-        {turns.map((turn) => (
-          <View key={turn.id} style={{ gap: t.space.sm }}>
-            <View style={{ alignSelf: 'flex-end', maxWidth: '85%', backgroundColor: t.colors.primaryLight, borderRadius: t.radii.card, borderBottomRightRadius: 6, paddingHorizontal: t.space.lg, paddingVertical: t.space.sm }}>
-              <AppText variant="body">{turn.text}</AppText>
-            </View>
-            {turn.local ? (
-              <View style={{ borderLeftWidth: 3, borderLeftColor: t.colors.primaryLight, paddingLeft: t.space.md }}>
-                <AppText variant="body" tone="secondary" accessibilityLiveRegion="polite">{turn.local}</AppText>
+        {turns.map((turn) => {
+          const anchored = Object.values(session.cards).filter((c) => c.anchor === turn.id);
+          // A logged meal folds the turns that built it into its receipt; unrelated answers stay.
+          if (turn.folded) return anchored.length ? <View key={turn.id}>{anchored.map(renderCard)}</View> : null;
+          return (
+            <View key={turn.id} style={{ gap: t.space.sm }}>
+              <View style={{ alignSelf: 'flex-end', maxWidth: '85%', backgroundColor: t.colors.primaryLight, borderRadius: t.radii.card, borderBottomRightRadius: 6, paddingHorizontal: t.space.lg, paddingVertical: t.space.sm }}>
+                <AppText variant="body">{turn.text}</AppText>
               </View>
-            ) : null}
-            {!turn.response && !turn.error && !turn.local ? <Thinking text={turn.text} /> : null}
-            {turn.error ? (
-              <AppCard style={{ gap: t.space.sm }}>
-                <AppText variant="body" tone="error" accessibilityLiveRegion="polite">{turn.error}</AppText>
-                <View style={{ flexDirection: 'row' }}><SecondaryButton label="Try again" onPress={() => ask(turn.id, turn.text, turn.generateIdeas)} /></View>
-              </AppCard>
-            ) : null}
-            {turn.response ? (
-              <Response r={turn.response} joined={turn.joined ?? null}
-                reviewRef={(h) => { if (h) reviews.current.set(turn.id, h); else reviews.current.delete(turn.id); }} />
-            ) : null}
-            {turn.response?.canGenerateIdeas && turn === turns[turns.length - 1] ? (
-              <SecondaryButton label="Generate 2 new ideas" disabled={assistant.isPending}
-                onPress={() => send(turn.text, true)} />
-            ) : null}
-          </View>
-        ))}
+              {turn.canceled ? <AppText variant="secondary" tone="muted">Canceled</AppText> : null}
+              {turn.reply && !turn.response ? (
+                <View style={{ borderLeftWidth: 3, borderLeftColor: t.colors.primaryLight, paddingLeft: t.space.md, gap: t.space.xs }}>
+                  <AppText variant="body" tone="secondary" accessibilityLiveRegion="polite">{turn.reply}</AppText>
+                  {turn.link ? (() => { const link = turn.link; return (
+                    <View style={{ flexDirection: 'row' }}>
+                      <TextButton label={link.label} onPress={() => router.push(link.planning ? '/plan' : { pathname: '/', params: { date: link.date } })} />
+                    </View>
+                  ); })() : null}
+                </View>
+              ) : null}
+              {!turn.response && !turn.error && !turn.reply && !turn.canceled ? <Thinking text={turn.text} /> : null}
+              {turn.error ? (
+                <AppCard style={{ gap: t.space.sm }}>
+                  <AppText variant="body" tone="error" accessibilityLiveRegion="polite">{turn.error}</AppText>
+                  <View style={{ flexDirection: 'row' }}><SecondaryButton label="Try again" disabled={pending} onPress={() => ask(turn.id, turn.text, turn.generateIdeas)} /></View>
+                </AppCard>
+              ) : null}
+              {turn.response ? <Response r={turn.response} reply={turn.reply ?? null} /> : null}
+              {anchored.map(renderCard)}
+              {turn.response?.canGenerateIdeas && turn === turns[turns.length - 1] ? (
+                <SecondaryButton label="Generate 2 new ideas" disabled={pending} onPress={() => send(turn.text, true)} />
+              ) : null}
+            </View>
+          );
+        })}
       </ScrollView>
 
       {conversing ? (
@@ -145,16 +307,32 @@ export default function AskScreen() {
           pauseMs={pauseMs} onPauseMsChange={(ms) => setPauseMs(() => ms)}
           onPause={conversation.pause} onResume={conversation.resume} onSendNow={conversation.sendNow} onEdit={conversation.edit}
           onStop={() => { const words = conversation.close(); if (words) setText(words); }}
-          onMealDay={hasCard ? () => { const id = lastReview.current; if (id !== null) setTimeout(() => reviews.current.get(id)?.openMealDay(), 300); } : undefined} />
+          onMealDay={openId !== null ? () => setTimeout(() => reviews.current.get(openId)?.openMealDay(), 300) : undefined} />
       ) : (
-        <Composer value={text} onChange={setText} onSend={send} sending={assistant.isPending} listenToken={listenToken}
+        <Composer value={text} onChange={setText} onSend={send} sending={pending && historyCommand(text) !== 'undo'} listenToken={listenToken}
           onConversation={() => { conversation.open(text); setText(''); }} />
       )}
+
+      <BottomSheet visible={menuOpen} onClose={() => setMenuOpen(false)} title="Conversation options">
+        <View style={{ gap: t.space.xs }}>
+          <ListRow icon={RotateCcw} title="Start over" hint="Clear this conversation. Logged meals won’t change." onPress={startOver} />
+          {redoNext ? <ListRow icon={Redo2} title="Redo last change" hint={`Redo ${redoNext.label}`} onPress={() => { setMenuOpen(false); redoByTap(); }} /> : null}
+          {canRestore ? <ListRow icon={History} title="Restore cleared conversation" onPress={restore} /> : null}
+        </View>
+      </BottomSheet>
+      <BottomSheet visible={confirmReset} onClose={() => setConfirmReset(false)} title="Start over?"
+        footer={<>
+          <SecondaryButton label="Start over" tone="danger" onPress={reset} fullWidth />
+          <SecondaryButton label={u.foods ? 'Keep meal' : 'Cancel'} onPress={() => setConfirmReset(false)} fullWidth />
+        </>}>
+        <AppText variant="body" tone="secondary">{startOverMessage(u)}</AppText>
+      </BottomSheet>
     </KeyboardAvoidingView>
   );
 }
 
-function Response({ r, joined, reviewRef }: { r: AssistantResponse; joined: string | null; reviewRef: (h: ReviewHandle | null) => void }) {
+/** An answer from Ask. `reply`: a short reply worked out on the phone instead of Ask's own (a follow-up that joined the open card). */
+function Response({ r, reply }: { r: AssistantResponse; reply: string | null }) {
   const t = useTheme();
   const [about, setAbout] = useState(false);
   const sources = nutritionSources(r);
@@ -164,12 +342,10 @@ function Response({ r, joined, reviewRef }: { r: AssistantResponse; joined: stri
   const footer = `${line ?? 'How this was answered'}${fallback ? ' · Claude unavailable' : ''}`;
   return (
     <View style={{ gap: t.space.sm, borderLeftWidth: 3, borderLeftColor: t.colors.primaryLight, paddingLeft: t.space.md }}>
-      {/* A joined follow-up says what it added to the card above; its own reply would point at a card it doesn't have. */}
-      <AppText variant="body" tone="secondary" accessibilityLiveRegion={joined ? 'polite' : undefined}>{joined ?? cardReply(r) ?? r.reply}</AppText>
-      {!joined && r.foodMatches.length ? <ReviewCard response={r} ref={reviewRef} /> : null}
+      <AppText variant="body" tone="secondary" accessibilityLiveRegion={reply ? 'polite' : undefined}>{reply ?? cardReply(r) ?? r.reply}</AppText>
       <EntryEditsCard response={r} />
       <OtherResults r={r} />
-      {joined ? null : (
+      {reply && r.foodMatches.length ? null : (
         <Pressable onPress={() => setAbout(true)} accessibilityRole="button" accessibilityLabel={`${footer}. About this answer`}
           style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: t.sizes.touch, alignSelf: 'flex-start', paddingRight: t.space.sm, borderRadius: t.radii.button }, pressed && { backgroundColor: t.colors.surfaceMuted }]}>
           <AppText variant="caption" tone="secondary">{footer}</AppText>

@@ -268,6 +268,32 @@ the stored name and the edit sheet keep USDA's), the amount and its grams, calor
 bottom: the meal's total in large type marked "not logged yet", Protein/Carbs/Fat with words, then "+ Add food" and "Log N
 foods" (they wrap on narrow screens or large text). The one-key guard against logging twice is unchanged.
 
+**Undo, redo and Start over** (owner's Ask UX brief, phase 1, 2026-12-19). The conversation and its meal drafts live in one
+session (`features/ask/session.ts`, unit-tested) with one history for voice, typing and touch. Each completed change is one
+step: a whole request ("two eggs and toast"), a spoken correction, a checkbox, a removal, a meal or day change; changes made
+in a sheet (typing an amount) become one step when it closes. Questions, failed requests and opening a sheet aren't steps.
+- **Undo** (the arrow in the card's header, named "Undo adding apple"), or say/type "undo", "undo that", "scratch that";
+  **redo** by saying "redo" or from **⋯ → Redo last change**. Undo puts back the exact earlier draft (same USDA matches and
+  amounts): nothing is asked again. Undoing the first request leaves the card empty. A new change clears redo. "Undo lunch"
+  is unclear and changes nothing. History words are checked before corrections (`historyCommand` in `followUp.ts`).
+- **"Scratch that" while an answer is on its way** cancels that request ("Canceled that request."); its late answer is
+  ignored and the earlier meal is untouched. Typed only: conversation mode sends one message at a time, so a spoken
+  "scratch that" arrives after the answer and undoes it instead.
+- **⋯ → Start over** (or say "start over"): with nothing unlogged it clears at once; otherwise a sheet says what will be
+  discarded ("2 unlogged foods", unticked ones included, a request still running, typed words), with **Keep meal** /
+  **Start over**. The snackbar's **Undo** and **⋯ → Restore cleared conversation** (while the new conversation is empty)
+  bring back the conversation, drafts, ticks, day and typed words; a request that was still running comes back as text, not
+  resent. Clearing stops the microphone and nothing turns it back on. It clears this session only (nothing was stored).
+- **The card sits under the latest reply that changed it**, so it stays in reach; unrelated answers (a recipe search) stay
+  where they are and manual edits don't move it. **Remove food** is in the food's edit sheet (with Undo). With nothing
+  ticked, Log is disabled and the card says "Select at least one food to log."
+- **After Log** (only on confirmed success) the meal and the turns that built it fold into a receipt: "Logged to Lunch · 151
+  kcal", "2 foods · Today", which opens that day in Today. The draft's history ends there: no undo, redo or restore makes
+  logged food editable again, and Ask never changes it (the old snackbar Undo that deleted the new entries is gone; change
+  them in Today). A correction to it ("make the fish two ounces") says it's already logged with **View in Today**; more food
+  ("and an apple for lunch") starts a new draft and says so. A failed save keeps the draft and its history.
+- Not built (phase 2 of the brief): editing or deleting a sent message.
+
 **One footer per answer**: "Nutrition from USDA ⓘ" names only the sources actually in the answer (`features/ask/sources.ts`:
 USDA, your own foods, Open Food Facts, your recipes), with "· Claude unavailable" when the built-in rules stood in. ⓘ opens
 "About this answer": the sources, who understood the words (Claude or the built-in rules; Claude never supplies numbers),
@@ -317,6 +343,10 @@ recipes (with "teriyaki" or "rice" in the name or tags) and made 2 new ideas for
 10. Large text (Android font size at maximum) on the editor, rows, Ask review and scanner.
 11. Ask "I had an egg last night": the review says "Logging to yesterday, not today", the meal is Dinner, and after Log the egg
     is on yesterday's dinner (Today → ‹). Ask "plan oatmeal for tomorrow's breakfast": Week shows it tomorrow at breakfast.
+12. Ask history with TalkBack and by voice: say "add a tablespoon of butter", "make that a teaspoon", untick it, "scratch that",
+    tap Undo, "undo that", "redo"; the card's Undo is announced with what it undoes; ⋯ → Start over with a draft shows the sheet,
+    Keep meal keeps it, Start over clears it and stops the microphone (it stays off), the snackbar Undo restores it. Log, then
+    tap the receipt: Today opens on that day.
 
 ## Removing items from the grocery list
 

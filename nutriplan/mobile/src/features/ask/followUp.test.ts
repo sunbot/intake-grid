@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { LAST, draftCommand, findRows, parseAmount } from './followUp.ts';
+import { LAST, draftCommand, findRows, historyCommand, parseAmount } from './followUp.ts';
 
 test('amount corrections', () => {
   assert.deepEqual(draftCommand('Actually, make that one ounce.'), { kind: 'amount', target: LAST, amount: 1, unit: 'ounce' });
@@ -57,4 +57,13 @@ test('finding the rows a correction means', () => {
   assert.deepEqual(findRows(LAST, rows, 'a'), ['a'], 'that = the newest row');
   assert.deepEqual(findRows(LAST, rows, null), ['e'], 'or the last row');
   assert.deepEqual(findRows('cookie', rows, null), [], 'not on the card');
+});
+
+test('history words are recognised before corrections; anything more specific is unclear', () => {
+  for (const s of ['undo', 'Undo that.', 'scratch that', 'Oops, scratch that', 'undo the last change', 'cancel that', 'never mind'])
+    assert.equal(historyCommand(s), 'undo', s);
+  for (const s of ['redo', 'Redo that', 'put it back']) assert.equal(historyCommand(s), 'redo', s);
+  for (const s of ['start over', 'Clear the conversation', 'start again']) assert.equal(historyCommand(s), 'reset', s);
+  assert.equal(historyCommand('undo lunch'), 'unclear');
+  for (const s of ['scratch the toast', 'remove the apple', 'make that one ounce', 'two eggs']) assert.equal(historyCommand(s), null, s);
 });
