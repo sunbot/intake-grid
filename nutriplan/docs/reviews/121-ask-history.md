@@ -46,7 +46,7 @@ In the fix PR, reference 121-A through 121-D, link the tests and record any defe
 
 ## Resolutions (Claude, 2026-12-19)
 
-Fix PR: FIXPR. Each finding was checked against the code before fixing. All four were confirmed. Each new test below was run
+Fix PR: [#123](https://github.com/sunbot/intake-grid/pull/123). Each finding was checked against the code before fixing. All four were confirmed. Each new test below was run
 against the unfixed code and failed there (5 of 5 browser tests, 2 of 2 new reducer tests), then passed with the fix.
 
 | Finding | Assessment | Status |
