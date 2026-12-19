@@ -1,5 +1,7 @@
 # Builds an installable Android APK in GitHub's cloud and publishes it to a Release you can open on your phone:
 #   https://github.com/<owner>/<repo>/releases/tag/android-latest
+# From master, every build is also kept as its own release, android-v<version>-build<N>, which is never moved or
+# replaced (docs/DEPLOY.md, "Versions and releases"). The version name comes from nutriplan/mobile/app.json.
 # Start it from the Actions tab → "Intake Grid Android APK" → Run workflow (optionally paste your server address),
 # or it runs when this file changes. No computer and no Google Play needed.
 name: Intake Grid Android APK
@@ -17,7 +19,7 @@ on:
         type: string
   push:
     branches: ["**"]
-    paths: [".github/workflows/nutriplan-android.yml", "nutriplan/mobile/scripts/android-version-code.mjs"]
+    paths: [".github/workflows/nutriplan-android.yml", "nutriplan/mobile/scripts/android-version-code.mjs", "nutriplan/mobile/scripts/android-release.mjs"]
 
 concurrency:
   group: nutriplan-android-${{ github.ref }}
@@ -47,6 +49,8 @@ jobs:
       RELEASE_TAG: ${{ inputs.release_tag || (github.ref == 'refs/heads/master' && 'android-latest' || format('android-test-{0}-{1}', github.run_id, github.run_attempt)) }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the release notes list what changed since the previous build
 
       - uses: actions/setup-node@v4
         with:
@@ -90,6 +94,39 @@ jobs:
           } >> "$GITHUB_ENV"
           echo "Building versionCode $VERSION_CODE from $GITHUB_SHA"
 
+      - name: Choose the version name, check it, and write the release notes and manifest
+        # The version name is app.json's "version" (a person bumps it); it must be x.y.z and never lower than the newest
+        # published build. Master builds are kept as android-v<version>-build<N>; that tag is created once and never moved.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF" = "refs/heads/master" ] && [ "$RELEASE_TAG" = "android-latest" ]; then
+            KEEP_TAG="android-v$(node -p "require('./app.json').expo.version")-build${VERSION_CODE}"
+            TEST_FROM=""
+            if gh release view "$KEEP_TAG" >/dev/null 2>&1; then
+              echo "::error::Release $KEEP_TAG already exists and is never replaced. Start a new run of this workflow (a re-run reuses the build number)."
+              exit 1
+            fi
+          else
+            KEEP_TAG="$RELEASE_TAG"
+            TEST_FROM="$GITHUB_REF_NAME"
+          fi
+          # What changed since the newest published build (its manifest, or for older builds the commit in its notes).
+          PREV="$RUNNER_TEMP/previous-version.json"
+          gh release download android-latest -p version.json -O "$PREV" 2>/dev/null || rm -f "$PREV"
+          PREV_SHA=$( { [ -f "$PREV" ] && node -p "require('$PREV').commit"; } || gh release view android-latest --json body --jq .body 2>/dev/null | grep -oE '\b[0-9a-f]{40}\b' | head -1 || true)
+          if [ -n "$PREV_SHA" ] && git merge-base --is-ancestor "$PREV_SHA" HEAD 2>/dev/null; then RANGE="$PREV_SHA..HEAD"; else RANGE="-n 20 HEAD"; fi
+          echo "Release notes from $RANGE"
+          VERSION_NAME=$(git log --first-parent --format='%s%x1f%b%x1e' $RANGE \
+            | VERSION_CODE="$VERSION_CODE" RELEASE_TAG="$KEEP_TAG" TEST_FROM="$TEST_FROM" \
+              node --experimental-strip-types --no-warnings scripts/android-release.mjs "$PREV")
+          {
+            echo "VERSION_NAME=$VERSION_NAME"
+            echo "KEEP_TAG=$KEEP_TAG"
+          } >> "$GITHUB_ENV"
+          cat dist-apk/release-notes.md
+
       - name: Generate the native Android project
         run: npx expo prebuild --platform android --no-install
 
@@ -103,7 +140,7 @@ jobs:
           cp android/app/build/outputs/apk/release/app-release.apk dist-apk/IntakeGrid.apk
           ls -la dist-apk
 
-      - name: Check the APK says what it should (package, versionCode, source commit)
+      - name: Check the APK says what it should (package, version name and code, source commit)
         run: |
           set -euo pipefail
           AAPT2=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2
@@ -111,26 +148,34 @@ jobs:
           echo "$BADGING"
           echo "$BADGING" | grep -q "name='com.nutriplan.app'" || { echo "::error::APK package is not com.nutriplan.app"; exit 1; }
           echo "$BADGING" | grep -q "versionCode='$VERSION_CODE'" || { echo "::error::APK versionCode is not $VERSION_CODE"; exit 1; }
+          echo "$BADGING" | grep -q "versionName='$VERSION_NAME'" || { echo "::error::APK versionName is not $VERSION_NAME"; exit 1; }
           # grep -c reads the whole stream (grep -q would close the pipe early and trip pipefail)
           SHA_HITS=$(unzip -p dist-apk/IntakeGrid.apk assets/index.android.bundle | grep -acF "$GITHUB_SHA" || true)
           [ "${SHA_HITS:-0}" -gt 0 ] || { echo "::error::The app bundle does not contain commit $GITHUB_SHA, so Settings → About would not show it"; exit 1; }
-          echo "OK: com.nutriplan.app, versionCode $VERSION_CODE, commit $GITHUB_SHA"
+          echo "OK: com.nutriplan.app, version $VERSION_NAME, versionCode $VERSION_CODE, commit $GITHUB_SHA"
 
       - uses: actions/upload-artifact@v4
         with:
           name: IntakeGrid-apk
-          path: nutriplan/mobile/dist-apk/IntakeGrid.apk
+          path: |
+            nutriplan/mobile/dist-apk/IntakeGrid.apk
+            nutriplan/mobile/dist-apk/version.json
 
-      - name: Publish Release (stable link for your phone)
+      - name: Publish the release (kept for good), and android-latest (the stable link for your phone)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          SUFFIX=""
-          if [ "$RELEASE_TAG" != "android-latest" ]; then SUFFIX=" · test build from ${GITHUB_REF_NAME}"; fi
-          if [ "$GITHUB_REF" = "refs/heads/master" ] && [ "$RELEASE_TAG" = "android-latest" ]; then
+          set -euo pipefail
+          TITLE="Intake Grid for Android ${VERSION_NAME} (build ${VERSION_CODE})"
+          if [ "$KEEP_TAG" != "$RELEASE_TAG" ]; then
+            # Master: the permanent release first (never replaced), then android-latest as a copy of it.
+            gh release create "$KEEP_TAG" dist-apk/IntakeGrid.apk dist-apk/version.json \
+              --target "$GITHUB_SHA" --prerelease --title "$TITLE" --notes-file dist-apk/release-notes.md
+            { echo "The newest build. Its permanent release is [$KEEP_TAG](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${KEEP_TAG})."; echo; cat dist-apk/release-notes.md; } > dist-apk/latest-notes.md
             gh release delete "$RELEASE_TAG" --yes --cleanup-tag 2>/dev/null || true
+            gh release create "$RELEASE_TAG" dist-apk/IntakeGrid.apk dist-apk/version.json \
+              --target "$GITHUB_SHA" --prerelease --title "$TITLE · newest" --notes-file dist-apk/latest-notes.md
+          else
+            gh release create "$RELEASE_TAG" dist-apk/IntakeGrid.apk dist-apk/version.json \
+              --target "$GITHUB_SHA" --prerelease --title "$TITLE · test build from ${GITHUB_REF_NAME}" --notes-file dist-apk/release-notes.md
           fi
-          gh release create "$RELEASE_TAG" dist-apk/IntakeGrid.apk \
-            --target "$GITHUB_SHA" --prerelease \
-            --title "Intake Grid for Android (build ${VERSION_CODE}${SUFFIX})" \
-            --notes "Open this page on your phone, tap IntakeGrid.apk, install (it updates the app you have) (allow 'install unknown apps' for your browser if asked). Build ${VERSION_CODE}, commit ${GITHUB_SHA} (Settings → About on the phone should show build ${VERSION_CODE} · ${GITHUB_SHA::7}). CI run ${GITHUB_RUN_ID}.${GITHUB_RUN_ATTEMPT}: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}. Server: ${EXPO_PUBLIC_API_URL:-set in the app under More → Settings}."

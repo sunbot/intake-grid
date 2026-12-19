@@ -38,7 +38,7 @@ export type BuildInfo = {
   isDevelopment: boolean;
   /** Set when the bundle's build number and the app config's versionCode disagree (a broken build). */
   mismatch: string | null;
-  /** One line for the screen, e.g. "Version 1.0.0 · build 37 · 818b134". */
+  /** One line for the screen, e.g. "Version 1.1.0 (build 64) · 818b134" (the same form as the release page). */
   summary: string;
   /** Plain text to copy into a bug report. */
   details: string;
@@ -70,8 +70,7 @@ export function buildInfo(i: BuildInput): BuildInfo {
       ? `Build number mismatch: the app says ${configCode}, its code says ${bundleCode}`
       : null;
 
-  const parts = [`Version ${appVersion}`];
-  if (androidBuild !== null) parts.push(`build ${androidBuild}`);
+  const parts = [androidBuild !== null ? `Version ${appVersion} (build ${androidBuild})` : `Version ${appVersion}`];
   parts.push(commitShort ?? 'commit not recorded');
   const summary = parts.join(' · ');
 

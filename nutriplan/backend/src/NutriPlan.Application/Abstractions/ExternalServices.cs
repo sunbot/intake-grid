@@ -124,3 +124,16 @@ public interface IBrandedFoodProvider
     Task<BrandedFetch> GetAsync(string sourceId, CancellationToken ct = default);
     Task<BrandedFetch> FindByBarcodeAsync(string normalizedBarcode, CancellationToken ct = default);
 }
+
+/// <summary>
+/// The newest published Android build, from its release manifest (docs/DEPLOY.md, "Versions and releases"), so the app can
+/// say whether it is up to date. Null when there is none or it can't be read right now; never a guess.
+/// </summary>
+public interface IAndroidReleaseSource
+{
+    Task<AndroidReleaseInfo?> LatestAsync(CancellationToken ct = default);
+}
+
+/// <summary>One published Android build. <see cref="ApkUrl"/> is that exact APK, not the moving "latest" link.</summary>
+public sealed record AndroidReleaseInfo(
+    string VersionName, int VersionCode, string Commit, string Tag, string ApkUrl, string ReleaseUrl, DateTimeOffset? PublishedAt, IReadOnlyList<string> Notes);

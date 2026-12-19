@@ -7,7 +7,7 @@ const SHA = '818b134a2f0c9d1e5b6a7c8d9e0f1a2b3c4d5e6f';
 
 test('a CI Android build shows version, build number and short commit', () => {
   const b = buildInfo({ platform: 'android', appVersion: '1.0.0', androidVersionCode: 38, env: { gitSha: SHA, buildNumber: '38', buildId: '123.1', buildRef: 'master' } });
-  assert.equal(b.summary, 'Version 1.0.0 · build 38 · 818b134');
+  assert.equal(b.summary, 'Version 1.0.0 (build 38) · 818b134');
   assert.equal(b.androidBuild, 38);
   assert.equal(b.commit, SHA);
   assert.equal(b.isDevelopment, false);
@@ -26,7 +26,7 @@ test('a build without a recorded commit says so instead of inventing one', () =>
   const b = buildInfo({ platform: 'android', appVersion: '1.0.0', androidVersionCode: 1, env: {} });
   assert.equal(b.isDevelopment, true);
   assert.equal(b.commit, null);
-  assert.equal(b.summary, 'Version 1.0.0 · build 1 · commit not recorded');
+  assert.equal(b.summary, 'Version 1.0.0 (build 1) · commit not recorded');
   assert.match(b.details, /Commit: not recorded \(usually a local or development build\)/);
   assert.doesNotMatch(b.details, /CI run/);
 });

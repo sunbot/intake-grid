@@ -197,24 +197,54 @@ Copilot: with a Copilot plan, ask it for a review on a pull request, or use the 
 3. When it finishes (about 10–20 minutes), open the Release page **on your phone**, tap `IntakeGrid.apk`, and install
    (allow "install unknown apps" for your browser when asked). Then enter your API key under More → Settings.
 
-Each build gets a higher version number, so a new APK installs over the old one and keeps your settings.
+Each build gets a higher build number, so a new APK installs over the old one and keeps your settings.
+
+### Versions and releases
+
+Every APK has two numbers:
+
+- **Version name** (`1.1.0`): what people read. You choose it: change `"version"` in `mobile/app.json` when a release is
+  worth a new name (`1.2.0` for new features, `1.1.1` for fixes only). It must be three whole numbers and may stay the
+  same across builds, but CI **fails** a build whose version is lower than the newest published one. (After changing it,
+  a local `npx expo export` needs `--clear`, or Metro keeps the old value; CI and Render always build fresh.)
+- **Build number** (`versionCode`, e.g. 64): chosen by CI, always rising (below). Android compares this one when installing.
+
+Releases from master:
+
+- **`android-v<version>-build<N>`** (e.g. `android-v1.1.0-build64`): a permanent release for every master build, with the
+  APK, its `version.json` manifest and a **What's new** list (the merged pull requests' titles and any direct commits since
+  the previous build, from `git log --first-parent`). It is created once and never moved or replaced: if it already exists
+  (re-running the same workflow run reuses its build number), CI fails and asks for a new run. To go back to an earlier
+  build, install that release's APK (Android only accepts it after uninstalling, because its build number is lower).
+- **`android-latest`**: a copy of the newest one, replaced by each master build. Its link never changes, which is why it's
+  the one to share.
+
+`version.json` (written by `mobile/scripts/android-release.mjs` from `src/features/about/release.ts`) holds the version
+name, build number, commit, tag, the exact APK and release links, publish time and the What's new lines.
+
+**Am I up to date?** The server reads `android-latest/version.json` (`GET /api/app/android`, signed in; cached 10 minutes;
+the address is `AndroidRelease:ManifestUrl`, github.com only, and links in it must point at this repository's releases).
+Settings then says **You're up to date**, **Update to version 1.2.0 (build 70)** with What's new, or **You have a test
+build** (a branch build newer than the newest release), and downloads that exact build. On the web it offers the newest
+version. If the server can't read the manifest it shows the plain `android-latest` download and claims nothing.
 
 ### Which build do I have?
 
-The phone: **More → Settings → About** shows e.g. `Version 1.0.0 · build 38 · 818b134`: the app version, the Android
+The phone: **More → Settings → About** shows e.g. `Version 1.1.0 (build 64) · 818b134`: the version name, the Android
 build number (its `versionCode`) and the first 7 characters of the commit it was built from. **Copy build details** puts
 the full commit and CI run on the clipboard for a bug report. The web app shows the version and commit but no build number
 (there is no APK behind it); its commit comes from Render's `RENDER_GIT_COMMIT` and reads "commit not recorded" if Render
 didn't pass it to the Docker build.
 
-The matching APK: the Release title says `Intake Grid for Android (build 38)`, and its notes give the full commit and a link
-to the CI run that built it. `android-latest` holds the newest build from master. Other branches default to
+The matching APK: the Release title says `Intake Grid for Android 1.1.0 (build 64)`, and its notes give the full commit and
+what changed. Releases from before build 64 say only `(build N)`. `android-latest` holds the newest build from master and
+`android-v<version>-build<N>` keeps each one (above). Other branches default to
 `android-test-<run ID>-<attempt>` and include the branch name in the release title. Earlier test releases stay
 available. When specifying a custom tag, use a new tag each time. Each run also keeps its APK as the
 `IntakeGrid-apk` artifact under Actions → the run → Artifacts for the GitHub retention period.
 
-**In the app:** Settings → "Get the Android app" ("Update the Android app" on Android) opens the `android-latest` APK
-(`mobile/src/features/about/androidApp.ts`), so invited people can install it themselves after signing in on the web; the
+**In the app:** Settings → "Get the Android app" (on Android, the up-to-date check above) opens the newest build's own APK,
+or the `android-latest` APK (`mobile/src/features/about/androidApp.ts`) when the server can't say which that is, so invited people can install it themselves after signing in on the web; the
 invitation sheet says so. It is the same debug-signed build, so Android asks to allow installs from the browser.
 
 Will it install as an update? Android installs an APK over the app only if its build number is **equal or higher** and it
@@ -224,7 +254,7 @@ number, which keeps rising, plus the repository variable `ANDROID_VERSION_CODE_O
 CI compares it with every published release's `build N` and **fails** rather than publish a lower one; that happens if the
 workflow file is renamed or the app moves repository (run numbers restart). The failure message says what to set
 `ANDROID_VERSION_CODE_OFFSET` to. After building, CI checks that the APK's manifest has package `com.nutriplan.app` and that
-build number, and that the app's code contains the commit, before publishing.
+build number and version name, and that the app's code contains the commit, before publishing.
 
 A build installed from Android Studio or `npx expo run:android` has build number 1 (from `app.json`) and says its commit
 wasn't recorded; install a release APK over it only after uninstalling it if Android refuses.
