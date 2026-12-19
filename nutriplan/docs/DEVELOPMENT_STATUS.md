@@ -13,7 +13,6 @@ API 25, all with PostgreSQL; app unit 242; browser 77; typecheck and lint clean.
 
 | Agent | Branch | Areas / files | Since |
 |---|---|---|---|
-| — | — | PR #124 (agent workflows) merged; consult open PRs for current work | — |
 
 **Code reviews** — [Browse review notes](reviews/). For cross-agent follow-up, use one Markdown file per review named `reviews/<PR>-<topic>.md`. Link the reviewed commit, reproduction steps, checks and eventual fix PR. Keep inline discussion on the original PR.
 

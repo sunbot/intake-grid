@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -71,6 +72,17 @@ public static class DependencyInjection
             c.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (compatible; NutriPlan recipe importer)");
             c.DefaultRequestHeaders.Accept.ParseAdd("text/html,application/xhtml+xml");
         }).ConfigurePrimaryHttpMessageHandler(HttpWebPageFetcher.CreatePublicOnlyHandler);
+
+        // The newest Android build's manifest (GitHub release asset), for the app's "am I up to date?" check. Fixed address
+        // from config (github.com only), cached 10 minutes.
+        services.Configure<AndroidReleaseOptions>(config.GetSection(AndroidReleaseOptions.Section));
+        services.AddHttpClient(AndroidReleaseSource.HttpClientName, c =>
+        {
+            c.Timeout = TimeSpan.FromSeconds(5);
+            c.DefaultRequestHeaders.UserAgent.ParseAdd("IntakeGrid-server (update check)");
+        });
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<IAndroidReleaseSource, AndroidReleaseSource>();
 
         services.Configure<ClaudeOptions>(config.GetSection(ClaudeOptions.Section));
         services.AddSingleton<AiMeter>();
