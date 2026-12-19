@@ -3,15 +3,14 @@
 This repository is **Intake Grid** (`nutriplan/`; code keeps the original name `NutriPlan`). Two agents currently work on it, plus the
 owner. These rules exist so they never overwrite each other and so "done" means the same thing to all of them.
 
-## Read first, in this order
+## Start with the task
 
-1. `nutriplan/CLAUDE.md`: product principles, architecture, **nutrition invariants (non-negotiable)**, security rules, validation
-   commands, known gaps. It applies to every agent, whatever its filename suggests.
-2. `nutriplan/docs/DEVELOPMENT_STATUS.md`: the current state, what is in flight, what waits on the owner, and the increment log.
-   Trust this and the code over any prompt or summary you were handed: they go stale.
-3. `nutriplan/docs/PRODUCT_ROADMAP.md`, and the feature doc for the area you touch (`FILL_THE_GAPS.md`, `LOGGING.md`,
-   `RECIPES.md`, `AUTH.md`, `DEPLOY.md`, `COMMERCIALIZATION.md`).
-4. For mobile work, also `nutriplan/mobile/AGENTS.md` (Expo SDK 58: check the versioned docs, don't trust memory).
+1. Follow `nutriplan/CLAUDE.md` for app work, including nutrition and security rules. Use instructions already in context once.
+2. Check **In flight** and the relevant current entries in `nutriplan/docs/DEVELOPMENT_STATUS.md`. Verify against the current branch and source. For a review, confirm the PR head SHA first.
+3. Read the affected section of `nutriplan/docs/PRODUCT_ROADMAP.md` and the matching feature docs. For Ask use `LOGGING.md` and, for speech, `VOICE.md`. Search by heading or symbol before loading long files. Expand when a change crosses areas or context is missing.
+4. For mobile work, follow `nutriplan/mobile/AGENTS.md` and the versioned Expo SDK 58 docs.
+
+Use `intake-fix` for a requested bug fix and `intake-review` for a review or recheck. If skills are unavailable, read the matching `.claude/skills/<name>/SKILL.md` directly. Examples live in `nutriplan/docs/AGENT_WORKFLOWS.md`. A review alone authorizes no changes. Keep replies short. Lead with findings or outcome, tests and any unresolved risk.
 
 ## One gate, everywhere
 
