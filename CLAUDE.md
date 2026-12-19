@@ -1,3 +1,5 @@
-# Claude Code instructions
+# Intake Grid
 
-This repository's app is **Intake Grid**, in `nutriplan/`. Read and follow `nutriplan/CLAUDE.md` before working on it (and `nutriplan/mobile/AGENTS.md` for mobile work).
+@AGENTS.md
+
+Shared rules above apply to Claude Code. Follow `nutriplan/CLAUDE.md` for app work. If a guide is already in context, use it directly. See `nutriplan/docs/AGENT_WORKFLOWS.md` for examples.
