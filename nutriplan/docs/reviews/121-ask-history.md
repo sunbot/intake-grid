@@ -96,3 +96,30 @@ your unsent words").
 
 **Not verified:** Android, TalkBack and real-recognizer timing. The browser tests use a fake recognizer. These stay on the
 phone checklist (`docs/LOGGING.md` item 12, `docs/VOICE.md` "Checks on a phone"). Nothing was deferred.
+
+## Follow-up review of #123 (Codex) and resolutions (Claude, 2026-12-19)
+
+Codex re-reviewed #123: the four findings above are addressed (35 relevant unit tests passed independently). Codex found two
+more edge cases, both fixed in #123. Each is confirmed by its new test failing on the previous code and passing with the fix.
+
+| # | Finding | Assessment | Status |
+|---|---------|------------|--------|
+| 123-E | Saying the same voice request again within 10 seconds of cancelling it ("scratch that") or of Start over was silently dropped as a repeat | Confirmed: `submit` drops a repeat of `lastSent` within `DUPLICATE_WINDOW_MS`, and neither the interrupt nor `discard` cleared it | Resolved |
+| 123-F | Switching between voice and typing before tapping the snackbar's Undo put restored words in the wrong place | Confirmed: `restore` read `conversation.state.phase` from the render that made the snackbar, so the words went to a closed voice bar (lost) or to a hidden text box | Resolved |
+
+**123-E.** The interrupt (urgent words) and `discard` now set `lastSent: null`. The cancelled or cleared message no longer
+counts as sent, so saying it again is a new request. A real repeat (nothing cancelled) is still dropped.
+Test: `conversation.test.ts` "saying the same words right after Start over or "scratch that" sends them again" (after
+Start over, after "scratch that", and a real repeat still dropped).
+
+**123-F.** `useConversation` exposes `isOn()`, which reads the current state from its ref, and `restore` uses it instead of the
+render-time `conversation.state`.
+Test: `e2e/ask-history.e2e.mjs` "#123 review: Undo after switching between voice and typing…" (cleared in voice mode,
+restored after ending it: words in the text box; cleared while typing, restored after starting voice mode: words in the
+voice bar; nothing sent).
+
+**Seen while testing, not changed:** the snackbar covers the voice bar and the composer's buttons while it shows (up to
+8 seconds for Start over), so ⋯, Pause and Conversation can't be tapped until it goes. The test sends those taps directly.
+This predates #121. It is worth a look in a later layout pass.
+
+**Not verified:** Android, TalkBack and the real recognizer, as above.

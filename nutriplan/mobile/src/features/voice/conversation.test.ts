@@ -417,3 +417,41 @@ test('urgent words skip the queue; the cancelled answer is ignored; ordinary fol
   idle.wait(2000);
   assert.deepEqual([idle.sent, idle.interrupts], [['scratch that'], []]);
 });
+
+test('saying the same words right after Start over or "scratch that" sends them again (#123 review)', () => {
+  // Start over (discard) while a message is in flight, then repeat it within the 10-second repeat window.
+  const h = harness(2000);
+  h.open();
+  h.say('two eggs');
+  h.wait(2000);
+  assert.deepEqual(h.sent, ['two eggs']);
+  h.act({ type: 'discard', now: h.now });
+  h.act({ type: 'resume', now: h.now });
+  h.act({ type: 'engineStart', now: h.now });
+  h.say('two eggs');
+  h.wait(2000);
+  assert.deepEqual(h.sent, ['two eggs', 'two eggs'], 'the retry after Start over is sent, not dropped as a repeat');
+
+  // "Scratch that" cancels the message in flight; saying it again right away is a new request.
+  const urgent = (t: string) => /^scratch that$/i.test(t.trim());
+  const c = harness(2000, urgent);
+  c.open();
+  c.say('a banana');
+  c.wait(2000);
+  c.say('scratch that');
+  c.wait(2000);
+  assert.deepEqual(c.interrupts, ['scratch that']);
+  c.say('a banana');
+  c.wait(2000);
+  assert.deepEqual(c.sent, ['a banana', 'a banana'], 'the retry after cancelling is sent');
+
+  // An actual repeat (nothing cancelled) is still dropped.
+  const r = harness(2000);
+  r.open();
+  r.say('an apple');
+  r.wait(2000);
+  r.act({ type: 'sent', ok: true, id: r.lastId(), now: r.now });
+  r.say('an apple');
+  r.wait(2000);
+  assert.deepEqual(r.sent, ['an apple'], 'a repeat within 10 seconds is still dropped');
+});

@@ -82,6 +82,8 @@ export function useConversation({ send, pauseMs, engine, isUrgent }: {
     resume: () => dispatch({ type: 'resume', now: Date.now() }),
     sendNow: () => dispatch({ type: 'sendNow', now: Date.now() }),
     edit: (text: string) => dispatch({ type: 'edit', text, now: Date.now() }),
+    /** Whether conversation mode is on now (not as of the last render: callbacks such as a snackbar's outlive it). */
+    isOn: () => stateRef.current.phase !== 'off',
     /** Words said but not sent yet (queued ones first), read now rather than from the last render. */
     unsent: () => unsentText(stateRef.current),
     /** Start over: returns the unsent words (for a possible restore) and drops them, with the microphone off. */

@@ -205,7 +205,8 @@ function submit(s: ConversationState, raw: string, now: number): Step {
   if (s.inFlight !== null && s.isUrgent?.(text)) {
     // "Scratch that" while an answer is pending: hand it over now, and stop waiting for the message it cancels. Words
     // queued in between come back to edit rather than going out on their own.
-    return done({ ...cleared, inFlight: null, inFlightId: null, queued: null, transcript: s.queued ? fromText(s.queued) : emptyTranscript,
+    // The cancelled message no longer counts as sent, so saying it again right away isn't dropped as a repeat.
+    return done({ ...cleared, inFlight: null, inFlightId: null, queued: null, lastSent: null, transcript: s.queued ? fromText(s.queued) : emptyTranscript,
       holdAutoSend: !!s.queued, notice: s.queued ? 'Canceled. Your next words are kept: tap Send to send them.' : null }, { type: 'interrupt', text });
   }
   if (s.inFlight !== null) return done({ ...cleared, queued: s.queued ? `${s.queued} ${text}` : text, notice: null });
@@ -346,7 +347,7 @@ export function reduce(s: ConversationState, a: Action): Step {
       if (s.phase === 'off') return done(s);
       const wasOn = listeningLike(s.phase);
       return done({ ...s, phase: wasOn ? 'paused' : s.phase, pauseReason: wasOn ? 'user' : s.pauseReason, engineRunning: false, restartingSince: null,
-        transcript: emptyTranscript, queued: null, inFlight: null, inFlightId: null, holdAutoSend: false, lastSpeechAt: null, lastActivityAt: a.now, notice: null },
+        transcript: emptyTranscript, queued: null, inFlight: null, inFlightId: null, lastSent: null, holdAutoSend: false, lastSpeechAt: null, lastActivityAt: a.now, notice: null },
         ...stopEngine(s));
     }
 

@@ -244,7 +244,7 @@ export default function AskScreen() {
     update(() => ({ ...c.session, turns: c.session.turns.filter((x) => !stillPending.includes(x)) }));
     // The words come back once, to edit: in the voice bar if it's open (it stays paused), otherwise in the text box.
     const words = [...stillPending.map((x) => x.text), c.text.trim()].filter(Boolean).join(' ');   // oldest first
-    if (words && conversation.state.phase !== 'off') conversation.edit(words);
+    if (words && conversation.isOn()) conversation.edit(words);   // read now: this may run from an older snackbar
     else if (words) setText(words);
     setCleared(null);
     const drafts = Object.values(c.session.cards).some((x) => !x.saved);

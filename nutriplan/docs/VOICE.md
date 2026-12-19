@@ -24,7 +24,8 @@ free, no paid audio API, on-device where the phone has the language installed. A
     then ignored; words queued in between come back to edit (not sent by themselves). Each send has an id, so a late
     answer to a cancelled or discarded message can't complete a newer one (review 121-B).
   - **Start over discards** the queue and unsent words, ignores the answer in flight and turns the microphone off
-    (`discard`); it never turns it back on. Undo or Restore brings the words back once, to edit, still paused (121-A, 121-D).
+    (`discard`); it never turns it back on. A cancelled or discarded message doesn't count as sent, so repeating it at
+    once isn't dropped as a duplicate (#123 review). Undo or Restore brings the words back once, to edit, still paused (121-A, 121-D).
 - **Words are never dropped.** If the recognizer stops by itself, its current guess is kept and listening restarts;
   a repeat of the last words across the restart is removed; nothing is sent during a restart. A failed send puts the
   words back and waits for a tap (no retry loop). Pausing, going offline, a permission problem and Stop all keep the

@@ -357,3 +357,38 @@ test('121-C: typing after Start over retires the restore, so neither Undo nor th
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('#123 review: Undo after switching between voice and typing puts the words where you are now', async () => {
+  const { ctx, p, calls, errors, startOver } = await openVoice({ 'POST /api/assistant': () => eggs }, 'Only when I say');
+  const box = p.getByRole('textbox', { name: 'Describe what you ate or ask a question' });
+  const endVoice = async () => {
+    // The snackbar sits over the voice bar while it shows, so send the tap to ⋯ itself.
+    await p.getByRole('button', { name: 'Voice options' }).dispatchEvent('click');
+    await p.getByText('End voice conversation').click();
+    await box.waitFor();
+  };
+
+  // Cleared while talking, restored after going back to typing: the words land in the text box.
+  await speak(p, 'half a banana');
+  await p.getByRole('button', { name: 'Pause listening' }).click();
+  await startOver();
+  await p.getByRole('button', { name: 'Start over' }).last().click();
+  await p.getByText('Conversation cleared.').waitFor();
+  await endVoice();
+  await p.getByRole('button', { name: 'Undo' }).click();   // the snackbar made while voice mode was on
+  await p.getByText('Conversation restored.').waitFor();
+  assert.equal(await box.inputValue(), 'half a banana');
+
+  // Cleared while typing, restored after starting voice mode: the words land in the voice bar, to edit.
+  await startOver();
+  await p.getByRole('button', { name: 'Start over' }).last().click();
+  await p.getByText('Conversation cleared.').waitFor();
+  assert.equal(await box.inputValue(), '');
+  await p.getByRole('button', { name: 'Conversation: keep listening while I talk' }).dispatchEvent('click');   // under the snackbar
+  await p.getByText('Listening, take your time').waitFor({ timeout: 15000 });
+  await p.getByRole('button', { name: 'Undo' }).click();   // the snackbar made while typing
+  await p.getByRole('button', { name: 'Your words: half a banana' }).waitFor();
+  assert.deepEqual(asked(calls), [], 'restoring sends nothing');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
