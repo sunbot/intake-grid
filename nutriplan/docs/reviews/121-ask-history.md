@@ -2,7 +2,7 @@
 
 [PR #121](https://github.com/sunbot/intake-grid/pull/121) · Reviewed by Codex at `0f03833` · 2026-12-19
 
-**Four open findings.** Start with the two voice issues. Recheck the current branch before editing. Keep the fixes focused on Ask history and voice coordination. Preserve explicit logging, duplicate protection, local undo and the rule that only Today can change logged food.
+**Historical initial review: four findings.** The later resolution sections and current revision determine whether any item remains open. Start with the two voice issues when rechecking the original scope. Recheck the current branch before editing. Keep the fixes focused on Ask history and voice coordination. Preserve explicit logging, duplicate protection, local undo and the rule that only Today can change logged food.
 
 The 5 session tests and 7 follow-up tests passed in isolation under Node 24. The first two findings were reproduced at the voice reducer level. The other two come from code inspection. No full gate, Android, TalkBack or end-to-end voice run was performed for this review.
 

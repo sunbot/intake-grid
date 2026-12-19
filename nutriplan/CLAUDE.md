@@ -16,7 +16,7 @@ Build a trustworthy, fast, intuitive nutrition and recipe-planning experience. P
 
 ## Mobile UI conventions
 
-- The app is dark-only ("Hearth" palette): tokens in `mobile/src/theme/tokens.ts`, read via `useTheme()`. Don't change palette values without being asked.
+- The app is dark-only ("Hearth" palette): see `docs/DESIGN_SYSTEM.md` for component and interaction standards. Tokens live in `mobile/src/theme/tokens.ts`, read via `useTheme()`. Don't change palette values without being asked.
 - New or redesigned screens use `mobile/src/components/ds`. `src/lib/theme.ts` and `src/components/ui.tsx` are legacy (mirroring the same palette) and go away as screens migrate.
 - Icons: Lucide, imported only from `src/components/ds/icons.ts` (per-icon paths; importing the package root is lint-blocked, ~2.3 MB). 20–22 dp, muted by default; accent only for meaningful emphasis. No emoji as UI icons (user-entered content keeps its emoji).
 - Status is never shown by color alone (icon/word/number too); touch targets ≥ 48 dp; support large font scales.
@@ -41,7 +41,7 @@ Build a trustworthy, fast, intuitive nutrition and recipe-planning experience. P
 6. Perform a fresh-context or independent review focused on correctness, security, nutrition semantics, regressions and scope.
 7. Report files changed, tests actually run and their results, caveats, and remaining risks. Never claim verification you did not perform.
 
-For a tiny UI-only change, keep the process lightweight.
+For a tiny UI-only change, keep the plan and review lightweight, not the PR or required checks. For all changes follow the root AGENTS.md merge policy.
 
 ## Security and operational safety
 
@@ -50,11 +50,11 @@ For a tiny UI-only change, keep the process lightweight.
 - Hosted API access should use HTTPS, bounded inputs, sensible rate limits and safe errors. Preserve anti-SSRF controls in `HttpWebPageFetcher`.
 - Preserve/verify backups and use controlled, reversible database migrations. Avoid destructive operations and do not alter production data without explicit approval.
 - Copilot PRs (owner's rule, 2026-11-23): at the end of each major phase, review open Copilot PRs targeting `master` for
-  correctness, security, user-data safety, architectural fit, tests and conflicts with recent master. Merge approved ones one at a time after
+  correctness, security, user-data safety, architectural fit, tests and conflicts with recent master. Ask the owner to merge reviewed ones one at a time after
   running the relevant tests (they get no CI on GitHub until approved, so run the suites locally, including Postgres); add
   missing safety tests on the working branch. Leave unsafe, incomplete (WIP) or conflicting ones open and report why. Never interrupt an
   active implementation phase for one. Record merges in `docs/PRODUCT_ROADMAP.md` and `docs/DEVELOPMENT_STATUS.md`.
-- Follow root `AGENTS.md` for branches, review and the pre-merge gate. Stop and ask before destructive migrations, irreversible changes or paid services. Do not publish a release APK until required CI checks pass; use versioned immutable artifacts and protected signing keys.
+- Follow root `AGENTS.md` for every change: its own branch, PR, review, green CI and owner-authorized merge. Stop and ask before destructive migrations, irreversible changes or paid services. Do not publish a release APK until required CI checks pass; use versioned immutable artifacts and protected signing keys.
 - The repo's default branch is `master`: verify actual deployment and CI branch names rather than assuming `main`.
 
 ## Definition of done

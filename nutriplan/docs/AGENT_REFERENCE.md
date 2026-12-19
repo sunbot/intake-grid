@@ -42,7 +42,7 @@ dotnet tool restore
 dotnet ef migrations has-pending-model-changes --project src/NutriPlan.Infrastructure --startup-project src/NutriPlan.Api
 ```
 
-PostgreSQL tests skipped due to an absent `NUTRIPLAN_TEST_DB` are NOT proof those tests passed. Test migrations against disposable Postgres and document production upgrade/rollback implications.
+PostgreSQL tests skipped due to an absent `NUTRIPLAN_TEST_DB` are NOT proof those tests passed. `scripts/test-backend.sh` and `scripts/check_gate_results.py` verify actual nonempty TRX results for all four backend projects; only the two opt-in audit benchmarks may be skipped. Use the shared gate on a disposable database, never production. Test migrations against disposable Postgres and document production upgrade/rollback implications.
 
 From `nutriplan/mobile`:
 

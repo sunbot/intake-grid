@@ -3,8 +3,7 @@
 Personal-use app shared with a small group of invited users. The owner can issue single-use links and set account deadlines. Redemption stays tied to the confirmed Google account (see AUTH.md). Priorities: rapid development, immediate testing,
 maintainability, and nutrition accuracy. Commercialization may be considered later.
 
-**Workflow:** work directly on `master`, test before pushing, let the existing deployment publish. No feature branches or
-PR approvals. Stop and ask before destructive migrations, irreversible changes, paid services, or rebuilding APKs.
+**Workflow:** follow the repository root [AGENTS.md](../../AGENTS.md) for branches, pull requests, independent review, CI and owner-controlled merging. This roadmap does not set a separate merge policy. Stop and ask before destructive migrations, irreversible changes, paid services, or rebuilding APKs.
 **Stable tags:** after the owner confirms a feature is stable, tag the verified commit `stable-<feature>-vN` (annotated)
 and push it. Never move or overwrite a stable tag; never tag unverified work.
 
@@ -14,7 +13,7 @@ Only the owner moves a phase to Verified Stable. Current state and next action: 
 **Requirement status:** ✅ done · 🟡 partly done · ⬜ not started. Requirements stay listed until done, even when not being worked on.
 
 **Execution order:** 1 → 2 → 2.5 → 2.6 → 3 → 3.5 → 4 → 5 → 6 → 7 → 8. The roadmap lead (Claude) works through it autonomously,
-pushing tested increments to `master`, and stops for the owner at the end of each phase that needs Android testing or a
+opening tested PRs against `master`, and stops for the owner at the end of each phase that needs Android testing or a
 product decision.
 
 | Phase | Status |

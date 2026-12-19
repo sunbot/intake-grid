@@ -1,5 +1,7 @@
 # Intake Grid — Status Report for Independent Review
 
+> **Historical snapshot (2026-11-22), not current instructions.** Current verification and work status live in [DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md); current workflow rules are in [AGENTS.md](../AGENTS.md).
+
 **Prepared:** 2026-11-22 · **Repository:** `sunbot/sandbox`, app in `nutriplan/` · **Default branch:** `master` (auto-deployed)
 
 This report is meant to be reviewed by someone who has not seen the project. It says what the product is, how it is built, what changed in the last three days, how it was verified, and what is still unverified or risky. Where something was **not** verified, it says so. Please challenge anything that looks under-tested, over-claimed or poorly justified. Section 11 lists specific questions.
