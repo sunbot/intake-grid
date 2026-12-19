@@ -121,3 +121,19 @@ export function findRows(targetText: string, rows: { key: string; names: string[
   if (!want.length) return [];
   return rows.filter((r) => r.names.some((n) => { const have = new Set(words(n)); return want.every((w) => have.has(w)); })).map((r) => r.key);
 }
+
+export type HistoryCommand = 'undo' | 'redo' | 'reset' | 'unclear';
+
+/**
+ * "Undo", "undo that", "scratch that", "redo", "start over": history words, checked before any other correction (so
+ * "scratch that" undoes the last change rather than removing a food). "Undo lunch" is unclear and changes nothing.
+ */
+export function historyCommand(text: string): HistoryCommand | null {
+  const s = text.toLowerCase().replace(/[’']/g, "'").replace(/[.!?,]+/g, ' ').replace(/\s+/g, ' ').trim()
+    .replace(/^(oh|oops|sorry|no|wait|actually|ok|okay|um|uh)\s+/g, '').replace(/\s+(please|thanks|thank you)$/g, '').trim();
+  if (/^(undo|undo (that|it|this|the last (one|change|thing))|scratch that|cancel that|never ?mind( that)?|take that back)$/.test(s)) return 'undo';
+  if (/^(redo|redo (that|it|this|the last (one|change|thing))|put (that|it) back)$/.test(s)) return 'redo';
+  if (/^(start over|start again|clear (the |this )?(conversation|chat)|new conversation)$/.test(s)) return 'reset';
+  if (/^(undo|redo)\s+\S/.test(s)) return 'unclear';
+  return null;
+}

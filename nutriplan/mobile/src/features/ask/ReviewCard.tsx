@@ -2,17 +2,18 @@ import { useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react'
 import { SEARCH_PAUSE_MS, useDebounced } from '@/lib/useDebounced';
 import { Pressable, ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
-import { useDeleteEntry, useFoodSearch, useLogFoods, usePlanMutations } from '@/api/hooks';
+import { useFoodSearch, useLogFoods, usePlanMutations } from '@/api/hooks';
 import type { AssistantResponse, Food, Measure } from '@/api/types';
 import { QuantityPicker, type QuantityValue } from '@/features/quantity/QuantityPicker';
 import { formatQuantity, matchMeasure, parseQuantity, roundAmount } from '@/features/quantity/quantity';
-import { AppCard, AppText, Badge, BottomSheet, PrimaryButton, SearchField, SecondaryButton, TextButton, useSnackbar } from '@/components/ds';
-import { CalendarClock, ChefHat, Check, ChevronDown, ChevronRight, CircleAlert, CircleMinus, Plus, Square, SquareCheck } from '@/components/ds/icons';
+import { AppCard, AppText, Badge, BottomSheet, IconButton, PrimaryButton, SearchField, SecondaryButton, TextButton, useSnackbar } from '@/components/ds';
+import { CalendarClock, ChefHat, Check, ChevronDown, ChevronRight, CircleAlert, CircleMinus, Plus, Square, SquareCheck, Trash2, Undo2 } from '@/components/ds/icons';
 import { MacroSummary } from './MacroSummary';
 import { MealDayPicker, mealLabel } from './MealDayPicker';
 import { draftCommand, findRows } from './followUp';
 import { friendlyFoodName } from '@/lib/foodName';
 import { addDays, dayInSentence, dayLabel, mealForNow, today, type Meal } from '@/lib/format';
+import type { Card, Saved, Snapshot } from './session';
 import { haptic } from '@/lib/haptics';
 import { useTheme } from '@/theme/ThemeProvider';
 import { caloriesText, usdaRestaurantShort } from '@/features/foods/basis';
@@ -60,38 +61,110 @@ export function cardReply(r: AssistantResponse): string | null {
   return `Added ${list(r.foodMatches.map(said))}. ${soFar(items)}`;
 }
 
-/**
- * One review for everything the assistant found: each food with its USDA match, amount and calories, combined
- * totals, a meal and day, and a single Log N foods (or Plan N foods). Nothing is saved until you tap it, and
- * everything is saved together or not at all. Planned food goes to the plan endpoints and is never counted as eaten.
- */
-/** Lets the Ask screen change this card from the conversation ("and an apple", "make that one ounce", "for lunch"). */
-export type ReviewHandle = {
-  /** Adds the follow-up's foods and returns the short reply, or null when it should get its own card (see `canJoin`). */
-  join: (next: AssistantResponse, keyPrefix: string) => string | null;
-  /** Applies a correction to this card and returns the short reply, or null when it isn't one (it then goes to Ask). */
-  command: (text: string) => string | null;
-  /** Opens the meal and day sheet (from the voice options). */
-  openMealDay: () => void;
-};
+/** The draft a new card starts with: the server's best matches, the meal you named or the one for the time of day. */
+export function initialDraft(r: AssistantResponse): Snapshot {
+  const planning = r.intent === 'PlanMeal';
+  return { items: draftFrom(r.foodMatches), meal: (r.meal as Meal | null) ?? (planning ? 'Dinner' : mealForNow()), date: r.date, mealChosen: !!r.meal };
+}
 
-export function ReviewCard({ response, ref }: { response: AssistantResponse; ref?: Ref<ReviewHandle> }) {
+/** A new card from a response. */
+export function newCard(id: number, r: AssistantResponse): Card {
+  return { id, response: r, planning: r.intent === 'PlanMeal', draft: initialDraft(r), anchor: id, submitKey: newSubmitKey(), saved: null };
+}
+
+/** "adding eggs and toast": how a step is named in Undo's label and replies. */
+export const addingLabel = (r: AssistantResponse) => `adding ${list(r.foodMatches.map((g) => lower(said(g)).replace(/^(an?|the|some)\s+/i, '')))}`;
+
+/**
+ * A follow-up's foods added to the open card ("and an apple"), with the short reply. Null when it should get its own card
+ * (see `canJoin`).
+ */
+export function joinCard(card: Card, next: AssistantResponse, keyPrefix: string): { after: Snapshot; label: string; reply: string } | null {
+  const d = card.draft;
+  if (!canJoin({ planning: card.planning, date: d.date, meal: d.meal, saved: !!card.saved }, next)) return null;
+  const items = appendGroups(d.items, next.foodMatches, keyPrefix);
+  return { after: { ...d, items, mealChosen: d.mealChosen || !!next.meal }, label: addingLabel(next), reply: `Added ${list(next.foodMatches.map(said))}. ${soFar(items)}` };
+}
+
+/**
+ * A spoken or typed correction to the open card ("make that one ounce", "remove the apple", "for lunch"), worked out on the
+ * phone. `after` is missing when nothing changes (the reply says why). Null when it isn't a correction to this card.
+ */
+export function applyCommand(card: Card, text: string): { after?: Snapshot; label?: string; reply: string } | null {
+  const cmd = draftCommand(text);
+  if (!cmd || card.saved) return null;
+  const d = card.draft;
+  if (cmd.kind === 'meal') return { after: { ...d, meal: cmd.meal, mealChosen: true }, label: `moving to ${mealLabel(cmd.meal).toLowerCase()}`, reply: `Moved to ${mealLabel(cmd.meal).toLowerCase()}.` };
+  if (cmd.kind === 'day') {
+    const day = addDays(today(), cmd.offset);
+    if (card.planning && day < today()) return { reply: 'Plans are for today or later. To log it as eaten, ask again without “plan”.' };
+    return { after: { ...d, date: day }, label: `moving to ${dayInSentence(day)}`, reply: `Moved to ${dayInSentence(day)}.` };
+  }
+  const keys = rowsNamed(d.items, cmd.target);
+  if (!keys.length) return null;   // not on this card: Ask handles it (it may be about your diary)
+  if (cmd.kind === 'remove') {
+    const removed = d.items.filter((i) => keys.includes(i.key));
+    const rest = d.items.filter((i) => !keys.includes(i.key));
+    const names = list(removed.map((i) => lower(rowName(i))));
+    return { after: { ...d, items: rest }, label: `removing ${names}`, reply: rest.length ? `Removed ${names}. ${soFar(rest)}` : `Removed ${names}. Nothing is left to log.` };
+  }
+  const target = d.items.find((i) => i.key === keys[keys.length - 1])!;
+  const next = sayAmount(target, cmd.amount, cmd.unit, matchMeasure);
+  if (!next) return { reply: `I can't measure ${lower(rowName(target))} in ${cmd.unit ?? 'that'}. Tap it on the card to choose an amount.` };
+  const items = replaceItem(d.items, next);
+  const to = isRecipe(next) ? servingsText(next.recipe.servings) : next.amountLabel;
+  return { after: { ...d, items }, label: `changing ${lower(rowName(next))} to ${to}`, reply: `Changed ${lower(rowName(next))} to ${to}. ${soFar(items)}` };
+}
+
+/** The keys of the rows a target names ("the fish", or "that" for the food added last). */
+function rowsNamed(items: DraftItem[], target: string): string[] {
+  const lastAdded = [...items].reverse().find((i) => i.added) ?? null;
+  return findRows(target, items.map((i) => ({ key: i.key, names: rowNames(i) })), lastAdded?.key ?? null);
+}
+
+/** A correction aimed at food on a card that's already logged ("make the fish two ounces" after Log): never applied here. */
+export function aimsAtSaved(card: Card, text: string): boolean {
+  const cmd = draftCommand(text);
+  return !!card.saved && !!cmd && (cmd.kind === 'remove' || cmd.kind === 'amount') && rowsNamed(card.draft.items, cmd.target).length > 0;
+}
+
+/** Lets the Ask screen open this card's meal and day sheet (from the voice options). */
+export type ReviewHandle = { openMealDay: () => void };
+
+/**
+ * One review for everything the assistant found: each food with its USDA match, amount and calories, combined totals, a
+ * meal and day, and a single Log N foods (or Plan N foods). Nothing is saved until you tap it, and everything is saved
+ * together or not at all. Planned food goes to the plan endpoints and is never counted as eaten.
+ *
+ * The draft itself lives in the Ask session (`session.ts`), so it can move under the latest reply and be undone. Changes
+ * made in a sheet show at once (`onLive`) and become one undo step when the sheet closes (`onRecord`).
+ */
+export function ReviewCard({ card, undoLabel, onChange, onLive, onRecord, onUndo, onSaved, onBusy, ref }: {
+  card: Card;
+  /** The latest step, when it belongs to this card: shows Undo in the header. */
+  undoLabel: string | null;
+  onChange: (after: Snapshot, label: string) => void;
+  /** A change made in a sheet, from the draft as it is now. */
+  onLive: (f: (now: Snapshot) => Snapshot) => void;
+  /** The sheet closed: record everything since `before` as one step, named from the draft as it is now. */
+  onRecord: (before: Snapshot, label: (now: Snapshot) => string) => void;
+  onUndo: () => void;
+  onSaved: (saved: Saved) => void;
+  onBusy: (busy: boolean) => void;
+  ref?: Ref<ReviewHandle>;
+}) {
   const t = useTheme();
   const snackbar = useSnackbar();
-  const planning = response.intent === 'PlanMeal';
-  const [items, setItems] = useState(() => draftFrom(response.foodMatches));
-  const [meal, setMeal] = useState<Meal>((response.meal as Meal | null) ?? (planning ? 'Dinner' : mealForNow()));
-  const [date, setDate] = useState(response.date);
+  const { planning, draft } = card;
+  const { items, meal, date } = draft;
   const [editing, setEditing] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
-  const [saved, setSaved] = useState<{ count: number; ids: string[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const logFoods = useLogFoods();
   const plan = usePlanMutations();
-  const delEntry = useDeleteEntry();
-  // One key per review: a double tap or a retry after a dropped connection returns the first result instead of saving twice.
-  const [submitKey] = useState(newSubmitKey);
   const submitting = useRef(false);
+  // The draft when a sheet opened: what its changes are recorded against when it closes.
+  const sheetBefore = useRef<Snapshot | null>(null);
 
   const sum = useMemo(() => totals(items), [items]);
   const blocked = blockers(items);
@@ -100,124 +173,85 @@ export function ReviewCard({ response, ref }: { response: AssistantResponse; ref
   const when = date === today() ? 'today' : dayLabel(date).split(',')[0];
   // A log for another day ("last night", "2 days ago") says so, so it can't look like it's going on today.
   const otherDay = !planning && date !== today();
-  const loggedTo = `Logged to ${mealLabel(meal).toLowerCase()}${otherDay ? ` on ${dayInSentence(date)}` : ''}`;
   const editingItem = items.find((i) => i.key === editing) ?? null;
 
-  const update = (next: DraftItem) => setItems((xs) => replaceItem(xs, next));
   const [mealOpen, setMealOpen] = useState(false);
-  // The meal was named ("for lunch") or chosen by you, rather than suggested from the time of day.
-  const [mealChosen, setMealChosen] = useState(!!response.meal);
-  const chooseMeal = (m: Meal) => { setMeal(m); setMealChosen(true); };
+  useImperativeHandle(ref, () => ({ openMealDay: () => { if (!busy) { sheetBefore.current = draft; setMealOpen(true); } } }), [busy, draft]);
 
-  useImperativeHandle(ref, () => ({
-    join: (next, keyPrefix) => {
-      if (!canJoin({ planning, date, meal, saved: !!saved }, next)) return null;
-      const all = appendGroups(items, next.foodMatches, keyPrefix);
-      setItems(all);
-      if (next.meal) setMealChosen(true);
-      return `Added ${list(next.foodMatches.map(said))}. ${soFar(all)}`;
-    },
-    command: (text) => {
-      if (saved) return null;
-      const cmd = draftCommand(text);
-      if (!cmd) return null;
-      if (cmd.kind === 'meal') {
-        chooseMeal(cmd.meal);
-        return `Moved to ${mealLabel(cmd.meal).toLowerCase()}.`;
-      }
-      if (cmd.kind === 'day') {
-        const d = addDays(today(), cmd.offset);
-        if (planning) return d < today() ? 'Plans are for today or later. To log it as eaten, ask again without “plan”.' : (setDate(d), `Moved to ${dayInSentence(d)}.`);
-        setDate(d);
-        return `Moved to ${dayInSentence(d)}.`;
-      }
-      const lastAdded = [...items].reverse().find((i) => i.added) ?? null;
-      const keys = findRows(cmd.target, items.map((i) => ({ key: i.key, names: rowNames(i) })), lastAdded?.key ?? null);
-      if (!keys.length) return null;   // not on this card: Ask handles it (it may be about your diary)
-      if (cmd.kind === 'remove') {
-        const removed = items.filter((i) => keys.includes(i.key));
-        const rest = items.filter((i) => !keys.includes(i.key));
-        setItems(rest);
-        if (editing && keys.includes(editing)) setEditing(null);
-        const names = list(removed.map((i) => lower(rowName(i))));
-        return rest.length ? `Removed ${names}. ${soFar(rest)}` : `Removed ${names}. Nothing is left to log.`;
-      }
-      const target = items.find((i) => i.key === keys[keys.length - 1])!;
-      const next = sayAmount(target, cmd.amount, cmd.unit, matchMeasure);
-      if (!next) return `I can't measure ${lower(rowName(target))} in ${cmd.unit ?? 'that'}. Tap it on the card to choose an amount.`;
-      const all = replaceItem(items, next);
-      setItems(all);
-      return `Changed ${lower(rowName(next))} to ${isRecipe(next) ? servingsText(next.recipe.servings) : next.amountLabel}. ${soFar(all)}`;
-    },
-    openMealDay: () => { if (!saved) setMealOpen(true); },
-  }), [planning, date, meal, saved, items, editing]);
+  const openEditor = (key: string) => { sheetBefore.current = draft; setEditing(key); };
+  const closeEditor = (label?: string) => {
+    const before = sheetBefore.current;
+    const name = editingItem ? lower(rowName(editingItem)) : 'a food';
+    setEditing(null);
+    sheetBefore.current = null;
+    if (before) onRecord(before, () => label ?? `changing ${name}`);
+  };
+  const closeMealDay = () => {
+    const before = sheetBefore.current;
+    setMealOpen(false);
+    sheetBefore.current = null;
+    if (before) onRecord(before, (now) => (now.date !== before.date ? `moving to ${dayInSentence(now.date)}` : `moving to ${mealLabel(now.meal).toLowerCase()}`));
+  };
+  const removeEditing = () => {
+    if (!editingItem) return;
+    const name = rowName(editingItem);
+    const key = editingItem.key;
+    onLive((now) => ({ ...now, items: now.items.filter((i) => i.key !== key) }));
+    closeEditor(`removing ${lower(name)}`);
+    snackbar({ message: `${name.replace(/ \(unspecified\)$/, '')} removed.`, actionLabel: 'Undo', onAction: onUndo });
+  };
 
   const commit = async () => {
     if (submitting.current || !included.length || blocked.length) return;
     submitting.current = true;
+    onBusy(true);
     setError(null);
     try {
-      const body = { date, meal, items: toRequest(items), key: submitKey };
+      const body = { date, meal, items: toRequest(items), key: card.submitKey };
       const recipes = recipesToLog(items);
       // Your recipes go in the same request as the foods, so everything is saved together or nothing is.
       const withRecipes = recipes.length ? { ...body, recipes } : body;
       const ids = planning ? (await plan.addFoods.mutateAsync(withRecipes)).map((e) => e.id)
         : (await logFoods.mutateAsync(withRecipes)).map((e) => e.id);
       haptic.success();
-      setSaved({ count: ids.length, ids });
-      snackbar({
-        message: planning ? `Planned ${ids.length} ${ids.length === 1 ? 'item' : 'items'} for ${when}` : `Logged ${ids.length} ${ids.length === 1 ? 'item' : 'items'} to ${mealLabel(meal).toLowerCase()}${otherDay ? ` on ${dayInSentence(date)}` : ''}`,
-        actionLabel: 'Undo',
-        onAction: () => {
-          ids.forEach((id) => (planning ? plan.remove.mutate(id) : delEntry.mutate(id)));
-          setSaved(null);
-        },
-      });
+      onSaved({ ids, calories: sum.calories, foods: included.length, meal, date });
+      // Logged food is changed in Today, never from Ask, so there's no Undo here.
+      snackbar({ message: planning ? `Planned ${ids.length} ${ids.length === 1 ? 'item' : 'items'} for ${when}` : `Logged ${ids.length} ${ids.length === 1 ? 'item' : 'items'} to ${mealLabel(meal).toLowerCase()}${otherDay ? ` on ${dayInSentence(date)}` : ''}` });
     } catch (e) {
-      // Nothing was saved: the server saves all foods together or none.
+      // Nothing was saved: the server saves all foods together or none. The draft and its history are kept.
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       submitting.current = false;
+      onBusy(false);
     }
   };
 
-  if (saved) {
-    return (
-      <AppCard style={{ gap: t.space.sm }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.space.sm }} accessibilityLiveRegion="polite">
-          <Check size={20} strokeWidth={2.2} color={t.colors.success} />
-          <AppText variant="bodyStrong" style={{ flex: 1 }}>
-            {planning ? `Planned for ${when} · ${mealLabel(meal).toLowerCase()}` : loggedTo} · {r0(sum.calories)} kcal
-          </AppText>
-        </View>
-        <View style={{ flexDirection: 'row' }}>
-          <TextButton label={planning ? 'View week' : 'View today'} onPress={() => router.push(planning ? '/plan' : '/')} />
-        </View>
-      </AppCard>
-    );
-  }
+  if (card.saved) return <Receipt card={card} />;
 
   const day = dayLabel(date).split(',')[0];
   return (
     <AppCard padded={false}>
-      {/* The meal and day in one compact line; why the meal was picked is explained in the sheet only. */}
+      {/* The meal and day in one compact line; why the meal was picked is explained in the sheet only. Undo sits beside it. */}
       <View style={{ paddingHorizontal: t.space.sm, paddingTop: t.space.sm, paddingBottom: t.space.xs, gap: 2 }}>
-        <View style={{ flexDirection: 'row' }}>
-          <Pressable onPress={() => { haptic.select(); setMealOpen(true); }} accessibilityRole="button"
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <Pressable onPress={() => { haptic.select(); sheetBefore.current = draft; setMealOpen(true); }} accessibilityRole="button" disabled={busy}
             accessibilityLabel={`Meal: ${mealLabel(meal)}, ${dayInSentence(date)}${planning ? ', planned' : ''}`} accessibilityHint="Change the meal or the day"
             style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: t.sizes.touch, paddingHorizontal: t.space.sm, borderRadius: t.radii.button, flexShrink: 1 }, pressed && { backgroundColor: t.colors.surfaceMuted }]}>
             {planning || otherDay ? <CalendarClock size={18} strokeWidth={2} color={t.colors.primary} /> : null}
             <AppText variant="bodyStrong" tone={planning || otherDay ? 'primary' : 'default'} style={{ flexShrink: 1 }}>{day} · {mealLabel(meal)}</AppText>
             <ChevronDown size={18} strokeWidth={2} color={t.colors.textSecondary} />
           </Pressable>
+          <View style={{ flex: 1 }} />
+          {undoLabel ? <IconButton icon={Undo2} label={`Undo ${undoLabel}`} onPress={onUndo} disabled={busy} /> : null}
         </View>
         {planning ? <AppText variant="caption" tone="secondary" style={{ paddingHorizontal: t.space.sm }}>Planned, not logged as eaten</AppText> : null}
       </View>
 
       <View>
         {items.map((item) => (
-          <ReviewRow key={item.key} item={item} onPress={() => { haptic.select(); setEditing(item.key); }} onToggleIncluded={() => update(setIncluded(item, !item.included))}
-            onSwitchPreparation={() => { const i = otherPreparationIndex(item); if (i >= 0) { haptic.select(); update(selectMatch(item, i)); } }} />
+          <ReviewRow key={item.key} item={item} onPress={() => { haptic.select(); openEditor(item.key); }}
+            onToggleIncluded={() => onChange({ ...draft, items: replaceItem(items, setIncluded(item, !item.included)) }, `${item.included ? 'excluding' : 'including'} ${lower(rowName(item))}`)}
+            onSwitchPreparation={() => { const i = otherPreparationIndex(item); if (i >= 0) { haptic.select(); onChange({ ...draft, items: replaceItem(items, selectMatch(item, i)) }, `switching ${lower(rowName(item))}`); } }} />
         ))}
         {!items.length ? <AppText variant="secondary" tone="secondary" style={{ paddingHorizontal: t.space.lg, paddingVertical: t.space.md }}>No foods left. Add one, or tell me what you had.</AppText> : null}
       </View>
@@ -239,17 +273,20 @@ export function ReviewCard({ response, ref }: { response: AssistantResponse; ref
               {blocked.length === 1 ? `Choose ${!selectedMatch(blocked[0]) ? 'a food' : 'an amount'} for “${blocked[0].group.foodQuery}”, or exclude it.` : `${blocked.length} selected foods need a food or an amount.`}
             </AppText>
           </View>
+        ) : items.length && !included.length ? (
+          <AppText variant="secondary" tone="secondary" accessibilityLiveRegion="polite">Select at least one food to {planning ? 'plan' : 'log'}.</AppText>
         ) : null}
         {adding ? <AddFoodSearch onCancel={() => setAdding(false)} onPick={(food) => {
           const next = addFood(items, food);
-          setItems(next);
+          onChange({ ...draft, items: next }, `adding ${lower(friendlyFoodName(food.name))}`);
           setAdding(false);
+          sheetBefore.current = { ...draft, items: next };
           setEditing(next[next.length - 1].key);
         }} /> : null}
         {error ? <AppText variant="secondary" tone="error" accessibilityLiveRegion="polite">{error}</AppText> : null}
         {/* Wraps to two lines on narrow phones or large text rather than squeezing the labels. */}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: t.space.sm }}>
-          {!adding ? <SecondaryButton label="Add food" icon={Plus} onPress={() => setAdding(true)} style={{ flexGrow: 1, flexBasis: 140 }} /> : null}
+          {!adding ? <SecondaryButton label="Add food" icon={Plus} onPress={() => setAdding(true)} disabled={busy} style={{ flexGrow: 1, flexBasis: 140 }} /> : null}
           <PrimaryButton
             label={commitLabel(items, planning)}
             icon={planning ? CalendarClock : Check}
@@ -261,13 +298,39 @@ export function ReviewCard({ response, ref }: { response: AssistantResponse; ref
         </View>
       </View>
 
-      <FoodEditSheet item={editingItem} onChange={update} onClose={() => setEditing(null)} />
-      <BottomSheet visible={mealOpen} onClose={() => setMealOpen(false)} title="Meal and day"
-        footer={<PrimaryButton label="Done" onPress={() => setMealOpen(false)} fullWidth />}>
-        <MealDayPicker meal={meal} date={date} planning={planning} auto={!mealChosen}
-          onMeal={chooseMeal} onDate={setDate} />
+      <FoodEditSheet item={editingItem} onChange={(next) => onLive((now) => ({ ...now, items: replaceItem(now.items, next) }))}
+        onClose={() => closeEditor()} onRemove={removeEditing} />
+      <BottomSheet visible={mealOpen} onClose={closeMealDay} title="Meal and day"
+        footer={<PrimaryButton label="Done" onPress={closeMealDay} fullWidth />}>
+        <MealDayPicker meal={meal} date={date} planning={planning} auto={!draft.mealChosen}
+          onMeal={(m) => onLive((now) => ({ ...now, meal: m, mealChosen: true }))} onDate={(d) => onLive((now) => ({ ...now, date: d }))} />
       </BottomSheet>
     </AppCard>
+  );
+}
+
+/**
+ * A logged (or planned) meal, folded to one line: "Logged to Lunch · 151 kcal", "2 foods · Today". Opens that day in
+ * Today (or the week for a plan). The saved food can't be edited from here.
+ */
+export function Receipt({ card }: { card: Card }) {
+  const t = useTheme();
+  const s = card.saved!;
+  const kcal = r0(s.calories);
+  const foods = `${s.foods} ${s.foods === 1 ? 'food' : 'foods'}`;
+  const day = s.date === today() ? 'Today' : dayLabel(s.date).split(',')[0];
+  const title = `${card.planning ? 'Planned for' : 'Logged to'} ${mealLabel(s.meal)} · ${kcal} kcal`;
+  return (
+    <Pressable onPress={() => router.push(card.planning ? '/plan' : { pathname: '/', params: { date: s.date } })} accessibilityRole="button"
+      accessibilityLabel={`${mealLabel(s.meal)} ${card.planning ? 'planned' : 'logged'}, ${kcal} calories, ${foods}, ${day}. View in ${card.planning ? 'Week' : 'Today'}`}
+      style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: t.space.md, minHeight: 64, padding: t.space.md, borderRadius: t.radii.card, backgroundColor: t.colors.surface, borderWidth: 1, borderColor: t.colors.border }, pressed && { backgroundColor: t.colors.surfaceMuted }]}>
+      <Check size={20} strokeWidth={2.2} color={t.colors.success} />
+      <View style={{ flex: 1, gap: 2 }} accessibilityLiveRegion="polite">
+        <AppText variant="bodyStrong">{title}</AppText>
+        <AppText variant="secondary" tone="secondary">{foods} · {day}</AppText>
+      </View>
+      <ChevronRight size={18} strokeWidth={1.8} color={t.colors.textMuted} />
+    </Pressable>
   );
 }
 
@@ -291,7 +354,7 @@ function ReviewRow({ item, onPress, onToggleIncluded, onSwitchPreparation }: { i
   return (
     <View style={{ borderTopWidth: 1, borderTopColor: t.colors.border, flexDirection: 'row', alignItems: 'center', paddingLeft: t.space.xs }}>
       {/* Icon-only checkbox (48 dp target): the state also shows as a struck-through, muted name, never by color alone. */}
-      <Pressable onPress={onToggleIncluded} accessibilityRole="checkbox" accessibilityState={{ checked: item.included }}
+      <Pressable onPress={onToggleIncluded} accessibilityRole="checkbox" accessibilityState={{ checked: item.included }} aria-checked={item.included}
         accessibilityLabel={`Include ${name}`}
         accessibilityHint={item.included ? 'Leaves this food out of the meal' : 'Adds this food back to the meal'}
         hitSlop={4}
@@ -339,7 +402,7 @@ function ReviewRow({ item, onPress, onToggleIncluded, onSwitchPreparation }: { i
 }
 
 /** Change the match or the amount for one food. Changes apply as you make them, so closing never loses them. */
-function FoodEditSheet({ item, onChange, onClose }: { item: DraftItem | null; onChange: (i: DraftItem) => void; onClose: () => void }) {
+function FoodEditSheet({ item, onChange, onClose, onRemove }: { item: DraftItem | null; onChange: (i: DraftItem) => void; onClose: () => void; onRemove: () => void }) {
   const t = useTheme();
   const [last, setLast] = useState(item);
   if (item && item !== last) setLast(item);
@@ -355,6 +418,7 @@ function FoodEditSheet({ item, onChange, onClose }: { item: DraftItem | null; on
       footer={<>
         <PrimaryButton label="Done" onPress={onClose} fullWidth />
         <SecondaryButton label={it.included ? 'Exclude from this meal' : 'Include in this meal'} icon={it.included ? CircleMinus : SquareCheck} tone={it.included ? 'danger' : 'default'} fullWidth onPress={() => { onChange(setIncluded(it, !it.included)); onClose(); }} />
+        <SecondaryButton label="Remove food" icon={Trash2} tone="danger" fullWidth accessibilityLabel={`Remove ${friendlyFoodName(recipe ? recipe.summary.name : m ? m.food.name : it.group.foodQuery)} from draft`} onPress={onRemove} />
       </>}>
       <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ gap: t.space.lg, paddingBottom: t.space.sm }} keyboardShouldPersistTaps="handled">
         <AppText variant="secondary" tone="muted">You said “{it.group.text}”</AppText>

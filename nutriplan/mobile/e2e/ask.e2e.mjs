@@ -153,7 +153,7 @@ test('asking to log your recipe offers it first and logs it with the foods in on
   await p.getByRole('button', { name: 'Done' }).click();
   assert.equal(await p.getByText('Check servings').count(), 0, 'servings you set are no longer flagged');
   await save.click();
-  await p.getByText(/Logged to lunch/).waitFor();
+  await p.getByText(/Logged to Lunch · \d+ kcal/).waitFor();
 
   const request = calls.find((c) => c.method === 'POST' && c.path === '/api/diary/foods');
   const payload = JSON.parse(request.body);
@@ -360,7 +360,7 @@ test('a log for another day says which day, and sends that date (Phase 5 date re
   await p.getByText('Yesterday · Dinner').waitFor({ timeout: 15000 });
   await p.getByRole('button', { name: /^Meal: Dinner, yesterday/i }).waitFor();
   await p.getByRole('button', { name: 'Log 1 food' }).click();
-  await p.getByText(/Logged to dinner on yesterday/).first().waitFor();
+  await p.getByRole('button', { name: /^Dinner logged, \d+ calories, \d+ foods?, Yesterday\. View in Today$/ }).waitFor();
 
   const request = calls.find((c) => c.method === 'POST' && c.path === '/api/diary/foods');
   assert.equal(JSON.parse(request.body).date, yesterday, 'the entry goes to the day that was said');
@@ -444,7 +444,7 @@ test('a follow-up adds its foods to the open card, and spoken corrections change
   assert.equal(calls.filter((c) => c.path === '/api/assistant').length, 2, 'corrections are made on the phone');
 
   await p.getByRole('button', { name: 'Log 1 food' }).click();
-  await p.getByText(/Logged to dinner/).first().waitFor();
+  await p.getByText(/Logged to Dinner · \d+ kcal/).first().waitFor();
   const request = calls.find((c) => c.method === 'POST' && c.path === '/api/diary/foods');
   const body = JSON.parse(request.body);
   assert.equal(body.meal, 'Dinner');
@@ -473,7 +473,7 @@ test('the meal and day sheet: a suggested meal says why only there, and both cho
   await p.getByRole('button', { name: 'Done' }).click();
   await p.getByRole('button', { name: 'Meal: Lunch, yesterday' }).waitFor();
   await p.getByRole('button', { name: 'Log 1 food' }).click();
-  await p.getByText(/Logged to lunch on yesterday/).first().waitFor();
+  await p.getByRole('button', { name: /^Lunch logged, \d+ calories, \d+ foods?, Yesterday\. View in Today$/ }).waitFor();
   const body = JSON.parse(calls.find((c) => c.path === '/api/diary/foods').body);
   assert.equal(body.meal, 'Lunch');
   const t = new Date(); t.setDate(t.getDate() - 1);

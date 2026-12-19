@@ -88,3 +88,5 @@ export { default as Pause } from 'lucide-react-native/icons/pause';
 export { default as Play } from 'lucide-react-native/icons/play';
 export { default as Send } from 'lucide-react-native/icons/send';
 export { default as WifiOff } from 'lucide-react-native/icons/wifi-off';
+export { default as Redo2 } from 'lucide-react-native/icons/redo-2';
+export { default as RotateCcw } from 'lucide-react-native/icons/rotate-ccw';
