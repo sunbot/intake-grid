@@ -67,6 +67,8 @@ public sealed class ApiFixture : IAsyncLifetime
         {
             b.UseEnvironment("Testing");
             b.ConfigureTestServices(s => s.PostConfigure<ClaudeOptions>(o => o.ApiKey = null));
+            // Never ask GitHub from tests: a fixed newest build.
+            b.ConfigureTestServices(s => s.AddSingleton<NutriPlan.Application.Abstractions.IAndroidReleaseSource>(new FixedRelease()));
             b.ConfigureTestServices(s => s.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, o =>
             {
                 o.ConfigurationManager = new StaticConfigurationManager<OpenIdConnectConfiguration>(config);
@@ -202,6 +204,19 @@ public sealed class AuthAndIsolationTests(ApiFixture api) : IClassFixture<ApiFix
     }
 
     private HttpClient Owner() => api.Client(api.Token(ApiFixture.OwnerSubject, "owner@example.com"));
+
+    [PostgresFact]
+    public async Task Signed_in_people_see_the_newest_android_build()
+    {
+        var r = await Owner().GetAsync("/api/app/android");
+        r.EnsureSuccessStatusCode();
+        using var doc = System.Text.Json.JsonDocument.Parse(await r.Content.ReadAsStringAsync());
+        var latest = doc.RootElement.GetProperty("latest");
+        Assert.Equal("1.1.0", latest.GetProperty("versionName").GetString());
+        Assert.Equal(64, latest.GetProperty("versionCode").GetInt32());
+        Assert.Equal(FixedRelease.Info.ApkUrl, latest.GetProperty("apkUrl").GetString());
+        Assert.Equal("Version the Android app (#124)", latest.GetProperty("notes")[0].GetString());
+    }
 
     private const string Codes = "/api/account/codes";
     private const string Redeem = "/api/account/redeem";
@@ -400,7 +415,7 @@ public sealed class AuthAndIsolationTests(ApiFixture api) : IClassFixture<ApiFix
     {
         var anon = api.Client(null);
         Assert.Equal(HttpStatusCode.OK, (await anon.GetAsync("/health")).StatusCode);
-        foreach (var path in new[] { "/api/diary/2026-11-20", "/api/recipes", "/api/pantry", "/api/targets", "/api/status", "/api/account/session", "/api/account/users" })
+        foreach (var path in new[] { "/api/diary/2026-11-20", "/api/recipes", "/api/pantry", "/api/targets", "/api/status", "/api/app/android", "/api/account/session", "/api/account/users" })
         {
             var r = await anon.GetAsync(path);
             Assert.Equal(HttpStatusCode.Unauthorized, r.StatusCode);
@@ -991,4 +1006,13 @@ public sealed class AuthAndIsolationTests(ApiFixture api) : IClassFixture<ApiFix
         var member = await NewMember();
         Assert.NotEqual(1666.0, (double)(await Json(await member.GetAsync("/api/targets")))["calories"]!);
     }
+}
+
+internal sealed class FixedRelease : NutriPlan.Application.Abstractions.IAndroidReleaseSource
+{
+    public static readonly NutriPlan.Application.Abstractions.AndroidReleaseInfo Info = new("1.1.0", 64, "f834fbc5ed6d2e00e2f5adf39f42bc39ef5f4b25",
+        "android-v1.1.0-build64", "https://github.com/sunbot/intake-grid/releases/download/android-v1.1.0-build64/IntakeGrid.apk",
+        "https://github.com/sunbot/intake-grid/releases/tag/android-v1.1.0-build64", DateTimeOffset.Parse("2026-12-19T12:00:00Z"), ["Version the Android app (#124)"]);
+    public Task<NutriPlan.Application.Abstractions.AndroidReleaseInfo?> LatestAsync(CancellationToken ct = default) =>
+        Task.FromResult<NutriPlan.Application.Abstractions.AndroidReleaseInfo?>(Info);
 }
