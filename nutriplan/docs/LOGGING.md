@@ -259,14 +259,21 @@ no AI, no server call): "actually, make that one ounce" / "make it two" / "chang
 measure the food really has: `sayAmount` in `draft.ts` returns nothing rather than guess, and the reply says to tap the
 row), "remove the apple" / "no toast" (remove), "that was for lunch" (meal), "make that yesterday" (day; plans can't move
 into the past). Food names can be several words ("change the chicken thighs to 4 oz", "the chicken thighs were 4 oz"),
-and a food named after "of" is the one meant ("make that 3 oz of chicken thighs"). "That"/"it" alone means the food
-added last; a named food always wins over it. A name that fits more than one row asks which ("Which chicken do you mean:
-chicken thighs or chicken breast?") and changes nothing, unless one row is called exactly that. A correction naming
+and a food named after the amount is the one meant, with or without "of" ("make that 3 oz of chicken thighs", "make that
+3 oz chicken thighs"; without "of" only after a unit such as oz, g, cup or slice, so "make that two eggs" is still a count).
+"That"/"it" alone means the food added last; a named food always wins over it. A name that fits more than one row asks
+which ("Which chicken do you mean: chicken thighs or chicken breast?") and changes nothing, unless one row is called exactly
+that. Two names for one amount must be the same food ("change the chicken to 4 oz of chicken thighs": the narrower one
+wins); if they are different foods, or one isn't on the card ("change the chicken thighs to 4 oz of collards"), it asks
+which one and changes nothing (`findTarget` in `followUp.ts`). A correction naming
 nothing on the card goes to Ask as usual (it may be about a logged entry). Nothing is logged until you tap Log.
 
 **Moving and scrolling**: the card is a sibling of the conversation's turns, keyed by card, so moving it under a newer
 reply reorders it without remounting (open sheets and state survive). The screen follows the newest message with one
-animated scroll after the new content is laid out (`onContentSizeChange`), not on timers.
+animated scroll after the new content is laid out (`onContentSizeChange`), not on timers. On web the list turns off the
+browser's scroll anchoring (`overflow-anchor: none`): moving the card took Chrome's anchor away and snapped the list to the
+top for a frame before the scroll began. The browser test records every scroll position and fails on no scroll, a single
+jump, or any step backwards.
 
 **The card**: a compact "Today · Snacks ▾" at the top opens the Meal and day sheet (Breakfast/Lunch/Dinner/Snacks;
 Yesterday/Today or Today/Tomorrow for plans; Pick a date with day steps; Done). Why the meal was picked ("Suggested from

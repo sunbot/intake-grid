@@ -293,7 +293,7 @@ export default function AskScreen() {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: t.colors.background }} behavior="padding" keyboardVerticalOffset={Platform.OS === 'web' ? 0 : headerHeight}>
-      <ScrollView ref={scroll} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" onContentSizeChange={followEnd}
+      <ScrollView ref={scroll} style={noAnchor} keyboardShouldPersistTaps="handled" onContentSizeChange={followEnd}
         contentContainerStyle={{ padding: t.screenPadding, gap: t.space.lg, flexGrow: 1, justifyContent: turns.length ? 'flex-start' : 'flex-end' }}>
         {turns.length === 0 ? (
           <View style={{ gap: t.space.md }}>
@@ -436,3 +436,10 @@ function Thinking({ text }: { text: string }) {
     </AppCard>
   );
 }
+
+/**
+ * The conversation only grows at the bottom and follows itself (`followEnd`), so the browser's scroll anchoring is off: when
+ * the review card moves under a new reply, Chrome loses its anchor and snaps the list to the top before our scroll starts.
+ * Web only (a CSS property React Native doesn't know).
+ */
+const noAnchor = Platform.OS === 'web' ? ({ flex: 1, overflowAnchor: 'none' } as unknown as { flex: number }) : { flex: 1 };

@@ -11,8 +11,11 @@ export type CardMeal = 'Breakfast' | 'Lunch' | 'Dinner' | 'Snack';
 
 export type DraftCommand =
   | { kind: 'remove'; target: string }
-  /** `unit` is the word said ("ounce", "cups"), or null for "make that two". */
-  | { kind: 'amount'; target: string; amount: number; unit: string | null }
+  /**
+   * `unit` is the word said ("ounce", "cups"), or null for "make that two". `also` is a second food named in the same
+   * sentence ("change the chicken to 4 oz of collards" → target "chicken", also "collards"): see `findTarget`.
+   */
+  | { kind: 'amount'; target: string; amount: number; unit: string | null; also?: string }
   | { kind: 'meal'; meal: CardMeal }
   /** Days from today: 0 today, -1 yesterday, -2 the day before yesterday. */
   | { kind: 'day'; offset: number };
@@ -117,17 +120,22 @@ export function draftCommand(text: string): DraftCommand | null {
   return null;
 }
 
+/** Units a food name can follow without "of": "3 oz chicken thighs", "2 cups rice", "a tablespoon olive oil". */
+const UNIT_THEN_FOOD = /^(fl oz|fluid ounces?|oz|ounces?|g|grams?|kg|kilograms?|lbs?|pounds?|cups?|tbsp|tablespoons?|tsp|teaspoons?|ml|milliliters?|millilitres?|l|liters?|litres?|slices?|pieces?|servings?|portions?|cans?|bowls?|handfuls?) (.+)$/;
+
 /**
- * `name` and `rest` as an amount correction, or null. "3 oz of chicken thighs" after "that" names the food it is about,
- * so the chicken changes even when something else was added last.
+ * `name` and `rest` as an amount correction, or null. A food named after the amount ("3 oz of chicken thighs", "3 oz chicken
+ * thighs") is the food it is about when `name` is only "that", so the chicken changes even when something else was added
+ * last. When both name a food, both are kept (`also`) and the card checks they are the same one.
  */
 function amountCommand(name: string, rest: string): DraftCommand | null {
   const q = amountAndUnit(rest.replace(/^(?:about|around|roughly) /, ''));
   if (!q) return null;
-  const of = q.unit ? /^(.+?) of (.+)$/.exec(q.unit) : null;
+  const food = q.unit ? /^(.+?) of (.+)$/.exec(q.unit) ?? UNIT_THEN_FOOD.exec(q.unit) : null;
   const named = target(name);
-  if (of) return { kind: 'amount', target: named === LAST ? target(of[2]) : named, amount: q.amount, unit: of[1] };
-  return { kind: 'amount', target: named, ...q };
+  if (!food || target(food[2]) === LAST) return { kind: 'amount', target: named, ...q };
+  if (named === LAST) return { kind: 'amount', target: target(food[2]), amount: q.amount, unit: food[1] };
+  return { kind: 'amount', target: named, amount: q.amount, unit: food[1], also: target(food[2]) };
 }
 
 const singular = (w: string) => w.replace(/(ies)$/, 'y').replace(/(oes|ses|xes)$/, (m) => m.slice(0, -2)).replace(/s$/, '');
@@ -147,6 +155,24 @@ export function findRows(targetText: string, rows: { key: string; names: string[
   // "the chicken" with "chicken" and "chicken thighs" on the card: the row called exactly that.
   const exact = hits.filter((r) => r.names.some((n) => { const have = words(n); return have.length === want.length && want.every((w) => have.includes(w)); }));
   return (exact.length === 1 ? exact : hits).map((r) => r.key);
+}
+
+/**
+ * The rows an amount correction is about. With a second food named (`also`), both names must come to the same food: the
+ * narrower one wins ("the chicken … 4 oz of chicken thighs" with chicken breast and chicken thighs on the card: the thighs);
+ * names that point at different foods, or at a food not on the card, are a conflict, and the card asks which one was meant
+ * rather than picking one. Without `also` this is `findRows`.
+ */
+export function findTarget(
+  cmd: { target: string; also?: string }, rows: { key: string; names: string[] }[], lastKey: string | null,
+): { keys: string[] } | { conflict: [string, string] } {
+  const a = findRows(cmd.target, rows, lastKey);
+  if (!cmd.also) return { keys: a };
+  const b = findRows(cmd.also, rows, lastKey);
+  const within = (x: string[], y: string[]) => x.length > 0 && x.every((k) => y.includes(k));
+  if (within(b, a)) return { keys: b };
+  if (within(a, b)) return { keys: a };
+  return { conflict: [cmd.target, cmd.also] };
 }
 
 export type HistoryCommand = 'undo' | 'redo' | 'reset' | 'unclear';

@@ -96,28 +96,71 @@ test('the blocked button says "Set amount" in full on a phone', async () => {
 test('a follow-up moves the card under the new reply without remounting it, and the screen follows with one smooth scroll', async () => {
   const replies = [answer('LogFood', [group('an egg', egg, 50, 'large')]), answer('FindFood', [group('and toast', toast, 25, 'slice')])];
   const { ctx, p, errors, say } = await open({ 'POST /api/assistant': () => replies.shift() });
+  await p.setViewportSize({ width: 390, height: 560 });   // short enough that the new reply is below the fold
   await say('an egg');
   const log = p.getByRole('button', { name: /^Log \d+ foods?$/ });
   await log.waitFor({ timeout: 15000 });
-  await log.evaluate((el) => {
+  await p.waitForTimeout(1000);   // the first scroll settles before recording
+  const found = await log.evaluate((el) => {
     el.dataset.mark = 'same';
-    // Record every scroll position of the conversation from here on.
+    // The conversation's scroller: the nearest ancestor that scrolls vertically. Record every scroll position from here on.
     let s = el.parentElement;
-    while (s && !(s.scrollHeight > s.clientHeight && /(auto|scroll)/.test(getComputedStyle(s).overflowY))) s = s.parentElement;
+    while (s && !/(auto|scroll)/.test(getComputedStyle(s).overflowY)) s = s.parentElement;
+    if (!s) return false;
     window.__scroll = s;
+    window.__start = s.scrollTop;
     window.__tops = [];
-    s?.addEventListener('scroll', () => window.__tops.push(s.scrollTop));
+    s.addEventListener('scroll', () => window.__tops.push(s.scrollTop));
+    return true;
   });
+  assert.ok(found, 'the conversation has a scroll container');
   await say('and toast');
   await p.getByRole('button', { name: 'Log 2 foods' }).waitFor({ timeout: 15000 });
   await p.waitForTimeout(1200);   // let the scroll finish
   assert.equal(await p.locator('[data-mark="same"]').count(), 1, 'the same card element, moved rather than remounted');
-  const { tops, atEnd } = await p.evaluate(() => {
+  const { start, tops, end, max } = await p.evaluate(() => {
     const s = window.__scroll;
-    return { tops: window.__tops, atEnd: s ? Math.abs(s.scrollHeight - s.clientHeight - s.scrollTop) <= 2 : true };
+    return { start: window.__start, tops: window.__tops, end: s.scrollTop, max: s.scrollHeight - s.clientHeight };
   });
-  assert.ok(atEnd, 'ends at the newest message');
-  for (let i = 1; i < tops.length; i++) assert.ok(tops[i] >= tops[i - 1] - 1, `never jumps back up (${tops.join(', ')})`);
+  const trail = `start ${start}, then ${tops.join(', ')}; end ${end} of ${max}`;
+  assert.ok(max - start > 100, `the new reply needed scrolling to (${trail})`);
+  assert.ok(Math.abs(max - end) <= 2, `ends at the newest message (${trail})`);
+  const steps = new Set(tops.map(Math.round));
+  assert.ok(steps.size >= 3, `scrolled smoothly in several steps, not one jump (${trail})`);
+  assert.ok(tops[0] > start - 1 && tops[0] < end, `the first step starts from where it was (${trail})`);
+  for (let i = 1; i < tops.length; i++) assert.ok(tops[i] >= tops[i - 1] - 1, `never jumps back up (${trail})`);
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('"make that 3 oz chicken thighs" (no "of") changes the chicken, not the collards added last', async () => {
+  const { ctx, p, errors, say, asked } = await open({ 'POST /api/assistant': () => dinner });
+  await say('chicken thighs and collard greens');
+  await p.getByRole('button', { name: 'Log 2 foods' }).waitFor({ timeout: 15000 });
+  await say('make that 3 oz chicken thighs');
+  await p.getByText(/^Changed chicken.* to 3 oz\./i).waitFor();
+  assert.deepEqual(await amounts(p), ['3 oz · 85 g', '1 cup · 190 g']);
+  assert.deepEqual(asked(), ['chicken thighs and collard greens'], 'worked out on the phone');
+  await say('undo');
+  await p.getByText(/^Undid changing chicken/i).waitFor();
+  assert.deepEqual(await amounts(p), ['1 thigh · 104 g', '1 cup · 190 g']);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+for (const phrase of ['change the chicken thighs to 4 oz of collards', 'make the collards 4 oz chicken thighs']) {
+  test(`two different foods for one amount ("${phrase}") asks which, and changes nothing`, async () => {
+    const { ctx, p, errors, say, asked } = await open({ 'POST /api/assistant': () => dinner });
+    await say('chicken thighs and collard greens');
+    await p.getByRole('button', { name: 'Log 2 foods' }).waitFor({ timeout: 15000 });
+    await say(phrase);
+    await p.getByText(/^You named the (chicken thighs|collards) and the (collards|chicken thighs)\. Which one should be 4 oz\?/).waitFor();
+    assert.deepEqual(await amounts(p), ['1 thigh · 104 g', '1 cup · 190 g'], 'nothing guessed');
+    assert.deepEqual(asked(), ['chicken thighs and collard greens'], 'not sent to Ask as a new food');
+    await say('make the collards 2 cups');
+    await p.getByText(/^Changed collards.* to 2 cups\./i).waitFor();
+    assert.deepEqual(await amounts(p), ['1 thigh · 104 g', '2 cups · 380 g']);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+}
