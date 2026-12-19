@@ -12,21 +12,24 @@ import {
 } from './conversation.ts';
 
 /** Drives the state machine like the app does, recording what it asked for. */
-function harness(pauseMs = 3000) {
-  let state: ConversationState = initialState(pauseMs);
+function harness(pauseMs = 3000, isUrgent: ((text: string) => boolean) | null = null, isRepeatable: ((text: string) => boolean) | null = null) {
+  let state: ConversationState = initialState(pauseMs, isUrgent, isRepeatable);
   let now = 1_000_000;
   const sent: string[] = [];
+  const interrupts: string[] = [];
   const effects: Effect[] = [];
   const act = (a: Action) => {
     const step = reduce(state, a);
     state = step.state;
     effects.push(...step.effects);
-    for (const e of step.effects) if (e.type === 'send') sent.push(e.text);
+    for (const e of step.effects) if (e.type === 'send') sent.push(e.text); else if (e.type === 'interrupt') interrupts.push(e.text);
   };
   const h = {
     get state() { return state; },
     get now() { return now; },
-    sent, effects,
+    sent, interrupts, effects,
+    /** The id of the latest send, as the hook passes it back with the answer. */
+    lastId: () => { const e = [...effects].reverse().find((x) => x.type === 'send'); return e && e.type === 'send' ? e.id : undefined; },
     act,
     open: (text?: string) => { act({ type: 'open', now, text }); act({ type: 'engineStart', now }); },
     say: (text: string, isFinal = true) => act({ type: 'result', text, isFinal, now }),
@@ -329,4 +332,144 @@ test('coming back to the screen never turns the microphone on by itself', () => 
   assert.equal(transcriptText(h.state.transcript), 'a pear', 'your words are kept');
   h.act({ type: 'resume', now: h.now });
   assert.equal(h.state.phase, 'starting', 'only Resume turns it back on');
+});
+
+// Review 121-A: Start over discards the voice queue, so nothing from the old conversation is sent into the new one.
+test('discard: queued and partial words are dropped, the microphone stays off, and the old answer completes nothing', () => {
+  const h = harness(2000);
+  h.open();
+  h.say('add fish');
+  h.wait(2000);
+  const oldId = h.lastId();
+  assert.deepEqual(h.sent, ['add fish']);
+  h.say('and an apple');
+  h.wait(2000);                                        // queued behind the slow answer
+  h.say('and a', false);                               // and still talking
+  h.act({ type: 'discard', now: h.now });
+  assert.equal(h.state.phase, 'paused');
+  assert.equal(transcriptText(h.state.transcript), '');
+  assert.equal(h.state.queued, null);
+  const starts = h.starts();
+  h.act({ type: 'sent', ok: true, id: oldId, now: h.now });   // the old answer arrives (Ask reports it handled)
+  assert.deepEqual(h.sent, ['add fish'], 'the queued apple is never sent');
+  h.act({ type: 'sent', ok: false, id: oldId, now: h.now });  // nor does a failure bring words back
+  assert.equal(transcriptText(h.state.transcript), '');
+  h.wait(30_000);
+  assert.equal(h.starts(), starts, 'discard never turns the microphone back on');
+
+  // A new conversation starts before the old answer arrives: the old answer can't complete the new request.
+  h.act({ type: 'resume', now: h.now });
+  h.act({ type: 'engineStart', now: h.now });
+  h.say('two eggs');
+  h.wait(2000);
+  assert.deepEqual(h.sent, ['add fish', 'two eggs']);
+  h.say('and toast');
+  h.wait(2000);                                        // queued behind "two eggs"
+  h.act({ type: 'sent', ok: true, id: oldId, now: h.now });
+  assert.equal(h.state.inFlight, 'two eggs', 'still waiting for its own answer');
+  assert.deepEqual(h.sent, ['add fish', 'two eggs']);
+  h.act({ type: 'sent', ok: true, id: h.lastId(), now: h.now });
+  assert.deepEqual(h.sent, ['add fish', 'two eggs', 'and toast']);
+});
+
+test('ordinary pause keeps queued words and resumes', () => {
+  const h = harness(2000);
+  h.open();
+  h.say('two eggs');
+  h.wait(2000);
+  h.say('and toast');
+  h.wait(2000);
+  h.act({ type: 'pause', reason: 'user', now: h.now });
+  assert.equal(h.state.queued, 'and toast');
+  h.act({ type: 'resume', now: h.now });
+  h.act({ type: 'sent', ok: true, id: h.lastId(), now: h.now });
+  assert.deepEqual(h.sent, ['two eggs', 'and toast']);
+});
+
+// Review 121-B: "scratch that" reaches the screen at once instead of waiting behind the request it cancels.
+test('urgent words skip the queue; the cancelled answer is ignored; ordinary follow-ups still wait', () => {
+  const urgent = (t: string) => /^scratch that$/i.test(t.trim());
+  const h = harness(2000, urgent);
+  h.open();
+  h.say('any recipes with lentils');
+  h.wait(2000);
+  const recipeId = h.lastId();
+  h.say('and an apple');
+  h.wait(2000);
+  assert.equal(h.state.queued, 'and an apple', 'an ordinary follow-up waits');
+  h.say('scratch that');
+  h.wait(2000);
+  assert.deepEqual(h.interrupts, ['scratch that'], 'handed over immediately');
+  assert.deepEqual(h.sent, ['any recipes with lentils']);
+  assert.equal(h.state.inFlight, null);
+  assert.equal(transcriptText(h.state.transcript), 'and an apple', 'words queued in between come back to edit');
+  assert.match(h.state.notice ?? '', /Canceled/);
+  h.wait(20_000);
+  assert.deepEqual(h.sent, ['any recipes with lentils'], 'and are not sent by themselves');
+  h.act({ type: 'sent', ok: true, id: recipeId, now: h.now });
+  h.act({ type: 'sent', ok: false, id: recipeId, now: h.now });
+  assert.equal(h.state.notice?.includes('Couldn’t send'), false, 'the late answer, success or failure, changes nothing');
+
+  // With nothing in flight, the same words are an ordinary message.
+  const idle = harness(2000, urgent);
+  idle.open();
+  idle.say('scratch that');
+  idle.wait(2000);
+  assert.deepEqual([idle.sent, idle.interrupts], [['scratch that'], []]);
+});
+
+test('saying the same words right after Start over or "scratch that" sends them again (#123 review)', () => {
+  // Start over (discard) while a message is in flight, then repeat it within the 10-second repeat window.
+  const h = harness(2000);
+  h.open();
+  h.say('two eggs');
+  h.wait(2000);
+  assert.deepEqual(h.sent, ['two eggs']);
+  h.act({ type: 'discard', now: h.now });
+  h.act({ type: 'resume', now: h.now });
+  h.act({ type: 'engineStart', now: h.now });
+  h.say('two eggs');
+  h.wait(2000);
+  assert.deepEqual(h.sent, ['two eggs', 'two eggs'], 'the retry after Start over is sent, not dropped as a repeat');
+
+  // "Scratch that" cancels the message in flight; saying it again right away is a new request.
+  const urgent = (t: string) => /^scratch that$/i.test(t.trim());
+  const c = harness(2000, urgent);
+  c.open();
+  c.say('a banana');
+  c.wait(2000);
+  c.say('scratch that');
+  c.wait(2000);
+  assert.deepEqual(c.interrupts, ['scratch that']);
+  c.say('a banana');
+  c.wait(2000);
+  assert.deepEqual(c.sent, ['a banana', 'a banana'], 'the retry after cancelling is sent');
+
+  // An actual repeat (nothing cancelled) is still dropped.
+  const r = harness(2000);
+  r.open();
+  r.say('an apple');
+  r.wait(2000);
+  r.act({ type: 'sent', ok: true, id: r.lastId(), now: r.now });
+  r.say('an apple');
+  r.wait(2000);
+  assert.deepEqual(r.sent, ['an apple'], 'a repeat within 10 seconds is still dropped');
+});
+
+test('"undo" or "redo" said twice in a row is sent twice; a repeated food request is still dropped once', () => {
+  const step = (t: string) => /^(undo|redo|scratch that)$/i.test(t.trim());
+  const h = harness(2000, (t) => /^(undo|scratch that)$/i.test(t.trim()), step);
+  h.open();
+  const turn = (words: string) => { h.say(words); h.wait(2000); h.act({ type: 'sent', ok: true, id: h.lastId(), now: h.now }); };
+  turn('undo');
+  turn('undo');
+  turn('redo');
+  turn('redo');
+  assert.deepEqual(h.sent, ['undo', 'undo', 'redo', 'redo'], 'each one is a step');
+  turn('an apple');
+  turn('an apple');
+  assert.deepEqual(h.sent.slice(4), ['an apple'], 'a food request repeated within 10 seconds is sent once');
+  h.wait(10_000);
+  turn('an apple');
+  assert.deepEqual(h.sent.slice(4), ['an apple', 'an apple'], 'after 10 seconds it is a new request');
 });

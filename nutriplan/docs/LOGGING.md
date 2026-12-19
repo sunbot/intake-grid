@@ -276,14 +276,18 @@ in a sheet (typing an amount) become one step when it closes. Questions, failed 
   **redo** by saying "redo" or from **⋯ → Redo last change**. Undo puts back the exact earlier draft (same USDA matches and
   amounts): nothing is asked again. Undoing the first request leaves the card empty. A new change clears redo. "Undo lunch"
   is unclear and changes nothing. History words are checked before corrections (`historyCommand` in `followUp.ts`).
-- **"Scratch that" while an answer is on its way** cancels that request ("Canceled that request."); its late answer is
-  ignored and the earlier meal is untouched. Typed only: conversation mode sends one message at a time, so a spoken
-  "scratch that" arrives after the answer and undoes it instead.
+- **"Scratch that" while an answer is on its way** cancels that request ("Canceled that request."), typed or spoken (voice
+  mode hands cancel words over at once instead of queueing them: review 121-B); its late answer or failure is ignored and
+  the earlier meal and its undo history are untouched. A diary save is never cancelled this way.
 - **⋯ → Start over** (or say "start over"): with nothing unlogged it clears at once; otherwise a sheet says what will be
-  discarded ("2 unlogged foods", unticked ones included, a request still running, typed words), with **Keep meal** /
-  **Start over**. The snackbar's **Undo** and **⋯ → Restore cleared conversation** (while the new conversation is empty)
-  bring back the conversation, drafts, ticks, day and typed words; a request that was still running comes back as text, not
-  resent. Clearing stops the microphone and nothing turns it back on. It clears this session only (nothing was stored).
+  discarded ("2 unlogged foods", unticked ones included, a request still running, typed or dictated words), with **Keep meal** /
+  **Start over**. The snackbar's **Undo** (on Ask the snackbar sits above the composer and voice bar, `useSnackbarLift`,
+  so their buttons stay usable while it shows) and **⋯ → Restore cleared conversation** (while the new conversation is empty)
+  bring back the conversation, drafts, ticks, day and unsent words (in the voice bar if it's open, still paused); a request
+  that was still running comes back as text, not resent. Typing, speaking or sending anything new retires the restore, so it
+  never replaces new words. Clearing drops voice mode's queue (nothing from the old conversation can be sent into the new
+  one), stops the microphone and nothing turns it back on. It clears this session only (nothing was stored). Review notes:
+  `docs/reviews/121-ask-history.md`.
 - **The card sits under the latest reply that changed it**, so it stays in reach; unrelated answers (a recipe search) stay
   where they are and manual edits don't move it. **Remove food** is in the food's edit sheet (with Undo). With nothing
   ticked, Log is disabled and the card says "Select at least one food to log."

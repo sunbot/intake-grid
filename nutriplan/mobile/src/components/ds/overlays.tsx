@@ -1,5 +1,6 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { useFocusEffect } from 'expo-router';
+import { AccessibilityInfo, Animated, KeyboardAvoidingView, type LayoutChangeEvent, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { X } from '@/components/ds/icons';
 import { useReducedMotion, useStyles, useTheme } from '@/theme/ThemeProvider';
@@ -110,13 +111,34 @@ type SnackOptions = {
 
 const SnackbarContext = createContext<(o: SnackOptions) => void>(() => undefined);
 export const useSnackbar = () => useContext(SnackbarContext);
+const SnackbarLiftContext = createContext<(px: number) => void>(() => undefined);
 
-/** Hosts one snackbar at a time, above the tab bar. Timers live here, so pending commits survive navigation. */
+/**
+ * For a screen with controls docked at the bottom (Ask's composer and voice bar): put the returned handler on their
+ * container's `onLayout`, and while the screen is focused the snackbar sits above them instead of covering them.
+ */
+export function useSnackbarLift() {
+  const setLift = useContext(SnackbarLiftContext);
+  const height = useRef(0);
+  const focused = useRef(false);
+  useFocusEffect(useCallback(() => {
+    focused.current = true;
+    setLift(height.current);
+    return () => { focused.current = false; setLift(0); };
+  }, [setLift]));
+  return useCallback((e: LayoutChangeEvent) => {
+    height.current = e.nativeEvent.layout.height;
+    if (focused.current) setLift(height.current);
+  }, [setLift]);
+}
+
+/** Hosts one snackbar at a time, above the tab bar (and above a screen's docked controls: `useSnackbarLift`). Timers live here, so pending commits survive navigation. */
 export function SnackbarProvider({ children, bottomOffset = 72 }: { children: ReactNode; bottomOffset?: number }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const [snack, setSnack] = useState<(SnackOptions & { key: number }) | null>(null);
+  const [lift, setLift] = useState(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const current = useRef<(SnackOptions & { key: number }) | null>(null);
   const anim = useState(() => new Animated.Value(0))[0];
@@ -146,10 +168,10 @@ export function SnackbarProvider({ children, bottomOffset = 72 }: { children: Re
 
   return (
     <SnackbarContext.Provider value={show}>
-      {children}
+      <SnackbarLiftContext.Provider value={setLift}>{children}</SnackbarLiftContext.Provider>
       {snack ? (
         <Animated.View pointerEvents="box-none" accessibilityLiveRegion="polite"
-          style={{ position: 'absolute', left: t.space.lg, right: t.space.lg, bottom: bottomOffset + insets.bottom, opacity: anim,
+          style={{ position: 'absolute', left: t.space.lg, right: t.space.lg, bottom: bottomOffset + insets.bottom + lift, opacity: anim,
             transform: [{ translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }] }}>
           <View style={{ backgroundColor: t.colors.snackbar, borderRadius: t.radii.button, minHeight: 52, paddingLeft: t.space.lg, paddingRight: t.space.xs, flexDirection: 'row', alignItems: 'center', gap: t.space.sm }}>
             <AppText variant="secondary" style={{ color: t.colors.snackbarText, flex: 1, paddingVertical: t.space.sm }} numberOfLines={2}>{snack.message}</AppText>

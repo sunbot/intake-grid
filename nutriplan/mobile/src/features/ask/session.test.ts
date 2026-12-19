@@ -67,5 +67,5 @@ test('undo goes to the draft that changed last; Start over counts unticked foods
   assert.deepEqual(unsaved(s, ''), { foods: 2, pending: false, typed: false });
   assert.equal(startOverMessage(unsaved(s, '')), 'This will clear the conversation and discard 2 unlogged foods. Logged meals won’t change.');
   assert.equal(startOverMessage({ foods: 1, pending: true, typed: true }),
-    'This will clear the conversation and discard 1 unlogged food, the request still being answered and what you’ve typed. Logged meals won’t change.');
+    'This will clear the conversation and discard 1 unlogged food, the request still being answered and your unsent words. Logged meals won’t change.');
 });

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
-import { initialState, reduce, statusOf, transcriptText, type Action, type ConversationState } from './conversation';
+import { initialState, reduce, statusOf, transcriptText, unsentText, type Action, type ConversationState } from './conversation';
 import { phoneSpeechEngine, type SpeechEngine } from './engine';
 
 /**
@@ -8,13 +8,17 @@ import { phoneSpeechEngine, type SpeechEngine } from './engine';
  * time. `send` resolves true when the message was handled (false puts the words back). The microphone stops when the
  * app leaves the foreground, when the screen unmounts, and after 2 minutes of quiet.
  */
-export function useConversation({ send, pauseMs, engine }: {
+export function useConversation({ send, pauseMs, engine, isUrgent, isRepeatable }: {
   send: (text: string) => Promise<boolean>;
   pauseMs: number;
   engine?: SpeechEngine;
+  /** Words that go to `send` at once even while an answer is pending (Ask: "scratch that" cancels it). */
+  isUrgent?: (text: string) => boolean;
+  /** Commands that may be said twice in a row on purpose (exempt from the 10-second repeat filter). */
+  isRepeatable?: (text: string) => boolean;
 }) {
   const [recognizer] = useState<SpeechEngine>(() => engine ?? phoneSpeechEngine());
-  const [initial] = useState(() => initialState(pauseMs));
+  const [initial] = useState(() => initialState(pauseMs, isUrgent ?? null, isRepeatable ?? null));
   const stateRef = useRef<ConversationState>(initial);
   const [state, setState] = useState<ConversationState>(initial);
   const [now, setNow] = useState(() => Date.now());
@@ -29,10 +33,12 @@ export function useConversation({ send, pauseMs, engine }: {
     for (const effect of step.effects) {
       if (effect.type === 'startEngine') recognizer.start().catch(() => run({ type: 'engineError', error: 'unsupported', now: Date.now() }));
       else if (effect.type === 'stopEngine') { recognizer.stop(); setLevel(null); }
+      else if (effect.type === 'interrupt') void sendRef.current(effect.text).catch(() => undefined);
       else {
+        const id = effect.id;
         sendRef.current(effect.text).then(
-          (ok) => run({ type: 'sent', ok, now: Date.now() }),
-          () => run({ type: 'sent', ok: false, now: Date.now() }),
+          (ok) => run({ type: 'sent', ok, id, now: Date.now() }),
+          () => run({ type: 'sent', ok: false, id, now: Date.now() }),
         );
       }
     }
@@ -78,6 +84,12 @@ export function useConversation({ send, pauseMs, engine }: {
     resume: () => dispatch({ type: 'resume', now: Date.now() }),
     sendNow: () => dispatch({ type: 'sendNow', now: Date.now() }),
     edit: (text: string) => dispatch({ type: 'edit', text, now: Date.now() }),
+    /** Whether conversation mode is on now (not as of the last render: callbacks such as a snackbar's outlive it). */
+    isOn: () => stateRef.current.phase !== 'off',
+    /** Words said but not sent yet (queued ones first), read now rather than from the last render. */
+    unsent: () => unsentText(stateRef.current),
+    /** Start over: returns the unsent words (for a possible restore) and drops them, with the microphone off. */
+    discard: () => { const words = unsentText(stateRef.current); dispatch({ type: 'discard', now: Date.now() }); return words; },
   }), [dispatch]);
 
   return {
