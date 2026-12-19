@@ -22,13 +22,13 @@ against a disposable PostgreSQL, typecheck, lint, app unit tests and the browser
 - Browser tests prove the web build only. Android-only behaviour (touch, keyboard, sheets, native modules) needs a phone check,
   which goes on the owner's list in `docs/DEVELOPMENT_STATUS.md`.
 - If an older .NET runtime than the one pinned in `NutriPlan.Api.csproj` is installed, pass
-  `GATE_DOTNET_ARGS="-p:RuntimeFrameworkVersion=<installed>"` and say so. Don't edit the pin to make a local run pass.
+  `GATE_DOTNET_ARGS="-p:RuntimeFrameworkVersion=<installed>"` and say so. With an override the gate skips the migrations check (it prints a NOTE) and CI's migrations step covers it. Don't edit the pin to make a local run pass.
 
 ## Branches and merging
 
 - Each agent works on its **own branch**, named `<agent>/<topic>` (`claude/…`, `codex/…`). Never commit to another agent's branch.
 - Every change, including Markdown, agent instructions, skills, tests and tiny UI fixes, goes through a pull request. Never push directly to `master`, force-push, or rewrite remote history.
-- Before merge, synchronize with current `origin/master`, run the gate on the candidate/merged result and require green CI. Use a concise PR for trivial edits; do not skip review or checks. The implementing agent never merges its own PR. The other agent or owner reviews the exact head SHA; only the owner merges or explicitly authorizes the reviewing agent to merge.
+- Before merge, synchronize with current `origin/master`, run the gate on the candidate/merged result and require green CI. Use a concise PR for trivial edits; do not skip review or checks. The other agent or the owner reviews the exact head SHA. Merging needs the owner's say-so: the owner merges, or tells an agent to merge, and that may be the implementing agent merging its own PR ("merge it once CI passes"). The instruction covers that PR at a green, reviewed head; it isn't standing approval for later PRs. Without it, report the PR as ready and leave it open.
 - Changes to authentication, user ownership, migrations, nutrition, units, AI calls/costs, workflow permissions, secrets or deployment require a particularly careful independent review and relevant targeted tests.
 - One migration in flight at a time, additive only, timestamped after the latest. Check `dotnet ef migrations has-pending-model-changes`.
 - Check open PRs and **In flight** in `docs/DEVELOPMENT_STATUS.md` before editing. Record scope on the working branch or draft PR; do not push a coordination-only commit to master. The in-flight list is advisory, not a lock. Coordinate overlapping edits, and clear completed entries in the next relevant PR. Shared hot spots, change them deliberately and merge soon:

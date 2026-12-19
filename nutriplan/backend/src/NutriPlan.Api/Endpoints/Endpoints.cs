@@ -200,6 +200,10 @@ public static class AssistantEndpoints
 {
     public static void MapAssistantEndpoints(this RouteGroupBuilder api)
     {
+        // The newest published Android build, so Settings can say whether this phone is up to date (docs/DEPLOY.md,
+        // "Versions and releases"). latest is null when it can't be read; the app then falls back to the plain download link.
+        api.MapGet("/app/android", async (IAndroidReleaseSource releases, CancellationToken ct) => new { latest = await releases.LatestAsync(ct) })
+            .WithTags("App");
         api.MapPost("/assistant", (AssistantRequest r, AssistantService s, CancellationToken ct) => s.HandleAsync(r, ct)).WithTags("Assistant").RequireRateLimiting("assistant");
         // Which interpreter this server uses for Ask. Reports whether Claude is configured and which model, never the key itself.
         // Each Ask response also says which interpreter handled that request ("Claude", "Rules" or "RulesFallback").
