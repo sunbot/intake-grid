@@ -13,10 +13,11 @@ API 25, all with PostgreSQL; app unit 242; browser 77; typecheck and lint clean.
 
 | Agent | Branch | Areas / files | Since |
 |---|---|---|---|
+| Claude | `claude/ask-review-121-fixes` | Ask history and voice (`assistant.tsx`, `features/voice/conversation.ts`, `useConversation.ts`), review 121 fixes | 2026-12-19 |
 
 **Code reviews** — [Browse review notes](reviews/). For cross-agent follow-up, use one Markdown file per review named `reviews/<PR>-<topic>.md`. Link the reviewed commit, reproduction steps, checks and eventual fix PR. Keep inline discussion on the original PR.
 
-- [#121 Ask history](reviews/121-ask-history.md) — voice cancellation, reset and unsent text recovery.
+- [#121 Ask history](reviews/121-ask-history.md) — voice cancellation, reset and unsent text recovery. All four findings resolved (see the note's Resolutions).
 
 **Independent review of Codex's merged work** (2026-12-14, Claude; code read, suites run, nothing deployed or device-tested):
 - Sound: AI metering (`AiMeter`, table `ai_usage`: month/feature/model totals only, no account ids, prompts or results; additive migration

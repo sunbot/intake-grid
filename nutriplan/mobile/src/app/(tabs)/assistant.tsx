@@ -11,6 +11,7 @@ import { EntryEditsCard } from '@/features/ask/EntryEditsCard';
 import { OtherResults } from '@/features/ask/OtherResults';
 import { ReviewCard, addingLabel, aimsAtSaved, applyCommand, cardReply, joinCard, newCard, soFar, type ReviewHandle } from '@/features/ask/ReviewCard';
 import { historyCommand } from '@/features/ask/followUp';
+
 import { mealLabel } from '@/features/ask/MealDayPicker';
 import {
   addCard, change, emptySession, lastStep, latestCard, live, markSaved, nextStep, openCard, record, redo, startOverMessage, undo, unsaved,
@@ -21,9 +22,12 @@ import { pendingLabel } from '@/features/ask/loading';
 import { today } from '@/lib/format';
 import { usePersistedState } from '@/lib/persisted';
 import { ConversationBar } from '@/features/voice/ConversationBar';
-import { DEFAULT_PAUSE_MS } from '@/features/voice/conversation';
+import { DEFAULT_PAUSE_MS, transcriptText } from '@/features/voice/conversation';
 import { useConversation } from '@/features/voice/useConversation';
 import { useTheme } from '@/theme/ThemeProvider';
+
+/** Words that cancel a request still being answered: they skip voice mode's queue. */
+const isCancelWord = (m: string) => historyCommand(m) === 'undo';
 
 const examples = ['2 eggs and toast for breakfast', 'Plan salmon and rice for Friday dinner', 'What could I eat to hit my protein?', 'What can I make with what I have?'];
 
@@ -39,7 +43,10 @@ export default function AskScreen() {
   const t = useTheme();
   const snackbar = useSnackbar();
   const navigation = useNavigation();
-  const [text, setText] = useState('');
+  const [text, setTextState] = useState('');
+  // The composer's words, also read by callbacks made earlier (the Start over snackbar's Undo).
+  const textRef = useRef('');
+  const setText = (v: string) => { textRef.current = v; setTextState(v); };
   const { listen } = useLocalSearchParams<{ listen?: string }>();
   const [listenToken, setListenToken] = useState<string | undefined>(listen);
   useEffect(() => { if (listen) setListenToken(listen); }, [listen]);
@@ -101,8 +108,10 @@ export default function AskScreen() {
       scrollToEnd(100);
       return true;
     } catch (e) {
-      if (epoch.current === mine && !sessionRef.current.turns.find((x) => x.id === id)?.canceled)
-        setTurn(id, (x) => ({ ...x, error: e instanceof Error ? e.message : String(e) }));
+      // Cancelled or cleared: the failure is as stale as a late answer would be. Report it handled, so voice mode doesn't
+      // put the cancelled words back.
+      if (epoch.current !== mine || sessionRef.current.turns.find((x) => x.id === id)?.canceled) return true;
+      setTurn(id, (x) => ({ ...x, error: e instanceof Error ? e.message : String(e) }));
       scrollToEnd(100);
       return false;
     } finally {
@@ -184,44 +193,59 @@ export default function AskScreen() {
 
   // Conversation mode: keeps listening, sends each finished message here, one at a time (docs/VOICE.md).
   const [pauseMs, setPauseMs] = usePersistedState<number>('intakegrid.voice.pauseMs', DEFAULT_PAUSE_MS);
-  const conversation = useConversation({ send: (m) => send(m), pauseMs });
+  // "Scratch that" mustn't wait behind the request it cancels (review 121-B): voice hands it over at once.
+  const conversation = useConversation({ send: (m) => send(m), pauseMs, isUrgent: isCancelWord });
   const conversing = conversation.state.phase !== 'off';
   // Tabs stay mounted when you switch away, so leaving Ask must turn the microphone off explicitly. It never turns
   // back on by itself: coming back shows it paused, with your words and the open card kept, until you tap Resume.
   const { leave } = conversation;
   useFocusEffect(useCallback(() => () => leave(), [leave]));
 
+  /** Typed and dictated words not sent yet, read now (callbacks can outlive a render). */
+  const unsentWords = () => [textRef.current.trim(), conversation.unsent()].filter(Boolean).join(' ');
+
   /** Start over: straight away when nothing unlogged would be lost (with Undo), otherwise after the confirmation sheet. */
   const startOver = () => {
     setMenuOpen(false);
     if (saving.current !== null) { snackbar({ message: 'Saving a meal. Start over when it’s done.' }); return; }
-    const u = unsaved(sessionRef.current, text);
+    const u = unsaved(sessionRef.current, unsentWords());
     if (!u.foods && !u.pending && !u.typed) reset();
     else setConfirmReset(true);
   };
   const reset = () => {
     setConfirmReset(false);
     const before = sessionRef.current;
-    if (!before.turns.length && !text.trim()) return;
+    if (!before.turns.length && !unsentWords()) return;
     const hadDraft = Object.values(before.cards).some((c) => !c.saved && c.draft.items.length);
-    setCleared({ session: before, text });
+    // Typed words and unsent dictation both go aside (review 121-D). Voice mode drops its queue and ignores the answer
+    // it was waiting for, so nothing from the old conversation can be sent into the new one (121-A). The microphone
+    // goes off and stays off.
+    const words = [textRef.current.trim(), conversation.discard()].filter(Boolean).join(' ');
+    setCleared({ session: before, text: words });
     epoch.current++;
     asking.current = null;
     setPending(false);
     update(() => emptySession);
     setText('');
-    // Clearing stops capture; it never turns a paused microphone back on.
-    if (conversation.state.phase !== 'off' && conversation.state.phase !== 'paused') conversation.pause();
     snackbar({ message: hadDraft ? 'Conversation and draft cleared.' : 'Conversation cleared.', actionLabel: 'Undo', onAction: restore, durationMs: 8000 });
   };
   /** Brings back the cleared conversation and drafts. A request that was still running comes back as text to send again. */
   const restore = () => {
     const c = clearedRef.current;
     setMenuOpen(false);
-    if (!c || sessionRef.current.turns.length) return;
+    if (!c) { snackbar({ message: 'You’ve started something new, so the cleared conversation can’t be restored.' }); return; }
+    // New work since clearing (a message, typed or spoken words) retires the restore, even from an older snackbar (121-C).
+    if (sessionRef.current.turns.length || unsentWords()) {
+      setCleared(null);
+      snackbar({ message: 'You’ve started something new, so the cleared conversation can’t be restored.' });
+      return;
+    }
     const stillPending = c.session.turns.filter((x) => !x.response && !x.error && !x.reply && !x.canceled);
     update(() => ({ ...c.session, turns: c.session.turns.filter((x) => !stillPending.includes(x)) }));
-    setText([c.text.trim(), ...stillPending.map((x) => x.text)].filter(Boolean).join(' '));
+    // The words come back once, to edit: in the voice bar if it's open (it stays paused), otherwise in the text box.
+    const words = [...stillPending.map((x) => x.text), c.text.trim()].filter(Boolean).join(' ');   // oldest first
+    if (words && conversation.state.phase !== 'off') conversation.edit(words);
+    else if (words) setText(words);
     setCleared(null);
     const drafts = Object.values(c.session.cards).some((x) => !x.saved);
     snackbar({ message: drafts ? 'Meal and conversation restored.' : 'Conversation restored.' });
@@ -234,8 +258,9 @@ export default function AskScreen() {
 
   const redoNext = nextStep(session);
   const undoNext = lastStep(session);
-  const canRestore = !!cleared && !turns.length;
-  const u = unsaved(session, text);
+  const voiceWords = transcriptText(conversation.state.transcript) || conversation.state.queued || '';
+  const canRestore = !!cleared && !turns.length && !text.trim() && !voiceWords;
+  const u = unsaved(session, [text, voiceWords].join(' '));
   const openId = openCard(session)?.id ?? null;
 
   const renderCard = (card: Card) => (
@@ -309,7 +334,7 @@ export default function AskScreen() {
           onStop={() => { const words = conversation.close(); if (words) setText(words); }}
           onMealDay={openId !== null ? () => setTimeout(() => reviews.current.get(openId)?.openMealDay(), 300) : undefined} />
       ) : (
-        <Composer value={text} onChange={setText} onSend={send} sending={pending && historyCommand(text) !== 'undo'} listenToken={listenToken}
+        <Composer value={text} onChange={(v) => { setText(v); if (v.trim()) setCleared(null); }} onSend={send} sending={pending && historyCommand(text) !== 'undo'} listenToken={listenToken}
           onConversation={() => { conversation.open(text); setText(''); }} />
       )}
 

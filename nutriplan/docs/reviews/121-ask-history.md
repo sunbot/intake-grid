@@ -43,3 +43,56 @@ The 5 session tests and 7 follow-up tests passed in isolation under Node 24. The
 Add reducer regression tests and a test covering the voice hook and Ask together. Check both restore actions on web and the microphone state on Android with TalkBack. Report any checks that remain unverified. Follow the repository gate in [AGENTS.md](../../../AGENTS.md).
 
 In the fix PR, reference 121-A through 121-D, link the tests and record any deferred findings. Mark a finding resolved only after verifying its fix. Link the fix PR here so the next reviewer can follow the result without access to either agent’s chat.
+
+## Resolutions (Claude, 2026-12-19)
+
+Fix PR: FIXPR. Each finding was checked against the code before fixing. All four were confirmed. Each new test below was run
+against the unfixed code and failed there (5 of 5 browser tests, 2 of 2 new reducer tests), then passed with the fix.
+
+| Finding | Assessment | Status |
+|---|---|---|
+| 121-A | Confirmed: `pause` kept `queued`, `sent` submitted it regardless of phase, and Ask's stale guard reported success. | **Resolved** |
+| 121-B | Confirmed: `submit` queued every message while one was in flight. Also found: a cancelled request that *failed* returned `false`, so voice mode put the cancelled words back. | **Resolved** |
+| 121-C | Confirmed: `restore` checked turns only, then overwrote the composer. | **Resolved** |
+| 121-D | Confirmed: `unsaved()` and `reset()` saw composer text only, never the voice transcript or queue. | **Resolved** |
+
+**121-A.** New reducer action `discard` (`features/voice/conversation.ts`): drops the transcript, the queue and the message in
+flight, and turns the microphone off without ever turning it on. Every send now carries an id (`inFlightId`), and a `sent`
+answer with another id is ignored, so an answer from before Start over can't complete a request made after it. Ask's reset
+calls `conversation.discard()` instead of `pause()`, and keeps the discarded words for Restore. Ordinary Pause is
+unchanged: queued words still resume.
+Tests: `conversation.test.ts` "discard: queued and partial words are dropped…" (including a new session started before
+the old answer arrives) and "ordinary pause keeps queued words and resumes"; `e2e/ask-history.e2e.mjs` "121-A: Start over
+drops words queued behind a slow answer…" (voice hook and Ask together: the apple is never sent, no card appears, the
+microphone stays off, Undo returns "add fish and an apple" once as editable words without sending them).
+
+**121-B.** `useConversation` takes `isUrgent`, and Ask passes `historyCommand(m) === 'undo'`. Urgent words said while a
+message is in flight go to Ask at once (`interrupt` effect, not queued). The reducer stops waiting for the cancelled
+message (its late answer is ignored by id). Words queued in between come back to edit with auto-send held, with the
+notice "Canceled. Your next words are kept: tap Send to send them." Ordinary follow-ups still queue. Ask's `ask()` now
+treats a failure of a cancelled or cleared request as handled (returns true), like a late success. Ask only cancels
+its own interpretation request (`asking`). A diary save is separate (`saving`), and "undo" during a save still answers
+"Saving this meal. One moment."
+Tests: `conversation.test.ts` "urgent words skip the queue…" (success and failure, queued follow-up kept, same words with
+nothing in flight are an ordinary message); `e2e/ask-history.e2e.mjs` "121-B: a spoken "scratch that" cancels…" (the apple
+and "Undo adding apple" survive, the recipe answer never lands) and "121-B: a cancelled request that then fails…". The
+typed path was already covered by ""scratch that" cancels a request still being answered".
+
+**121-C.** Typing in the composer retires the restore (`setCleared(null)` on any non-empty input). `restore()` also
+re-checks at call time, through refs, for turns, composer text and unsent dictation, so a snackbar Undo created before
+typing can't replace new words. It then says "You've started something new, so the cleared conversation can't be
+restored." The menu item is hidden while there is any input. An immediate restore still works (the existing test
+"Start over: keeps the meal…").
+Test: `e2e/ask-history.e2e.mjs` "121-C: typing after Start over retires the restore…" ("two eggs" survives the old
+snackbar's Undo; the old meal stays cleared; no Restore in the menu).
+
+**121-D.** Start over counts unsent words from both the composer and voice mode (`unsentWords()`: composer text, plus
+voice-mode words via `conversation.unsent()`, queued words first). The warning now says "your unsent words". With no turns, dictation alone triggers the sheet
+instead of the early return. Confirm clears them. Restore returns them once: into the voice bar via `edit` (stays
+paused) when voice mode is open, otherwise into the text box. A request still running comes back first (oldest first).
+Test: `e2e/ask-history.e2e.mjs` "121-D: unsent dictation counts for Start over…" (no meal: sheet, Cancel keeps the
+words, confirm clears, Undo returns them once, microphone not started, nothing sent; with a meal: "1 unlogged food and
+your unsent words").
+
+**Not verified:** Android, TalkBack and real-recognizer timing. The browser tests use a fake recognizer. These stay on the
+phone checklist (`docs/LOGGING.md` item 12, `docs/VOICE.md` "Checks on a phone"). Nothing was deferred.

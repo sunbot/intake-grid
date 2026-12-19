@@ -152,7 +152,7 @@ export function latestCard(s: Session): Card | null {
   return ids.length ? s.cards[Math.max(...ids)] : null;
 }
 
-/** What Start over would throw away, for its confirmation: unlogged foods (ticked or not), a request still running, typed words. */
+/** What Start over would throw away, for its confirmation: unlogged foods (ticked or not), a request still running, typed or dictated words. */
 export function unsaved(s: Session, text: string): { foods: number; pending: boolean; typed: boolean } {
   const foods = Object.values(s.cards).filter((c) => !c.saved).reduce((n, c) => n + c.draft.items.length, 0);
   const pending = s.turns.some((t) => !t.response && !t.error && !t.reply && !t.canceled);
@@ -164,7 +164,7 @@ export function startOverMessage(u: { foods: number; pending: boolean; typed: bo
   const parts: string[] = [];
   if (u.foods) parts.push(`${u.foods} unlogged ${u.foods === 1 ? 'food' : 'foods'}`);
   if (u.pending) parts.push('the request still being answered');
-  if (u.typed) parts.push('what you’ve typed');
+  if (u.typed) parts.push('your unsent words');
   const what = parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
   return `This will clear the conversation${what ? ` and discard ${what}` : ''}. Logged meals won’t change.`;
 }

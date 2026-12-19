@@ -9,7 +9,9 @@
  *   - the pause timer runs out (configurable; 0 = never by itself),
  *   - you say "send" at the end, or
  *   - you tap Send.
- * One message is in flight at a time; words said meanwhile wait and go next. The same words twice within
+ * One message is in flight at a time; words said meanwhile wait and go next, except words the screen marks as urgent
+ * (`isUrgent`, e.g. Ask's "scratch that"), which go straight to it so they can cancel the one in flight. Each send has an
+ * id, so a late answer to a message that was cancelled or discarded can't complete a newer one. The same words twice within
  * `DUPLICATE_WINDOW_MS` are sent once. Words survive recognizer restarts, pauses, failed sends and going offline.
  */
 
@@ -124,6 +126,11 @@ export type ConversationState = {
   lastActivityAt: number;
   /** The message being sent; null when nothing is in flight. */
   inFlight: string | null;
+  /** The id of the send in flight; answers carrying another id are stale and ignored. */
+  inFlightId: number | null;
+  sendSeq: number;
+  /** Words that shouldn't wait behind the message in flight (the screen decides; null: none). */
+  isUrgent: ((text: string) => boolean) | null;
   queued: string | null;
   lastSent: { key: string; at: number } | null;
   /** True once a message has been answered in this conversation ("Your turn"). */
@@ -139,7 +146,9 @@ export type ConversationState = {
 export type Effect =
   | { type: 'startEngine' }
   | { type: 'stopEngine' }
-  | { type: 'send'; text: string };
+  | { type: 'send'; text: string; id: number }
+  /** Urgent words, handed over at once while another message is in flight. Its answer isn't awaited. */
+  | { type: 'interrupt'; text: string };
 
 export type Action =
   | { type: 'open'; now: number; /** words already typed carry over */ text?: string }
@@ -152,16 +161,25 @@ export type Action =
   | { type: 'pause'; reason: PauseReason; now: number }
   | { type: 'resume'; now: number }
   | { type: 'edit'; text: string; now: number }
-  | { type: 'sent'; ok: boolean; now: number }
+  /** `id`: the send this answers (from its effect). Omitted only by callers that never overlap sends. */
+  | { type: 'sent'; ok: boolean; now: number; id?: number }
+  /** The screen threw its conversation away (Ask's Start over): drop unsent and queued words, ignore the answer in
+   *  flight, microphone off. It is never turned back on by this. */
+  | { type: 'discard'; now: number }
   | { type: 'setPause'; ms: number }
   | { type: 'close' };
 
-export function initialState(pauseMs = DEFAULT_PAUSE_MS): ConversationState {
+export function initialState(pauseMs = DEFAULT_PAUSE_MS, isUrgent: ConversationState['isUrgent'] = null): ConversationState {
   return {
     phase: 'off', transcript: emptyTranscript, engineRunning: false, restartingSince: null, afterRestart: false, restartsInRow: 0,
-    lastSpeechAt: null, lastActivityAt: 0, inFlight: null, queued: null, lastSent: null, answered: false, holdAutoSend: false,
-    pauseReason: null, problem: null, notice: null, pauseMs,
+    lastSpeechAt: null, lastActivityAt: 0, inFlight: null, inFlightId: null, sendSeq: 0, isUrgent, queued: null, lastSent: null, answered: false,
+    holdAutoSend: false, pauseReason: null, problem: null, notice: null, pauseMs,
   };
+}
+
+/** Words not yet sent, oldest first: what's queued behind the message in flight, then what's being said. */
+export function unsentText(s: ConversationState): string {
+  return [s.queued, transcriptText(s.transcript)].filter(Boolean).join(' ').trim();
 }
 
 type Step = { state: ConversationState; effects: Effect[] };
@@ -184,8 +202,15 @@ function submit(s: ConversationState, raw: string, now: number): Step {
   if (!isMeaningful(text)) return done({ ...cleared, notice: text || raw.trim() ? 'Didn’t catch that. Try again.' : s.notice });
   const key = normalize(text);
   if (s.lastSent && s.lastSent.key === key && now - s.lastSent.at < DUPLICATE_WINDOW_MS) return done({ ...cleared, notice: null });
+  if (s.inFlight !== null && s.isUrgent?.(text)) {
+    // "Scratch that" while an answer is pending: hand it over now, and stop waiting for the message it cancels. Words
+    // queued in between come back to edit rather than going out on their own.
+    return done({ ...cleared, inFlight: null, inFlightId: null, queued: null, transcript: s.queued ? fromText(s.queued) : emptyTranscript,
+      holdAutoSend: !!s.queued, notice: s.queued ? 'Canceled. Your next words are kept: tap Send to send them.' : null }, { type: 'interrupt', text });
+  }
   if (s.inFlight !== null) return done({ ...cleared, queued: s.queued ? `${s.queued} ${text}` : text, notice: null });
-  return done({ ...cleared, inFlight: text, lastSent: { key, at: now }, notice: null }, { type: 'send', text });
+  const id = s.sendSeq + 1;
+  return done({ ...cleared, inFlight: text, inFlightId: id, sendSeq: id, lastSent: { key, at: now }, notice: null }, { type: 'send', text, id });
 }
 
 /** Restart after the recognizer ended without being asked, unless it keeps happening with nothing heard. */
@@ -200,7 +225,7 @@ export function reduce(s: ConversationState, a: Action): Step {
   switch (a.type) {
     case 'open':
       if (s.phase !== 'off') return done(s);
-      return startEngine({ ...initialState(s.pauseMs), transcript: a.text !== undefined ? fromText(a.text) : s.transcript }, a.now);
+      return startEngine({ ...initialState(s.pauseMs, s.isUrgent), sendSeq: s.sendSeq, transcript: a.text !== undefined ? fromText(a.text) : s.transcript }, a.now);
 
     case 'engineStart':
       if (s.phase === 'off') return done(s);
@@ -302,14 +327,14 @@ export function reduce(s: ConversationState, a: Action): Step {
     }
 
     case 'sent': {
-      if (s.inFlight === null) return done(s);
+      if (s.inFlight === null || (a.id !== undefined && a.id !== s.inFlightId)) return done(s);   // stale: cancelled or discarded
       if (!a.ok) {
         // Put the words back (with anything queued and anything said since) and wait for a tap or new words.
         const back = [s.inFlight, s.queued, transcriptText(s.transcript)].filter(Boolean).join(' ');
-        return done({ ...s, inFlight: null, queued: null, lastSent: null, transcript: fromText(back), holdAutoSend: true, lastActivityAt: a.now,
+        return done({ ...s, inFlight: null, inFlightId: null, queued: null, lastSent: null, transcript: fromText(back), holdAutoSend: true, lastActivityAt: a.now,
           notice: 'Couldn’t send. Your words are back: tap Send to try again.' });
       }
-      const next = { ...s, inFlight: null, answered: true, lastActivityAt: a.now };
+      const next = { ...s, inFlight: null, inFlightId: null, answered: true, lastActivityAt: a.now };
       if (s.queued) return submit({ ...next, queued: null }, s.queued, a.now);
       return done(next);
     }
@@ -317,8 +342,16 @@ export function reduce(s: ConversationState, a: Action): Step {
     case 'setPause':
       return done({ ...s, pauseMs: Math.max(0, a.ms) });
 
+    case 'discard': {
+      if (s.phase === 'off') return done(s);
+      const wasOn = listeningLike(s.phase);
+      return done({ ...s, phase: wasOn ? 'paused' : s.phase, pauseReason: wasOn ? 'user' : s.pauseReason, engineRunning: false, restartingSince: null,
+        transcript: emptyTranscript, queued: null, inFlight: null, inFlightId: null, holdAutoSend: false, lastSpeechAt: null, lastActivityAt: a.now, notice: null },
+        ...stopEngine(s));
+    }
+
     case 'close':
-      return done({ ...initialState(s.pauseMs) }, ...stopEngine(s));
+      return done({ ...initialState(s.pauseMs, s.isUrgent), sendSeq: s.sendSeq }, ...stopEngine(s));
   }
 }
 

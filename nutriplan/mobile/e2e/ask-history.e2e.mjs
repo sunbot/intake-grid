@@ -98,7 +98,7 @@ test('Start over: keeps the meal when you say so, clears with Undo otherwise, an
 
   const startOver = async () => { await p.getByRole('button', { name: 'Conversation options' }).click(); await p.getByText('Start over', { exact: true }).click(); };
   await startOver();
-  await p.getByText('This will clear the conversation and discard 1 unlogged food and what you’ve typed. Logged meals won’t change.').waitFor();
+  await p.getByText('This will clear the conversation and discard 1 unlogged food and your unsent words. Logged meals won’t change.').waitFor();
   await p.getByRole('button', { name: 'Keep meal' }).click();
   await p.getByText("Added an egg. That's 72 calories so far.").waitFor();
   assert.equal(await box.inputValue(), 'half a banana');
@@ -180,6 +180,180 @@ test('logging folds the meal into a receipt; a later correction points to Today 
 
   await receipt.click();
   await p.waitForURL((u) => u.pathname === '/' && u.searchParams.get('date') === day);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Review 121 (docs/reviews/121-ask-history.md): voice mode and Ask together, with a fake recognizer the test drives.
+
+async function fakeSpeech(page) {
+  await page.addInitScript(() => {
+    const speech = { starts: 0, stops: 0, rec: null };
+    class FakeRecognition extends EventTarget {
+      start() { speech.rec = this; speech.starts++; this.running = true; setTimeout(() => this.dispatchEvent(new Event('start')), 0); }
+      stop() { if (!this.running) return; this.running = false; speech.stops++; setTimeout(() => this.dispatchEvent(new Event('end')), 0); }
+      abort() { this.stop(); }
+    }
+    speech.say = (text, isFinal = true) => {
+      const ev = new Event('result');
+      ev.results = [Object.assign([{ transcript: text, confidence: 0.9 }], { isFinal })];
+      ev.resultIndex = 0;
+      speech.rec.dispatchEvent(ev);
+    };
+    window.__speech = speech;
+    window.webkitSpeechRecognition = FakeRecognition;
+  });
+}
+const speak = (p, text) => p.evaluate((t) => window.__speech.say(t, true), text);
+const mic = (p) => p.evaluate(() => ({ starts: window.__speech.starts, stops: window.__speech.stops }));
+const asked = (calls) => calls.filter((c) => c.method === 'POST' && c.path === '/api/assistant').map((c) => JSON.parse(c.body).text);
+/** A reply the test releases (or fails with a server error) when it chooses. */
+function later() {
+  let release;
+  const promise = new Promise((ok) => { release = ok; });
+  return { promise, release: (v) => release(v), fail: () => release([500, { title: 'Something went wrong.' }]) };
+}
+
+async function openVoice(handlers, pause = '2 s') {
+  const ctx = await phone(b);
+  const p = await ctx.newPage();
+  const errors = [];
+  p.on('pageerror', (e) => errors.push(e.message));
+  await fakeSpeech(p);
+  const calls = await mockApi(p, { 'POST /api/diary/foods': (c) => [200, JSON.parse(c.body).items.map((_, i) => ({ id: `e${i}` }))], ...handlers });
+  await p.goto(`${server.url}/assistant`);
+  await p.getByRole('button', { name: 'Conversation: keep listening while I talk' }).click();
+  await p.getByText('Listening, take your time').waitFor({ timeout: 15000 });
+  await p.getByRole('button', { name: 'Voice options' }).click();
+  await p.getByRole('button', { name: pause, exact: true }).click();
+  await p.getByRole('button', { name: 'Done', exact: true }).click();
+  await p.getByText('Send after a pause of').waitFor({ state: 'hidden' });
+  const startOver = async () => { await p.getByRole('button', { name: 'Conversation options' }).click(); await p.getByText('Start over', { exact: true }).click(); };
+  return { ctx, p, calls, errors, startOver };
+}
+
+test('121-A: Start over drops words queued behind a slow answer; the old answer sends nothing and the microphone stays off', async () => {
+  const fish = later();
+  const replies = [fish.promise];
+  const { ctx, p, calls, errors, startOver } = await openVoice({ 'POST /api/assistant': () => replies.shift() ?? eggs });
+  await speak(p, 'add fish');
+  await p.waitForTimeout(2600);
+  assert.deepEqual(asked(calls), ['add fish']);
+  await speak(p, 'and an apple');
+  await p.waitForTimeout(2600);                        // queued behind the slow answer
+
+  await startOver();
+  await p.getByText(/the request still being answered/).waitFor();
+  await p.getByRole('button', { name: 'Start over' }).last().click();
+  await p.getByText('What did you eat?').waitFor();
+  const after = await mic(p);
+  assert.ok(after.stops >= 1, 'clearing stopped the microphone');
+  await p.getByRole('button', { name: 'Resume listening' }).waitFor();
+
+  fish.release(answer('LogFood', [group('fish', egg, 50, 'large')]));
+  await p.waitForTimeout(1500);
+  assert.deepEqual(asked(calls), ['add fish'], 'the queued apple never goes into the new conversation');
+  assert.equal(await p.getByRole('button', { name: /^Log \d+ foods?$/ }).count(), 0, 'the old answer adds nothing');
+  assert.equal((await mic(p)).starts, after.starts, 'and nothing turns the microphone back on');
+
+  // Undo brings the unsent words back once, to edit, still paused and unsent.
+  await p.getByRole('button', { name: 'Undo' }).click();
+  await p.getByRole('button', { name: 'Your words: add fish and an apple' }).waitFor();
+  await p.waitForTimeout(2600);
+  assert.deepEqual(asked(calls), ['add fish'], 'restored words aren’t resent');
+  assert.equal((await mic(p)).starts, after.starts);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('121-B: a spoken "scratch that" cancels the pending request at once; the apple and its undo stay', async () => {
+  const recipe = later();
+  const replies = [answer('LogFood', [group('an apple', apple, 182, 'medium')]), recipe.promise];
+  const { ctx, p, calls, errors } = await openVoice({ 'POST /api/assistant': () => replies.shift() });
+  await speak(p, 'an apple');
+  await p.getByRole('button', { name: 'Log 1 food' }).waitFor({ timeout: 15000 });
+  await speak(p, 'any lentil recipes');
+  await p.waitForTimeout(2600);
+  assert.deepEqual(asked(calls), ['an apple', 'any lentil recipes']);
+  await speak(p, 'scratch that');
+  await p.getByText('Canceled that request.').waitFor({ timeout: 4000 });   // while the recipe answer is still pending
+  recipe.release(question);
+  await p.waitForTimeout(1500);
+  assert.equal(await p.getByText('No saved recipes match. Try another word.').count(), 0, 'the late answer is ignored');
+  await p.getByRole('button', { name: 'Log 1 food' }).waitFor();
+  await p.getByRole('button', { name: 'Undo adding apple' }).waitFor();
+  assert.deepEqual(asked(calls), ['an apple', 'any lentil recipes'], '"scratch that" is handled on the phone');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('121-B: a cancelled request that then fails shows no error and doesn’t put its words back', async () => {
+  const recipe = later();
+  const replies = [recipe.promise];
+  const { ctx, p, errors } = await openVoice({ 'POST /api/assistant': () => replies.shift() });
+  await speak(p, 'any lentil recipes');
+  await p.waitForTimeout(2600);
+  await speak(p, 'scratch that');
+  await p.getByText('Canceled that request.').waitFor({ timeout: 4000 });
+  recipe.fail();
+  await p.waitForTimeout(1500);
+  assert.equal(await p.getByText(/Couldn’t send|Try again/).count(), 0);
+  assert.equal(await p.getByRole('button', { name: /^Your words: / }).count(), 0, 'the cancelled words don’t come back');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('121-D: unsent dictation counts for Start over, with and without a meal, and comes back once on Undo', async () => {
+  const { ctx, p, calls, errors, startOver } = await openVoice({ 'POST /api/assistant': () => eggs }, 'Only when I say');
+  await speak(p, 'half a banana');
+  await p.getByRole('button', { name: 'Pause listening' }).click();
+  await p.getByRole('button', { name: 'Resume listening' }).waitFor();
+  const before = await mic(p);
+
+  // No meal yet: the dictation alone asks first.
+  await startOver();
+  await p.getByText('This will clear the conversation and discard your unsent words. Logged meals won’t change.').waitFor();
+  await p.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await p.getByRole('button', { name: 'Your words: half a banana' }).waitFor();
+  await startOver();
+  await p.getByRole('button', { name: 'Start over' }).last().click();
+  await p.getByText('Conversation cleared.').waitFor();
+  assert.equal(await p.getByRole('button', { name: /^Your words: / }).count(), 0, 'cleared');
+  await p.getByRole('button', { name: 'Undo' }).click();
+  await p.getByRole('button', { name: 'Your words: half a banana' }).waitFor();
+  assert.equal(await p.getByText('half a banana half a banana').count(), 0, 'once, not twice');
+  assert.equal((await mic(p)).starts, before.starts, 'restore doesn’t turn the microphone on');
+  assert.deepEqual(asked(calls), [], 'nor send the words');
+
+  // With a meal: the warning names both.
+  await p.getByRole('button', { name: 'Send' }).click();
+  await p.getByRole('button', { name: 'Log 1 food' }).waitFor({ timeout: 15000 });
+  await p.getByRole('button', { name: 'Resume listening' }).click();
+  await speak(p, 'and a coffee');
+  await p.getByRole('button', { name: 'Pause listening' }).click();
+  await startOver();
+  await p.getByText('This will clear the conversation and discard 1 unlogged food and your unsent words. Logged meals won’t change.').waitFor();
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('121-C: typing after Start over retires the restore, so neither Undo nor the menu replaces the new words', async () => {
+  const { ctx, p, errors, box, say } = await open({ 'POST /api/assistant': () => eggs });
+  await say('an egg');
+  await p.getByRole('button', { name: 'Log 1 food' }).waitFor({ timeout: 15000 });
+  await p.getByRole('button', { name: 'Conversation options' }).click();
+  await p.getByText('Start over', { exact: true }).click();
+  await p.getByRole('button', { name: 'Start over' }).last().click();
+  await p.getByText('Conversation and draft cleared.').waitFor();
+  await box.fill('two eggs');
+  await p.getByRole('button', { name: 'Undo' }).click();   // the snackbar made before typing
+  await p.getByText('You’ve started something new, so the cleared conversation can’t be restored.').waitFor();
+  assert.equal(await box.inputValue(), 'two eggs');
+  assert.equal(await p.getByRole('button', { name: /^Log \d+ foods?$/ }).count(), 0, 'the old meal stays cleared');
+  await p.getByRole('button', { name: 'Conversation options' }).click();
+  await p.getByText('Start over', { exact: true }).waitFor();
+  assert.equal(await p.getByText('Restore cleared conversation').count(), 0, 'no restore in the menu either');
   assert.deepEqual(errors, []);
   await ctx.close();
 });

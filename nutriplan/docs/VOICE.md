@@ -19,6 +19,12 @@ free, no paid audio API, on-device where the phone has the language installed. A
 - **One message at a time.** Words said while an answer is pending are finished by the same timer and queued; they
   go the moment the answer arrives. The same words within 10 s are sent once (double taps, a recognizer repeating
   itself). Filler-only messages ("um") aren't sent.
+  - Exception: words the screen marks as urgent go at once (`isUrgent`; in Ask, "scratch that", "undo", "cancel that"), so
+    "scratch that" cancels the request it's waiting behind instead of undoing something older. The cancelled answer is
+    then ignored; words queued in between come back to edit (not sent by themselves). Each send has an id, so a late
+    answer to a cancelled or discarded message can't complete a newer one (review 121-B).
+  - **Start over discards** the queue and unsent words, ignores the answer in flight and turns the microphone off
+    (`discard`); it never turns it back on. Undo or Restore brings the words back once, to edit, still paused (121-A, 121-D).
 - **Words are never dropped.** If the recognizer stops by itself, its current guess is kept and listening restarts;
   a repeat of the last words across the restart is removed; nothing is sent during a restart. A failed send puts the
   words back and waits for a tap (no retry loop). Pausing, going offline, a permission problem and Stop all keep the
