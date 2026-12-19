@@ -10,7 +10,7 @@ import { AppCard, AppText, Badge, BottomSheet, IconButton, PrimaryButton, Search
 import { CalendarClock, ChefHat, Check, ChevronDown, ChevronRight, CircleAlert, CircleMinus, Plus, Square, SquareCheck, Trash2, Undo2 } from '@/components/ds/icons';
 import { MacroSummary } from './MacroSummary';
 import { MealDayPicker, mealLabel } from './MealDayPicker';
-import { draftCommand, findRows } from './followUp';
+import { LAST, draftCommand, findRows } from './followUp';
 import { friendlyFoodName } from '@/lib/foodName';
 import { addDays, dayInSentence, dayLabel, mealForNow, today, type Meal } from '@/lib/format';
 import type { Card, Saved, Snapshot } from './session';
@@ -102,6 +102,14 @@ export function applyCommand(card: Card, text: string): { after?: Snapshot; labe
   }
   const keys = rowsNamed(d.items, cmd.target);
   if (!keys.length) return null;   // not on this card: Ask handles it (it may be about your diary)
+  if (keys.length > 1 && cmd.target !== LAST) {
+    // A name that fits more than one food: ask, rather than guess which one ("the chicken": thighs or breast?).
+    // Named as you said them ("chicken thighs or chicken breast"); USDA names only if those are the same.
+    const rows = d.items.filter((i) => keys.includes(i.key));
+    const said = rows.map((i) => (isRecipe(i) ? lower(rowName(i)) : i.group.foodQuery.trim().toLowerCase()));
+    const names = new Set(said).size === said.length && said.every(Boolean) ? said : rows.map((i) => lower(rowName(i)));
+    return { reply: `Which ${cmd.target} do you mean: ${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}? Say its full name, or tap it on the card.` };
+  }
   if (cmd.kind === 'remove') {
     const removed = d.items.filter((i) => keys.includes(i.key));
     const rest = d.items.filter((i) => !keys.includes(i.key));

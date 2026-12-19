@@ -190,7 +190,7 @@ you pick one. Code: `AssistantService.EntryEditsAsync` / `MatchEntries`, `DiaryS
 ## When Ask can't find a food
 
 Nothing is logged until you tap the button. A food with no database match shows "No food found. Tap to search." and the
-button reads "Choose a food to log" (disabled), or "Choose an amount to log" / "Fix N foods to log" for other blockers.
+button reads "Choose food" (disabled), or "Set amount" / "Fix N foods" for other blockers (short, so they fit on a phone).
 Search words are respelled the way USDA spells them first (`FoodService.AsUsdaSpells`: donut → doughnut, yoghurt → yogurt,
 omelette → omelet, courgette → zucchini, aubergine → eggplant, chilli → chili). The model's own sentence is checked
 (`AssistantService.TruthfulReply`): a reply that says something "was logged/added/saved" or promises "I'll update it" is
@@ -258,8 +258,15 @@ next foods start a new one.
 no AI, no server call): "actually, make that one ounce" / "make it two" / "change the fish to 2 oz" (amount, only in a
 measure the food really has: `sayAmount` in `draft.ts` returns nothing rather than guess, and the reply says to tap the
 row), "remove the apple" / "no toast" (remove), "that was for lunch" (meal), "make that yesterday" (day; plans can't move
-into the past). "That"/"it" means the food added last. A correction naming nothing on the card goes to Ask as usual (it may
-be about a logged entry). Nothing is logged until you tap Log.
+into the past). Food names can be several words ("change the chicken thighs to 4 oz", "the chicken thighs were 4 oz"),
+and a food named after "of" is the one meant ("make that 3 oz of chicken thighs"). "That"/"it" alone means the food
+added last; a named food always wins over it. A name that fits more than one row asks which ("Which chicken do you mean:
+chicken thighs or chicken breast?") and changes nothing, unless one row is called exactly that. A correction naming
+nothing on the card goes to Ask as usual (it may be about a logged entry). Nothing is logged until you tap Log.
+
+**Moving and scrolling**: the card is a sibling of the conversation's turns, keyed by card, so moving it under a newer
+reply reorders it without remounting (open sheets and state survive). The screen follows the newest message with one
+animated scroll after the new content is laid out (`onContentSizeChange`), not on timers.
 
 **The card**: a compact "Today · Snacks ▾" at the top opens the Meal and day sheet (Breakfast/Lunch/Dinner/Snacks;
 Yesterday/Today or Today/Tomorrow for plans; Pick a date with day steps; Done). Why the meal was picked ("Suggested from

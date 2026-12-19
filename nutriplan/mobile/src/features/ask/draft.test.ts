@@ -256,10 +256,10 @@ test('an excluded recipe is not logged', () => {
 test('the main button says what to do when something blocks it, and only promises to log what can be logged', () => {
   const unmatched = (q: string): FoodMatchGroup => ({ text: q, amount: null, unit: null, foodQuery: q, matches: [] });
   const none = draftFrom([unmatched('donut')]);
-  assert.equal(commitLabel(none, false), 'Choose a food to log');
-  assert.equal(commitLabel(none, true), 'Choose a food to plan');
+  assert.equal(commitLabel(none, false), 'Choose food');
+  assert.equal(commitLabel(none, true), 'Choose food');
   const two = draftFrom([unmatched('donut'), unmatched('mystery')]);
-  assert.equal(commitLabel(two, false), 'Fix 2 foods to log');
+  assert.equal(commitLabel(two, false), 'Fix 2 foods');
   const ok = draftFrom([eggs]);
   assert.equal(commitLabel(ok, false), 'Log 1 food');
   assert.equal(commitLabel(ok, true), 'Plan 1 food');

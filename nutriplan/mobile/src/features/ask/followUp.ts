@@ -98,14 +98,36 @@ export function draftCommand(text: string): DraftCommand | null {
     ?? /^(?:i )?(?:didn't|did not|don't|do not) (?:have|eat|want) (?:the |that |an? )?(.+)$/.exec(s);
   if (remove) return { kind: 'remove', target: target(remove[1]) };
 
-  // Amount: "make that one ounce", "change the fish to 2 oz", "make it two", "it was 1 cup", "the apple was half".
-  const amount = /^(?:make|change|set) (that|it|this|the .+?|.+?)(?: to| into)? (.+)$/.exec(s)
-    ?? /^(that|it|this|the .+?) (?:was|is|should be) (?:actually )?(.+)$/.exec(s);
-  if (amount) {
-    const q = amountAndUnit(amount[2].replace(/^(?:about|around|roughly) /, ''));
-    if (q) return { kind: 'amount', target: target(amount[1]), ...q };
+  // Amount: "make that one ounce", "change the chicken thighs to 4 oz", "make that 3 oz of chicken thighs", "make it two",
+  // "it was 1 cup", "the apple was half". A food name can be several words, so every place the name could end is tried
+  // (shortest first) until the rest reads as an amount.
+  const verb = /^(?:make|change|set|update) (.+)$/.exec(s);
+  if (verb) {
+    const w = verb[1].split(' ');
+    for (let i = 1; i < w.length; i++) {
+      const name = w.slice(0, i).join(' ');
+      if (!words(name).length && !/^(that|it|this|them|those)$/.test(name)) continue;   // "the" alone names nothing
+      const rest = w.slice(i).join(' ').replace(/^(?:to|into) /, '');
+      const cmd = amountCommand(name, rest);
+      if (cmd) return cmd;
+    }
   }
+  const was = /^(that|it|this|the .+?) (?:was|is|were|are|should be) (?:actually )?(.+)$/.exec(s);
+  if (was) return amountCommand(was[1], was[2]);
   return null;
+}
+
+/**
+ * `name` and `rest` as an amount correction, or null. "3 oz of chicken thighs" after "that" names the food it is about,
+ * so the chicken changes even when something else was added last.
+ */
+function amountCommand(name: string, rest: string): DraftCommand | null {
+  const q = amountAndUnit(rest.replace(/^(?:about|around|roughly) /, ''));
+  if (!q) return null;
+  const of = q.unit ? /^(.+?) of (.+)$/.exec(q.unit) : null;
+  const named = target(name);
+  if (of) return { kind: 'amount', target: named === LAST ? target(of[2]) : named, amount: q.amount, unit: of[1] };
+  return { kind: 'amount', target: named, ...q };
 }
 
 const singular = (w: string) => w.replace(/(ies)$/, 'y').replace(/(oes|ses|xes)$/, (m) => m.slice(0, -2)).replace(/s$/, '');
@@ -114,12 +136,17 @@ const words = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(
 /**
  * Which rows of the card a target names. `names` are what each row is called on screen and what was said for it
  * ("Fish (unspecified)" / "half an ounce of fish"). Every word of the target must be in one of them; LAST is the newest row.
+ * When several rows match, a row called exactly that wins; otherwise all of them are returned, and the caller asks.
  */
 export function findRows(targetText: string, rows: { key: string; names: string[] }[], lastKey: string | null): string[] {
   if (targetText === LAST) return lastKey ? [lastKey] : rows.length ? [rows[rows.length - 1].key] : [];
   const want = words(targetText);
   if (!want.length) return [];
-  return rows.filter((r) => r.names.some((n) => { const have = new Set(words(n)); return want.every((w) => have.has(w)); })).map((r) => r.key);
+  const hits = rows.filter((r) => r.names.some((n) => { const have = new Set(words(n)); return want.every((w) => have.has(w)); }));
+  if (hits.length < 2) return hits.map((r) => r.key);
+  // "the chicken" with "chicken" and "chicken thighs" on the card: the row called exactly that.
+  const exact = hits.filter((r) => r.names.some((n) => { const have = words(n); return have.length === want.length && want.every((w) => have.includes(w)); }));
+  return (exact.length === 1 ? exact : hits).map((r) => r.key);
 }
 
 export type HistoryCommand = 'undo' | 'redo' | 'reset' | 'unclear';

@@ -79,7 +79,17 @@ export default function AskScreen() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
 
-  const scrollToEnd = (ms: number) => setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), ms);
+  // Follow the conversation to its newest message with one smooth scroll once the new content is laid out, rather than
+  // on timers that race the layout (two timed scrolls plus a card moving made the screen jump). A request stays open
+  // briefly, so a reply and the card moving under it are followed together.
+  const followUntil = useRef(0);
+  const followFrame = useRef<number | null>(null);
+  const scrollToEnd = () => { followUntil.current = Date.now() + 800; };
+  const followEnd = () => {
+    if (Date.now() > followUntil.current) return;
+    if (followFrame.current !== null) cancelAnimationFrame(followFrame.current);
+    followFrame.current = requestAnimationFrame(() => { followFrame.current = null; scroll.current?.scrollToEnd({ animated: true }); });
+  };
   const totalOf = (id: number) => soFar(sessionRef.current.cards[id]?.draft.items ?? []);
 
   const ask = async (id: number, message: string, generateIdeas?: boolean): Promise<boolean> => {
@@ -108,14 +118,14 @@ export default function AskScreen() {
       } else {
         setTurn(id, (x) => ({ ...x, response }));
       }
-      scrollToEnd(100);
+      scrollToEnd();
       return true;
     } catch (e) {
       // Cancelled or cleared: the failure is as stale as a late answer would be. Report it handled, so voice mode doesn't
       // put the cancelled words back.
       if (epoch.current !== mine || sessionRef.current.turns.find((x) => x.id === id)?.canceled) return true;
       setTurn(id, (x) => ({ ...x, error: e instanceof Error ? e.message : String(e) }));
-      scrollToEnd(100);
+      scrollToEnd();
       return false;
     } finally {
       if (asking.current === id) { asking.current = null; setPending(false); }
@@ -158,12 +168,12 @@ export default function AskScreen() {
       setPending(false);
       update((s) => ({ ...s, turns: [...s.turns.map((x) => (x.id === pendingId ? { ...x, canceled: true } : x)), { id, text: m, reply: 'Canceled that request.' }] }));
       setText('');
-      scrollToEnd(50);
+      scrollToEnd();
       return Promise.resolve(true);
     }
     setCleared(null);   // new work ends the chance to restore a cleared conversation
     if (!generateIdeas) setText('');
-    scrollToEnd(50);
+    scrollToEnd();
     if (history === 'undo' || history === 'redo') {
       const r = history === 'undo' ? doUndo(id) : doRedo(id);
       localTurn(id, m, r.reply, r.card !== undefined ? { card: r.card } : undefined);
@@ -266,8 +276,11 @@ export default function AskScreen() {
   const u = unsaved(session, [text, voiceWords].join(' '));
   const openId = openCard(session)?.id ?? null;
 
+  // Cards are siblings of the turns, keyed by card, so moving one under a newer reply reorders it instead of remounting it
+  // (which reset its sheets and made it flicker). The negative margin keeps it as close to its reply as before.
   const renderCard = (card: Card) => (
-    <ReviewCard key={`card-${card.id}`} card={card} undoLabel={undoNext?.card === card.id ? undoNext.label : null}
+    <View key={`card-${card.id}`} style={{ marginTop: t.space.sm - t.space.lg }}>
+    <ReviewCard card={card} undoLabel={undoNext?.card === card.id ? undoNext.label : null}
       ref={(h) => { if (h) reviews.current.set(card.id, h); else reviews.current.delete(card.id); }}
       onChange={(after, label) => update((s) => change(s, card.id, after, label))}
       onLive={(f) => update((s) => (s.cards[card.id] ? live(s, card.id, f(s.cards[card.id].draft)) : s))}
@@ -275,11 +288,12 @@ export default function AskScreen() {
       onUndo={undoByTap}
       onSaved={(saved) => update((s) => markSaved(s, card.id, saved))}
       onBusy={(b) => { saving.current = b ? card.id : null; }} />
+    </View>
   );
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: t.colors.background }} behavior="padding" keyboardVerticalOffset={Platform.OS === 'web' ? 0 : headerHeight}>
-      <ScrollView ref={scroll} style={{ flex: 1 }} keyboardShouldPersistTaps="handled"
+      <ScrollView ref={scroll} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" onContentSizeChange={followEnd}
         contentContainerStyle={{ padding: t.screenPadding, gap: t.space.lg, flexGrow: 1, justifyContent: turns.length ? 'flex-start' : 'flex-end' }}>
         {turns.length === 0 ? (
           <View style={{ gap: t.space.md }}>
@@ -293,12 +307,12 @@ export default function AskScreen() {
           </View>
         ) : null}
 
-        {turns.map((turn) => {
+        {turns.flatMap((turn) => {
           const anchored = Object.values(session.cards).filter((c) => c.anchor === turn.id);
           // A logged meal folds the turns that built it into its receipt; unrelated answers stay.
-          if (turn.folded) return anchored.length ? <View key={turn.id}>{anchored.map(renderCard)}</View> : null;
-          return (
-            <View key={turn.id} style={{ gap: t.space.sm }}>
+          if (turn.folded) return anchored.map(renderCard);
+          return [
+            <View key={`turn-${turn.id}`} style={{ gap: t.space.sm }}>
               <View style={{ alignSelf: 'flex-end', maxWidth: '85%', backgroundColor: t.colors.primaryLight, borderRadius: t.radii.card, borderBottomRightRadius: 6, paddingHorizontal: t.space.lg, paddingVertical: t.space.sm }}>
                 <AppText variant="body">{turn.text}</AppText>
               </View>
@@ -321,12 +335,14 @@ export default function AskScreen() {
                 </AppCard>
               ) : null}
               {turn.response ? <Response r={turn.response} reply={turn.reply ?? null} /> : null}
-              {anchored.map(renderCard)}
-              {turn.response?.canGenerateIdeas && turn === turns[turns.length - 1] ? (
+            </View>,
+            ...anchored.map(renderCard),
+            ...(turn.response?.canGenerateIdeas && turn === turns[turns.length - 1] ? [
+              <View key={`ideas-${turn.id}`} style={{ marginTop: t.space.sm - t.space.lg }}>
                 <SecondaryButton label="Generate 2 new ideas" disabled={pending} onPress={() => send(turn.text, true)} />
-              ) : null}
-            </View>
-          );
+              </View>,
+            ] : []),
+          ];
         })}
       </ScrollView>
 

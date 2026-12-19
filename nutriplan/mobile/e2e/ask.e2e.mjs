@@ -50,7 +50,7 @@ test('exclude an unmatched row, add a searched food with a measure, and log only
   await p.goto(`${server.url}/assistant`);
   await p.getByRole('textbox', { name: 'Describe what you ate or ask a question' }).fill('egg and toast');
   await p.getByRole('button', { name: 'Send' }).click();
-  await p.getByRole('button', { name: 'Choose a food to log' }).waitFor({ timeout: 15000 });
+  await p.getByRole('button', { name: 'Choose food' }).waitFor({ timeout: 15000 });
 
   await p.getByRole('checkbox', { name: 'Include mystery item' }).click();
   await p.getByRole('button', { name: 'Log 2 foods' }).waitFor();
@@ -63,7 +63,7 @@ test('exclude an unmatched row, add a searched food with a measure, and log only
   const amount = p.getByRole('textbox', { name: 'Amount' });
   await amount.waitFor();
   await p.getByRole('button', { name: 'Measure: cups' }).waitFor();
-  const blocked = p.getByRole('button', { name: 'Choose an amount to log' });
+  const blocked = p.getByRole('button', { name: 'Set amount' });
   await blocked.waitFor();
   assert.equal(await blocked.isEnabled(), false, 'unresolved added foods cannot be logged');
   await amount.fill('1');
@@ -212,7 +212,7 @@ test('a food with no match says so, and the button never offers to log it', asyn
   await p.getByRole('textbox', { name: 'Describe what you ate or ask a question' }).fill('log some zzfood');
   await p.getByRole('button', { name: 'Send' }).click();
   await p.getByText('No food found. Tap to search.').waitFor({ timeout: 15000 });
-  const blocked = p.getByRole('button', { name: 'Choose a food to log' });
+  const blocked = p.getByRole('button', { name: 'Choose food' });
   await blocked.waitFor();
   assert.equal(await blocked.isEnabled(), false);
   assert.equal(await p.getByText(/I logged/).count(), 0);

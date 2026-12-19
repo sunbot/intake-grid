@@ -67,3 +67,32 @@ test('history words are recognised before corrections; anything more specific is
   assert.equal(historyCommand('undo lunch'), 'unclear');
   for (const s of ['scratch the toast', 'remove the apple', 'make that one ounce', 'two eggs']) assert.equal(historyCommand(s), null, s);
 });
+
+test('multi-word food names in amount corrections; a food named after "of" beats "that"', () => {
+  const amt = (target: string, amount: number, unit: string | null) => ({ kind: 'amount', target, amount, unit });
+  assert.deepEqual(draftCommand('change the chicken thighs to 4 oz'), amt('chicken thighs', 4, 'oz'));
+  assert.deepEqual(draftCommand('make that 3 oz of chicken thighs'), amt('chicken thighs', 3, 'oz'));
+  assert.deepEqual(draftCommand('Actually, make the chicken thighs 4 ounces.'), amt('chicken thighs', 4, 'ounces'));
+  assert.deepEqual(draftCommand('set the chicken thighs to four ounces'), amt('chicken thighs', 4, 'ounces'));
+  assert.deepEqual(draftCommand('change chicken thighs to 4 oz'), amt('chicken thighs', 4, 'oz'));
+  assert.deepEqual(draftCommand('the chicken thighs were 4 oz'), amt('chicken thighs', 4, 'oz'));
+  assert.deepEqual(draftCommand('make it 2 cups of brown rice'), amt('brown rice', 2, 'cups'));
+  assert.deepEqual(draftCommand('make the 2 eggs 3'), amt('2 eggs', 3, null), '"the" alone is not a name');
+  // Unchanged: pronouns, one-word names and the existing phrasings.
+  assert.deepEqual(draftCommand('change the chicken to 4 oz'), amt('chicken', 4, 'oz'));
+  assert.deepEqual(draftCommand('make that one ounce'), amt(LAST, 1, 'ounce'));
+  assert.deepEqual(draftCommand('make it two apples'), amt(LAST, 2, 'apples'));
+  assert.equal(draftCommand('make that chicken thighs instead'), null, 'no amount: goes to Ask');
+});
+
+test('a row called exactly the name wins; otherwise every row that fits is returned for the caller to ask', () => {
+  const rows = [
+    { key: 't', names: ['Chicken, thigh, skinless, roasted', 'chicken thighs'] },
+    { key: 'b', names: ['Chicken, breast, skinless, roasted', 'chicken breast'] },
+    { key: 'g', names: ['Collards, boiled', 'collard greens'] },
+  ];
+  assert.deepEqual(findRows('chicken thighs', rows, 'g'), ['t'], 'named beats the newest row');
+  assert.deepEqual(findRows('chicken', rows, 'g'), ['t', 'b'], 'ambiguous');
+  const withPlain = [...rows, { key: 'c', names: ['Chicken, roasted', 'chicken'] }];
+  assert.deepEqual(findRows('chicken', withPlain, 'g'), ['c'], 'the row called just "chicken"');
+});
