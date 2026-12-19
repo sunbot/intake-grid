@@ -118,8 +118,32 @@ Test: `e2e/ask-history.e2e.mjs` "#123 review: Undo after switching between voice
 restored after ending it: words in the text box; cleared while typing, restored after starting voice mode: words in the
 voice bar; nothing sent).
 
-**Seen while testing, not changed:** the snackbar covers the voice bar and the composer's buttons while it shows (up to
-8 seconds for Start over), so ⋯, Pause and Conversation can't be tapped until it goes. The test sends those taps directly.
-This predates #121. It is worth a look in a later layout pass.
+**Seen while testing:** the snackbar covered the voice bar and the composer's buttons while it showed (up to 8 seconds
+for Start over). This predates #121. Fixed in the second follow-up below (123-H); that test now uses real clicks.
 
 **Not verified:** Android, TalkBack and the real recognizer, as above.
+
+## Second follow-up (Codex confirmed 123-E and 123-F; resolutions by Claude, 2026-12-19)
+
+| # | Request | Status |
+|---|---------|--------|
+| 123-G | Intentional consecutive "undo" / "redo" by voice must not be dropped by the 10-second repeat filter; accidental repeated food requests stay protected | Resolved |
+| 123-H | The snackbar must sit above the voice bar and composer so their controls stay usable | Resolved |
+
+**123-G.** The reducer takes an `isRepeatable` predicate (alongside `isUrgent`), and `submit` skips the repeat filter for
+it. Ask passes `historyCommand(m)` is `undo` or `redo` (so "scratch that" twice is two steps too). Everything else,
+including food requests, is still sent once within 10 seconds.
+Tests: `conversation.test.ts` ""undo" or "redo" said twice in a row is sent twice…" (undo ×2, redo ×2 sent; "an apple"
+twice sent once; again after 10 s sent); `e2e/ask-history.e2e.mjs` "#123 review: "undo" twice and "redo" twice by voice…"
+(egg + toast, two spoken undos remove both, two redos bring both back, all inside the window; a repeated "an apple"
+reaches the server once).
+
+**123-H.** `components/ds` gains `useSnackbarLift()`. A screen puts the returned handler on its docked controls'
+`onLayout`, and while that screen is focused the snackbar's bottom offset grows by their height. Leaving the screen
+resets it. Ask wraps the composer / voice bar in it. Other screens are unchanged.
+Tests: `e2e/ask-history.e2e.mjs` "#123 review: the snackbar sits above the voice bar and the composer…" (no overlap
+with either; Resume, Pause, ⋯, End voice conversation, the text box and Send all take ordinary clicks while the snackbar
+shows; on Today it's back above the tab bar). "Undo after switching between voice and typing…" now uses real clicks too.
+
+All new tests fail on the previous code and pass with the changes. **Not verified:** Android (snackbar position with the
+keyboard open, TalkBack focus order), as before.

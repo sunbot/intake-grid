@@ -8,15 +8,17 @@ import { phoneSpeechEngine, type SpeechEngine } from './engine';
  * time. `send` resolves true when the message was handled (false puts the words back). The microphone stops when the
  * app leaves the foreground, when the screen unmounts, and after 2 minutes of quiet.
  */
-export function useConversation({ send, pauseMs, engine, isUrgent }: {
+export function useConversation({ send, pauseMs, engine, isUrgent, isRepeatable }: {
   send: (text: string) => Promise<boolean>;
   pauseMs: number;
   engine?: SpeechEngine;
   /** Words that go to `send` at once even while an answer is pending (Ask: "scratch that" cancels it). */
   isUrgent?: (text: string) => boolean;
+  /** Commands that may be said twice in a row on purpose (exempt from the 10-second repeat filter). */
+  isRepeatable?: (text: string) => boolean;
 }) {
   const [recognizer] = useState<SpeechEngine>(() => engine ?? phoneSpeechEngine());
-  const [initial] = useState(() => initialState(pauseMs, isUrgent ?? null));
+  const [initial] = useState(() => initialState(pauseMs, isUrgent ?? null, isRepeatable ?? null));
   const stateRef = useRef<ConversationState>(initial);
   const [state, setState] = useState<ConversationState>(initial);
   const [now, setNow] = useState(() => Date.now());

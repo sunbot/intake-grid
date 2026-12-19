@@ -17,7 +17,7 @@ API 25, all with PostgreSQL; app unit 242; browser 77; typecheck and lint clean.
 
 **Code reviews** — [Browse review notes](reviews/). For cross-agent follow-up, use one Markdown file per review named `reviews/<PR>-<topic>.md`. Link the reviewed commit, reproduction steps, checks and eventual fix PR. Keep inline discussion on the original PR.
 
-- [#121 Ask history](reviews/121-ask-history.md) — voice cancellation, reset and unsent text recovery. All four findings and both follow-ups from the #123 review resolved (see the note).
+- [#121 Ask history](reviews/121-ask-history.md) — voice cancellation, reset and unsent text recovery. All four findings and the #123 follow-ups resolved (see the note).
 
 **Independent review of Codex's merged work** (2026-12-14, Claude; code read, suites run, nothing deployed or device-tested):
 - Sound: AI metering (`AiMeter`, table `ai_usage`: month/feature/model totals only, no account ids, prompts or results; additive migration

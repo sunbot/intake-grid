@@ -12,8 +12,8 @@ import {
 } from './conversation.ts';
 
 /** Drives the state machine like the app does, recording what it asked for. */
-function harness(pauseMs = 3000, isUrgent: ((text: string) => boolean) | null = null) {
-  let state: ConversationState = initialState(pauseMs, isUrgent);
+function harness(pauseMs = 3000, isUrgent: ((text: string) => boolean) | null = null, isRepeatable: ((text: string) => boolean) | null = null) {
+  let state: ConversationState = initialState(pauseMs, isUrgent, isRepeatable);
   let now = 1_000_000;
   const sent: string[] = [];
   const interrupts: string[] = [];
@@ -454,4 +454,22 @@ test('saying the same words right after Start over or "scratch that" sends them 
   r.say('an apple');
   r.wait(2000);
   assert.deepEqual(r.sent, ['an apple'], 'a repeat within 10 seconds is still dropped');
+});
+
+test('"undo" or "redo" said twice in a row is sent twice; a repeated food request is still dropped once', () => {
+  const step = (t: string) => /^(undo|redo|scratch that)$/i.test(t.trim());
+  const h = harness(2000, (t) => /^(undo|scratch that)$/i.test(t.trim()), step);
+  h.open();
+  const turn = (words: string) => { h.say(words); h.wait(2000); h.act({ type: 'sent', ok: true, id: h.lastId(), now: h.now }); };
+  turn('undo');
+  turn('undo');
+  turn('redo');
+  turn('redo');
+  assert.deepEqual(h.sent, ['undo', 'undo', 'redo', 'redo'], 'each one is a step');
+  turn('an apple');
+  turn('an apple');
+  assert.deepEqual(h.sent.slice(4), ['an apple'], 'a food request repeated within 10 seconds is sent once');
+  h.wait(10_000);
+  turn('an apple');
+  assert.deepEqual(h.sent.slice(4), ['an apple', 'an apple'], 'after 10 seconds it is a new request');
 });

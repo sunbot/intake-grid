@@ -281,7 +281,8 @@ in a sheet (typing an amount) become one step when it closes. Questions, failed 
   the earlier meal and its undo history are untouched. A diary save is never cancelled this way.
 - **⋯ → Start over** (or say "start over"): with nothing unlogged it clears at once; otherwise a sheet says what will be
   discarded ("2 unlogged foods", unticked ones included, a request still running, typed or dictated words), with **Keep meal** /
-  **Start over**. The snackbar's **Undo** and **⋯ → Restore cleared conversation** (while the new conversation is empty)
+  **Start over**. The snackbar's **Undo** (on Ask the snackbar sits above the composer and voice bar, `useSnackbarLift`,
+  so their buttons stay usable while it shows) and **⋯ → Restore cleared conversation** (while the new conversation is empty)
   bring back the conversation, drafts, ticks, day and unsent words (in the voice bar if it's open, still paused); a request
   that was still running comes back as text, not resent. Typing, speaking or sending anything new retires the restore, so it
   never replaces new words. Clearing drops voice mode's queue (nothing from the old conversation can be sent into the new

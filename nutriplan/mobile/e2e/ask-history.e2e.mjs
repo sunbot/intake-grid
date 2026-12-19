@@ -362,8 +362,7 @@ test('#123 review: Undo after switching between voice and typing puts the words 
   const { ctx, p, calls, errors, startOver } = await openVoice({ 'POST /api/assistant': () => eggs }, 'Only when I say');
   const box = p.getByRole('textbox', { name: 'Describe what you ate or ask a question' });
   const endVoice = async () => {
-    // The snackbar sits over the voice bar while it shows, so send the tap to ⋯ itself.
-    await p.getByRole('button', { name: 'Voice options' }).dispatchEvent('click');
+    await p.getByRole('button', { name: 'Voice options' }).click();   // a real tap: the snackbar no longer covers it
     await p.getByText('End voice conversation').click();
     await box.waitFor();
   };
@@ -384,11 +383,85 @@ test('#123 review: Undo after switching between voice and typing puts the words 
   await p.getByRole('button', { name: 'Start over' }).last().click();
   await p.getByText('Conversation cleared.').waitFor();
   assert.equal(await box.inputValue(), '');
-  await p.getByRole('button', { name: 'Conversation: keep listening while I talk' }).dispatchEvent('click');   // under the snackbar
+  await p.getByRole('button', { name: 'Conversation: keep listening while I talk' }).click();
   await p.getByText('Listening, take your time').waitFor({ timeout: 15000 });
   await p.getByRole('button', { name: 'Undo' }).click();   // the snackbar made while typing
   await p.getByRole('button', { name: 'Your words: half a banana' }).waitFor();
   assert.deepEqual(asked(calls), [], 'restoring sends nothing');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('#123 review: "undo" twice and "redo" twice by voice are two steps each; a repeated food request is sent once', async () => {
+  const replies = [eggs, toasts, answer('LogFood', [group('an apple', apple, 182, 'medium')])];
+  const { ctx, p, calls, errors } = await openVoice({ 'POST /api/assistant': () => replies.shift() });
+  await speak(p, 'an egg');
+  await p.getByRole('button', { name: 'Log 1 food' }).waitFor({ timeout: 15000 });
+  await speak(p, 'and toast');
+  await p.getByRole('button', { name: 'Log 2 foods' }).waitFor({ timeout: 15000 });
+
+  const started = Date.now();
+  await speak(p, 'undo');
+  await p.getByText(/^Undid adding toast\./).waitFor({ timeout: 4000 });
+  await speak(p, 'undo');
+  await p.getByText(/^Undid adding egg\./).waitFor({ timeout: 4000 });
+  await speak(p, 'redo');
+  await p.getByText(/^Redid adding egg\./).waitFor({ timeout: 4000 });
+  await speak(p, 'redo');
+  await p.getByText(/^Redid adding toast\./).waitFor({ timeout: 4000 });
+  await p.getByRole('button', { name: 'Log 2 foods' }).waitFor();
+  assert.ok(Date.now() - started < 20_000, 'each pair was said within the 10-second repeat window');
+
+  // An accidental repeat of a food request is still dropped.
+  await speak(p, 'an apple');
+  await p.getByRole('button', { name: 'Log 3 foods' }).waitFor({ timeout: 15000 });
+  await speak(p, 'an apple');
+  await p.waitForTimeout(3000);
+  assert.deepEqual(asked(calls), ['an egg', 'and toast', 'an apple'], 'undo/redo stay on the phone; the apple is asked once');
+  await p.getByRole('button', { name: 'Log 3 foods' }).waitFor();
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+const overlaps = (a, b) => a.y < b.y + b.height && b.y < a.y + a.height;
+
+test('#123 review: the snackbar sits above the voice bar and the composer, so their buttons take real taps while it shows', async () => {
+  const { ctx, p, errors, startOver } = await openVoice({ 'POST /api/assistant': () => eggs }, 'Only when I say');
+  const snack = p.getByText('Conversation cleared.');
+  await speak(p, 'half a banana');
+  await startOver();
+  await p.getByRole('button', { name: 'Start over' }).last().click();
+  await snack.waitFor();
+
+  // Voice mode: Resume, Pause and ⋯ are all reachable with ordinary clicks.
+  const voiceBar = await p.getByRole('button', { name: 'Voice options' }).boundingBox();
+  assert.ok(!overlaps(await snack.boundingBox(), voiceBar), 'the snackbar doesn’t cover the voice bar');
+  await p.getByRole('button', { name: 'Resume listening' }).click();
+  await p.getByRole('button', { name: 'Pause listening' }).click();
+  await p.getByRole('button', { name: 'Voice options' }).click();
+  await p.getByText('End voice conversation').click();
+  assert.equal(await snack.isVisible(), true, 'all while the snackbar still shows');
+
+  // Typing: the composer's buttons too.
+  const box = p.getByRole('textbox', { name: 'Describe what you ate or ask a question' });
+  await box.waitFor();
+  const conversationButton = p.getByRole('button', { name: 'Conversation: keep listening while I talk' });
+  assert.ok(!overlaps(await snack.boundingBox(), await conversationButton.boundingBox()), 'nor the composer');
+  await box.click();
+  await box.fill('an egg');
+  await p.getByRole('button', { name: 'Send' }).click();
+  await p.getByRole('button', { name: 'Log 1 food' }).waitFor({ timeout: 15000 });
+
+  // Other tabs have no composer: the snackbar goes back to just above the tab bar.
+  await p.getByRole('button', { name: 'Conversation options' }).click();
+  await p.getByText('Start over', { exact: true }).click();
+  await p.getByRole('button', { name: 'Start over' }).last().click();
+  const cleared = p.getByText('Conversation and draft cleared.');
+  await cleared.waitFor();
+  const onAsk = (await cleared.boundingBox()).y;
+  await p.getByRole('tab', { name: /Today/ }).click();
+  await p.waitForTimeout(400);
+  assert.ok((await cleared.boundingBox()).y > onAsk + 40, 'lower on Today, where nothing is docked above the tab bar');
   assert.deepEqual(errors, []);
   await ctx.close();
 });

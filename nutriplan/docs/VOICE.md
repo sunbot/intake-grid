@@ -18,7 +18,8 @@ free, no paid audio API, on-device where the phone has the language installed. A
   once (the word is removed); Send always works. The choice is saved on the device (`intakegrid.voice.pauseMs`).
 - **One message at a time.** Words said while an answer is pending are finished by the same timer and queued; they
   go the moment the answer arrives. The same words within 10 s are sent once (double taps, a recognizer repeating
-  itself). Filler-only messages ("um") aren't sent.
+  itself), except commands the screen marks as repeatable (`isRepeatable`; in Ask, "undo" and "redo": saying "undo"
+  twice steps back twice). Food requests keep the protection. Filler-only messages ("um") aren't sent.
   - Exception: words the screen marks as urgent go at once (`isUrgent`; in Ask, "scratch that", "undo", "cancel that"), so
     "scratch that" cancels the request it's waiting behind instead of undoing something older. The cancelled answer is
     then ignored; words queued in between come back to edit (not sent by themselves). Each send has an id, so a late

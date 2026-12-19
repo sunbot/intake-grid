@@ -4,7 +4,7 @@ import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'exp
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useAssistant } from '@/api/hooks';
 import type { AssistantResponse } from '@/api/types';
-import { AppCard, AppText, BottomSheet, FilterChip, IconButton, ListRow, PrimaryButton, SecondaryButton, Skeleton, TextButton, useSnackbar } from '@/components/ds';
+import { AppCard, AppText, BottomSheet, FilterChip, IconButton, ListRow, PrimaryButton, SecondaryButton, Skeleton, TextButton, useSnackbar, useSnackbarLift } from '@/components/ds';
 import { Ellipsis, History, Info, Redo2, RotateCcw } from '@/components/ds/icons';
 import { Composer } from '@/features/ask/Composer';
 import { EntryEditsCard } from '@/features/ask/EntryEditsCard';
@@ -28,6 +28,8 @@ import { useTheme } from '@/theme/ThemeProvider';
 
 /** Words that cancel a request still being answered: they skip voice mode's queue. */
 const isCancelWord = (m: string) => historyCommand(m) === 'undo';
+/** Undo and Redo said twice in a row mean two steps, so they're exempt from voice mode's repeat filter. */
+const isHistoryStep = (m: string) => { const c = historyCommand(m); return c === 'undo' || c === 'redo'; };
 
 const examples = ['2 eggs and toast for breakfast', 'Plan salmon and rice for Friday dinner', 'What could I eat to hit my protein?', 'What can I make with what I have?'];
 
@@ -42,6 +44,7 @@ type Cleared = { session: Session; text: string };
 export default function AskScreen() {
   const t = useTheme();
   const snackbar = useSnackbar();
+  const liftSnackbar = useSnackbarLift();   // keeps the snackbar above the composer / voice bar
   const navigation = useNavigation();
   const [text, setTextState] = useState('');
   // The composer's words, also read by callbacks made earlier (the Start over snackbar's Undo).
@@ -194,7 +197,7 @@ export default function AskScreen() {
   // Conversation mode: keeps listening, sends each finished message here, one at a time (docs/VOICE.md).
   const [pauseMs, setPauseMs] = usePersistedState<number>('intakegrid.voice.pauseMs', DEFAULT_PAUSE_MS);
   // "Scratch that" mustn't wait behind the request it cancels (review 121-B): voice hands it over at once.
-  const conversation = useConversation({ send: (m) => send(m), pauseMs, isUrgent: isCancelWord });
+  const conversation = useConversation({ send: (m) => send(m), pauseMs, isUrgent: isCancelWord, isRepeatable: isHistoryStep });
   const conversing = conversation.state.phase !== 'off';
   // Tabs stay mounted when you switch away, so leaving Ask must turn the microphone off explicitly. It never turns
   // back on by itself: coming back shows it paused, with your words and the open card kept, until you tap Resume.
@@ -327,6 +330,7 @@ export default function AskScreen() {
         })}
       </ScrollView>
 
+      <View onLayout={liftSnackbar}>
       {conversing ? (
         <ConversationBar state={conversation.state} status={conversation.status} level={conversation.level}
           pauseMs={pauseMs} onPauseMsChange={(ms) => setPauseMs(() => ms)}
@@ -337,6 +341,7 @@ export default function AskScreen() {
         <Composer value={text} onChange={(v) => { setText(v); if (v.trim()) setCleared(null); }} onSend={send} sending={pending && historyCommand(text) !== 'undo'} listenToken={listenToken}
           onConversation={() => { conversation.open(text); setText(''); }} />
       )}
+      </View>
 
       <BottomSheet visible={menuOpen} onClose={() => setMenuOpen(false)} title="Conversation options">
         <View style={{ gap: t.space.xs }}>

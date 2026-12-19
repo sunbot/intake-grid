@@ -131,6 +131,8 @@ export type ConversationState = {
   sendSeq: number;
   /** Words that shouldn't wait behind the message in flight (the screen decides; null: none). */
   isUrgent: ((text: string) => boolean) | null;
+  /** Words that mean the same thing on purpose when said twice (Ask's "undo", "redo"): exempt from the repeat filter. */
+  isRepeatable: ((text: string) => boolean) | null;
   queued: string | null;
   lastSent: { key: string; at: number } | null;
   /** True once a message has been answered in this conversation ("Your turn"). */
@@ -169,10 +171,11 @@ export type Action =
   | { type: 'setPause'; ms: number }
   | { type: 'close' };
 
-export function initialState(pauseMs = DEFAULT_PAUSE_MS, isUrgent: ConversationState['isUrgent'] = null): ConversationState {
+export function initialState(pauseMs = DEFAULT_PAUSE_MS, isUrgent: ConversationState['isUrgent'] = null,
+  isRepeatable: ConversationState['isRepeatable'] = null): ConversationState {
   return {
     phase: 'off', transcript: emptyTranscript, engineRunning: false, restartingSince: null, afterRestart: false, restartsInRow: 0,
-    lastSpeechAt: null, lastActivityAt: 0, inFlight: null, inFlightId: null, sendSeq: 0, isUrgent, queued: null, lastSent: null, answered: false,
+    lastSpeechAt: null, lastActivityAt: 0, inFlight: null, inFlightId: null, sendSeq: 0, isUrgent, isRepeatable, queued: null, lastSent: null, answered: false,
     holdAutoSend: false, pauseReason: null, problem: null, notice: null, pauseMs,
   };
 }
@@ -201,7 +204,10 @@ function submit(s: ConversationState, raw: string, now: number): Step {
   const cleared = { ...s, transcript: emptyTranscript, lastSpeechAt: null, holdAutoSend: false, lastActivityAt: now };
   if (!isMeaningful(text)) return done({ ...cleared, notice: text || raw.trim() ? 'Didn’t catch that. Try again.' : s.notice });
   const key = normalize(text);
-  if (s.lastSent && s.lastSent.key === key && now - s.lastSent.at < DUPLICATE_WINDOW_MS) return done({ ...cleared, notice: null });
+  // A repeat within the window is a double tap or the recognizer echoing itself, unless the words are a command you
+  // repeat on purpose ("undo", "undo" steps back twice). Food requests stay protected.
+  if (s.lastSent && s.lastSent.key === key && now - s.lastSent.at < DUPLICATE_WINDOW_MS && !s.isRepeatable?.(text))
+    return done({ ...cleared, notice: null });
   if (s.inFlight !== null && s.isUrgent?.(text)) {
     // "Scratch that" while an answer is pending: hand it over now, and stop waiting for the message it cancels. Words
     // queued in between come back to edit rather than going out on their own.
@@ -226,7 +232,7 @@ export function reduce(s: ConversationState, a: Action): Step {
   switch (a.type) {
     case 'open':
       if (s.phase !== 'off') return done(s);
-      return startEngine({ ...initialState(s.pauseMs, s.isUrgent), sendSeq: s.sendSeq, transcript: a.text !== undefined ? fromText(a.text) : s.transcript }, a.now);
+      return startEngine({ ...initialState(s.pauseMs, s.isUrgent, s.isRepeatable), sendSeq: s.sendSeq, transcript: a.text !== undefined ? fromText(a.text) : s.transcript }, a.now);
 
     case 'engineStart':
       if (s.phase === 'off') return done(s);
@@ -352,7 +358,7 @@ export function reduce(s: ConversationState, a: Action): Step {
     }
 
     case 'close':
-      return done({ ...initialState(s.pauseMs, s.isUrgent), sendSeq: s.sendSeq }, ...stopEngine(s));
+      return done({ ...initialState(s.pauseMs, s.isUrgent, s.isRepeatable), sendSeq: s.sendSeq }, ...stopEngine(s));
   }
 }
 
