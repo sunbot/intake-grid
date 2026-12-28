@@ -3,7 +3,9 @@
 name: NutriPlan CI
 
 on:
+  # PRs test the proposed merge. Feature branches can also use manual dispatch.
   push:
+    branches: [master]
     paths: ["nutriplan/**", ".github/workflows/nutriplan-ci.yml"]
   # Always run on PRs, including root instructions and skill-only changes. Required checks must not be left pending.
   pull_request:
