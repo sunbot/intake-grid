@@ -18,7 +18,8 @@ fi
 # if pg_isready is missing or the configured disposable DB isn't reachable.
 args=()
 read -r -a args <<< "${GATE_DOTNET_ARGS:-}" || true
-bash "$root/scripts/test-backend.sh" "${args[@]}" || fail "backend build + tests"
+# Bash 3.2 treats an empty array as unset under nounset.
+bash "$root/scripts/test-backend.sh" ${args[@]+"${args[@]}"} || fail "backend build + tests"
 python3 -m unittest discover -s "$root/scripts" -p 'test_gate*.py' || fail "gate verifier tests"
 python3 -m unittest discover -s "$root/scripts/nutritional-intelligence" -p 'test_*.py' || fail "reference script tests"
 
